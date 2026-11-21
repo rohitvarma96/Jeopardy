@@ -1,6 +1,7 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
 import { BrawlerStage } from '../../src/components/world/BrawlerStage';
 import { SceneAction, SceneText, worldColors } from '../../src/components/world/SceneControls';
@@ -13,7 +14,24 @@ import { routes } from '../../src/navigation/routes';
 import { usePlayerStore } from '../../src/store/player-store';
 import { MatchmakingCancelledError, mockMatchmaking } from '../../src/services/mock-matchmaking';
 import { AppText } from '../../src/components/ui';
+import { useSceneMotion } from '../../src/hooks/useBattleMotion';
 import { volt } from '../../src/theme';
+
+/** A restrained scan arc on the AI slot, only while the real local request is pending. */
+function ScanRing({ active }: { active: boolean }) {
+  const { enabled } = useSceneMotion();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    cancelAnimation(turn);
+    turn.set(0);
+    if (!active || !enabled) return;
+    turn.set(withRepeat(withTiming(1, { duration: 1700, easing: Easing.linear }), -1, false));
+    return () => cancelAnimation(turn);
+  }, [active, enabled, turn]);
+  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 360}deg` }] }));
+  if (!active) return null;
+  return <Animated.View testID="ai-scan-ring" pointerEvents="none" accessible={false} style={[styles.ring, spin]} />;
+}
 
 export default function Matchmaking() {
   const router = useRouter();
@@ -72,7 +90,7 @@ export default function Matchmaking() {
         <View style={styles.banner}><BrawlerStage fighterId={fighterId} /><SceneText>{getFighter(fighterId).name}</SceneText><AppText style={styles.ready}>READY</AppText></View>
         <View style={styles.versus}><WorldIcon name="arena" size={40} color={worldColors.pink} /></View>
         <View style={styles.banner}>
-          <View style={styles.signal}><WorldIcon name="brawlers" size={70} color={worldColors.muted} /></View>
+          <View style={styles.signal}><ScanRing active={!error && !match} /><WorldIcon name="brawlers" size={70} color={worldColors.muted} /></View>
           <SceneText>LOCAL AI</SceneText><AppText style={styles.ready}>SEARCHING</AppText>
         </View>
       </View>
@@ -87,6 +105,10 @@ const styles = StyleSheet.create({
   banner: { flex: 1, minWidth: 0, gap: 5, borderBottomWidth: 3, borderBottomColor: worldColors.acid, backgroundColor: '#10131A88', padding: 8 },
   versus: { justifyContent: 'center' },
   signal: { flex: 1, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: '#677183' },
+  ring: {
+    position: 'absolute', width: 104, height: 104, borderRadius: 52, borderWidth: 2,
+    borderColor: 'transparent', borderTopColor: worldColors.acid, borderRightColor: '#EEFA3655',
+  },
   ready: { color: worldColors.acid, fontFamily: volt.font.technical, fontSize: 9, lineHeight: 15 },
   recovery: { flex: 1, justifyContent: 'center', gap: 18 },
   error: { color: '#FFB7CF', fontSize: 13, lineHeight: 19 },

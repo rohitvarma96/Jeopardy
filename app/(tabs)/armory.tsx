@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
+import { COMMIT_MS, SavedSeal, span, useCommitProgress } from '../../src/components/world/CommitMotion';
 import { BOOSTERS, getBooster, isBattleBoosterId } from '../../src/data/boosters';
 import { replacePower } from '../../src/features/loadout/preparation';
 import type { BoosterId } from '../../src/game/types/booster';
@@ -12,12 +14,42 @@ import { WorldIcon } from '../../src/components/world/WorldIcon';
 import { WorldOverlay } from '../../src/components/world/WorldOverlay';
 import { WorldScene } from '../../src/components/world/WorldScene';
 
+/** The fitted power rises from the collection below, seats with a flash, then settles. */
+function SocketGlyph({ fitting, progress, children }: { fitting: boolean; progress: SharedValue<number>; children: ReactNode }) {
+  const travel = useAnimatedStyle(() => {
+    if (!fitting) return { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
+    const lift = span(progress.get(), 0, .14), seat = span(progress.get(), .14, .62), settle = span(progress.get(), .62, .8);
+    return {
+      opacity: .35 + seat * .65,
+      transform: [{ translateY: 64 - lift * 8 - seat * 56 }, { scale: .82 + seat * .36 - settle * .18 }],
+    };
+  });
+  const flash = useAnimatedStyle(() => {
+    const p = fitting ? span(progress.get(), .55, .9) : 1;
+    return { opacity: p > 0 && p < 1 ? 1 - p : 0, transform: [{ scale: 1 + p * .22 }] };
+  });
+  return <>
+    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={styles.flashWrap}>
+      <Animated.View style={[styles.flash, flash]} />
+    </View>
+    <Animated.View style={travel}>{children}</Animated.View>
+  </>;
+}
+
 export default function Armory() {
   const player = usePlayerStore();
   const [slot, setSlot] = useState(0);
   const [inspected, setInspected] = useState<BoosterId | null>(null);
   const [saving, setSaving] = useState(false);
   const [guide, setGuide] = useState(false);
+  // A fit is shown only for the tuple that actually saved; the previous kit stays authoritative until then.
+  const [fit, setFit] = useState<{ slot: number; id: BoosterId; key: string } | null>(null);
+  const fitting = fit && player.boosterIds[fit.slot] === fit.id ? fit.key : null;
+  const fitProgress = useCommitProgress(fitting, { duration: COMMIT_MS.fit });
+  const trace = useAnimatedStyle(() => {
+    const p = fitting ? span(fitProgress.get(), .6, 1) : 0;
+    return { opacity: p > 0 && p < 1 ? 1 : 0, transform: [{ rotate: '-10deg' }, { scaleX: p }] };
+  });
   const { height, fontScale } = useWindowDimensions();
   const compact = height < 720 || fontScale >= 1.5;
   const selected = inspected ?? player.boosterIds[slot];
@@ -35,7 +67,9 @@ export default function Armory() {
       style={styles.fit} onPress={async () => {
         const next = replacePower(player.boosterIds, slot, selected);
         setSaving(true);
-        try { await player.saveLoadout(next); } finally { setSaving(false); }
+        try {
+          if (await player.saveLoadout(next)) setFit({ slot, id: selected, key: `${slot}:${selected}:${Date.now()}` });
+        } finally { setSaving(false); }
       }} />
   </View>}>
     {player.status === 'ready' ? <>
@@ -45,14 +79,18 @@ export default function Armory() {
       </View>
       <View style={styles.console}>
         <View pointerEvents="none" style={styles.consoleRule} />
+        <Animated.View pointerEvents="none" style={[styles.consoleRule, styles.trace, trace]} />
         {player.boosterIds.map((id, index) => <Pressable key={index} accessibilityRole="radio"
           accessibilityLabel={`Power socket ${index + 1}: ${getBooster(id).name}`}
           accessibilityState={{ checked: slot === index, disabled: saving }} disabled={saving}
           onPress={() => { setSlot(index); setInspected(null); }}
           style={[styles.socket, slot === index && styles.activeSocket, !isBattleBoosterId(id) && styles.repair]}>
-          <WorldIcon name={id} size={compact ? 30 : 44} color={slot === index ? worldColors.ink : worldColors.acid} />
+          <SocketGlyph fitting={!!fitting && fit?.slot === index} progress={fitProgress}>
+            <WorldIcon name={id} size={compact ? 30 : 44} color={slot === index ? worldColors.ink : worldColors.acid} />
+          </SocketGlyph>
           <AppText allowFontScaling={false} style={[styles.socketNumber, slot === index && { color: worldColors.ink }]}>0{index + 1} / {isBattleBoosterId(id) ? 'READY' : 'REPAIR'}</AppText>
         </Pressable>)}
+        {fitting ? <SavedSeal label="LOCKED IN" progress={fitProgress} start={.68} style={styles.seal} /> : null}
       </View>
       <View style={styles.inspection}>
         <AppText maxFontSizeMultiplier={1.2} style={styles.powerName}>{power.name.toUpperCase()}</AppText>
@@ -101,4 +139,8 @@ const styles = StyleSheet.create({
   lock: { position: 'absolute', top: 4, right: 4 },
   actions: { flexDirection: 'row', gap: 8 },
   fit: { flex: 1 },
+  trace: { height: 2, backgroundColor: worldColors.acid },
+  flashWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  flash: { ...StyleSheet.absoluteFill, borderWidth: 3, borderColor: worldColors.paper },
+  seal: { top: 0, right: 0 },
 });

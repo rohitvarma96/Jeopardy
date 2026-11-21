@@ -1,9 +1,13 @@
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
+import { COMMIT_MS, span, useCommitProgress } from '../../src/components/world/CommitMotion';
 import { FIGHTERS, getFighter } from '../../src/data/fighters';
 import { brawlerRecord, careerMilestones, careerStats } from '../../src/features/progression/career';
+import { freshCareerRecord, markCareerPresented, milestonesCompletedBy } from '../../src/features/progression/celebrations';
+import type { RewardRecord } from '../../src/game/rewards';
 import { usePlayerStore } from '../../src/store/player-store';
 import { routes } from '../../src/navigation/routes';
 import { volt } from '../../src/theme';
@@ -24,6 +28,35 @@ export default function Career() {
   const milestones = careerMilestones(player.matches, owned);
   const milestone = milestones[milestoneIndex];
   const brawler = brawlerRecord(player.matches, player.fighterId);
+  // Tabs stay mounted, so each focus decides afresh: a newly earned result is presented once,
+  // and any later visit shows plain receipts.
+  const [fresh, setFresh] = useState<RewardRecord | null>(null);
+  const [completed, setCompleted] = useState<ReturnType<typeof milestonesCompletedBy>>([]);
+  useFocusEffect(useCallback(() => {
+    const state = usePlayerStore.getState();
+    const record = state.status === 'ready' ? freshCareerRecord(state.matches) : null;
+    if (record) markCareerPresented(record.matchId);
+    const collected = FIGHTERS.filter((entry) => state.collectionIds.includes(`fighter:${entry.id}`)).length;
+    setFresh(record);
+    setCompleted(record ? milestonesCompletedBy(state.matches, collected) : []);
+  }, []));
+  const progress = useCommitProgress(fresh?.matchId ?? null, { duration: COMMIT_MS.career, delay: 150 });
+  const { xp, xpForNextLevel: next, level } = player.profile;
+  const after = xp / next;
+  const before = fresh && fresh.levelBefore === fresh.levelAfter ? Math.max(0, xp - fresh.xp) / next : 0;
+  const leveled = !!fresh && fresh.levelAfter > fresh.levelBefore;
+  const fill = useAnimatedStyle(() => ({
+    width: `${(fresh ? before + (after - before) * span(progress.get(), .1, .55) : after) * 100}%`,
+  }));
+  const medallion = useAnimatedStyle(() => {
+    const p = leveled ? span(progress.get(), .45, .72) : 1;
+    return { transform: [{ scale: 1.35 - p * .35 }, { rotate: '-4deg' }] };
+  });
+  const earned = useAnimatedStyle(() => ({ opacity: fresh ? span(progress.get(), 0, .25) : 0 }));
+  const milestoneStamp = useAnimatedStyle(() => {
+    const p = span(progress.get(), .62, .92);
+    return { opacity: p, transform: [{ scale: 1.25 - p * .25 }, { rotate: '-2deg' }] };
+  });
   return <WorldScene title="Career" tab>
     <View accessibilityRole="tablist" accessibilityLabel="Career sections" style={styles.sections}>
       {(['progress', 'record', 'milestones'] as const).map((id) => <Pressable key={id} accessibilityRole="tab"
@@ -34,13 +67,16 @@ export default function Career() {
     </View>
     {player.status === 'ready' ? section === 'progress' ? <View style={styles.progress}>
       <View style={styles.identity}>
-        <View style={styles.medallion}><AppText style={styles.level}>{player.profile.level}</AppText><AppText style={styles.levelLabel}>LEVEL</AppText></View>
+        <Animated.View style={[styles.medallion, medallion]}><AppText style={styles.level}>{level}</AppText><AppText style={styles.levelLabel}>{leveled ? 'LEVEL UP' : 'LEVEL'}</AppText></Animated.View>
         <View style={styles.identityCopy}><AppText style={styles.name}>{player.profile.username}</AppText><SceneText muted>Demo rank: {player.profile.rank}</SceneText></View>
       </View>
-      <SceneText>{player.profile.xp} / {player.profile.xpForNextLevel} XP to level {player.profile.level + 1}</SceneText>
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={`XP to level ${player.profile.level + 1}`}
-        accessibilityValue={{ min: 0, max: player.profile.xpForNextLevel, now: player.profile.xp }} style={styles.track}>
-        <View style={[styles.fill, { width: `${player.profile.xp / player.profile.xpForNextLevel * 100}%` }]} />
+      <View style={styles.xpRow}>
+        <SceneText>{xp} / {next} XP to level {level + 1}</SceneText>
+        {fresh ? <Animated.View style={earned}><AppText allowFontScaling={false} style={styles.earned}>+{fresh.xp} XP SAVED</AppText></Animated.View> : null}
+      </View>
+      <View accessible accessibilityRole="progressbar" accessibilityLabel={`XP to level ${level + 1}`}
+        accessibilityValue={{ min: 0, max: next, now: xp }} style={styles.track}>
+        <Animated.View testID="career-xp-fill" style={[styles.fill, fill]} />
       </View>
       <View style={styles.stats}>
         {[['Wins', stats.wins], ['Losses', stats.losses], ['Accuracy', stats.accuracy === null ? '--' : `${stats.accuracy}%`], ['Best combo', stats.bestCombo]].map(([label, value]) => <View key={label} style={styles.stat}>
@@ -50,7 +86,12 @@ export default function Career() {
       <View style={styles.mastery}><WorldIcon name="brawlers" color={worldColors.pink} size={30} /><View style={styles.identityCopy}>
         <SceneText>{getFighter(player.fighterId).name} / {brawler.matches} played</SceneText><SceneText muted>{brawler.wins} wins / {owned} of 6 Brawlers collected</SceneText>
       </View></View>
-      <SceneText muted style={styles.disclaimer}>Real local records. Milestones are recognition only, with no extra reward claims.</SceneText>
+      {completed.length ? <Animated.View accessible accessibilityLabel={`Milestone achieved: ${completed.map((entry) => entry.label).join(', ')}`}
+        style={[styles.milestoneStamp, milestoneStamp]}>
+        <WorldIcon name="equip" size={20} color={worldColors.ink} />
+        <AppText allowFontScaling={false} style={styles.milestoneStampText}>MILESTONE / {completed.map((entry) => entry.label.toUpperCase()).join(' + ')}</AppText>
+      </Animated.View>
+        : <SceneText muted style={styles.disclaimer}>Real local records. Milestones are recognition only, with no extra reward claims.</SceneText>}
     </View> : section === 'record' ? <View style={styles.record}>
       <AppText style={styles.sectionTitle}>MATCH RECORD</AppText>
       {player.matches.length ? <PagedItems items={player.matches.slice(0, 30)} keyExtractor={(match) => match.matchId} label="Records" itemHeight={70}
@@ -85,6 +126,10 @@ const styles = StyleSheet.create({
   level: { fontFamily: volt.font.display, fontSize: 42, lineHeight: 44, color: worldColors.ink },
   levelLabel: { color: worldColors.ink, fontSize: 8 },
   name: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 28, lineHeight: 30 },
+  xpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  earned: { color: worldColors.acid, fontFamily: volt.font.technical, fontSize: 9, lineHeight: 14 },
+  milestoneStamp: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 4, backgroundColor: worldColors.acid },
+  milestoneStampText: { color: worldColors.ink, fontFamily: 'Bangers', fontSize: 16, lineHeight: 19, letterSpacing: .5, flexShrink: 1 },
   track: { height: 6, backgroundColor: worldColors.ink },
   fill: { height: 6, backgroundColor: worldColors.acid },
   stats: { flexDirection: 'row', flexWrap: 'wrap', gap: '2%', rowGap: 8 },

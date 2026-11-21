@@ -2,9 +2,11 @@ import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
+import { BrandLogo } from '../src/components/brand/BrandLogo';
+import { beginCareerSession } from '../src/features/progression/celebrations';
 import { usePlayerStore } from '../src/store/player-store';
 import { useBattleStore } from '../src/features/battle/store';
 import { colors, volt } from '../src/theme';
@@ -13,6 +15,9 @@ import { navigationTheme } from '../src/theme/navigation';
 export { ErrorBoundary } from 'expo-router';
 
 export const unstable_settings = { anchor: '(tabs)' };
+
+// Results earned after this moment are "new" to Career, however late its route module loads.
+beginCareerSession();
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -35,7 +40,10 @@ export default function RootLayout() {
 
   if (fontError) throw fontError;
   if (!fontsLoaded) {
-    return <View style={{ flex: 1, backgroundColor: volt.color.ink, justifyContent: 'center' }}>
+    // The logo is a bundled image, so the identity shows before any custom font is available.
+    return <View style={styles.boot}>
+      <View style={styles.bootPlate} />
+      <BrandLogo width={240} />
       <ActivityIndicator accessibilityLabel="Loading Brain Brawlers fonts" color={volt.color.acid} />
     </View>;
   }
@@ -55,3 +63,8 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  boot: { flex: 1, backgroundColor: volt.color.ink, alignItems: 'center', justifyContent: 'center', gap: 28 },
+  bootPlate: { position: 'absolute', width: '120%', height: 120, backgroundColor: '#FF287B1F', transform: [{ rotate: '-13deg' }] },
+});

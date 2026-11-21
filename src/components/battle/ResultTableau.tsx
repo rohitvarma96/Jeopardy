@@ -23,6 +23,8 @@ export function ResultTableau({ record, fresh, account }: {
   const { enabled, ready } = useSceneMotion();
   const forfeit = record.outcome.reason === 'forfeit', won = record.outcome.winner === 'player';
   const animate = fresh && !forfeit;
+  // Decided once on mount, before the effect below records this match as celebrated.
+  const [levelUp] = useState(() => animate && lastCelebratedMatch !== record.matchId && record.levelAfter > record.levelBefore);
   const progress = useSharedValue(animate ? 0 : 1);
   const played = useRef(false);
   const [size, setSize] = useState({ width: 300, height: 240 });
@@ -66,6 +68,10 @@ export function ResultTableau({ record, fresh, account }: {
   const fill = useAnimatedStyle(() => ({
     width: `${(before + (after - before) * clamp((progress.get() - .45) / .55)) * 100}%`,
   }));
+  const medallion = useAnimatedStyle(() => {
+    const p = clamp((progress.get() - .62) / .3);
+    return { opacity: p, transform: [{ scale: 1.7 - p * .7 }, { rotate: `${-14 + p * 8}deg` }] };
+  });
   const accuracy = Math.round(record.fighters.player.stats.correct / Math.max(1,
     record.fighters.player.stats.correct + record.fighters.player.stats.wrong + record.fighters.player.stats.timeouts) * 100);
   const title = forfeit ? won ? 'WON BY FORFEIT' : 'FORFEIT' : won ? 'VICTORY' : 'DEFEAT';
@@ -87,6 +93,11 @@ export function ResultTableau({ record, fresh, account }: {
         <AppText accessibilityRole="header" accessibilityLabel={title} allowFontScaling={false}
           style={[styles.title, { fontSize: forfeit ? wordSize * .65 : wordSize, lineHeight: wordSize * 1.04 }]}>{title}</AppText>
       </Animated.View>
+      {levelUp ? <Animated.View testID="level-up-medallion" pointerEvents="none" accessible={false}
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.medallion, medallion]}>
+        <AppText allowFontScaling={false} style={styles.medallionLabel}>LEVEL UP</AppText>
+        <AppText allowFontScaling={false} style={styles.medallionLevel}>{record.levelAfter}</AppText>
+      </Animated.View> : null}
       <View style={styles.identity}>
         <AppText maxFontSizeMultiplier={1.2} style={styles.winnerName}>{fighter.name.toUpperCase()}</AppText>
         <AppText allowFontScaling={false} style={styles.micro}>{won ? 'YOUR BRAWLER' : 'RIVAL BRAWLER'} / SAVED RESULT</AppText>
@@ -123,6 +134,12 @@ const styles = StyleSheet.create({
   headline: { position: 'absolute', left: '3%', right: '2%' },
   title: { color: worldColors.paper, fontFamily: 'Bangers', textShadowColor: worldColors.ink, textShadowOffset: { width: 3, height: 3 }, textShadowRadius: 1 },
   identity: { position: 'absolute', left: 0, bottom: '8%', maxWidth: '68%', padding: 5, borderLeftWidth: 3, borderLeftColor: worldColors.pink, backgroundColor: '#10131ADC' },
+  medallion: {
+    position: 'absolute', top: 4, right: 4, minWidth: 54, paddingHorizontal: 7, paddingVertical: 3, alignItems: 'center',
+    backgroundColor: worldColors.paper, borderBottomWidth: 5, borderBottomColor: worldColors.pink,
+  },
+  medallionLabel: { color: worldColors.ink, fontFamily: 'SpaceMono-Regular', fontSize: 7, lineHeight: 10 },
+  medallionLevel: { color: worldColors.ink, fontFamily: 'Bangers', fontSize: 30, lineHeight: 32 },
   winnerName: { color: worldColors.paper, fontFamily: 'BarlowCondensed-ExtraBold', fontSize: 24, lineHeight: 26 },
   micro: { color: worldColors.muted, fontFamily: 'SpaceMono-Regular', fontSize: 8, lineHeight: 13 },
   scoreboard: { flexDirection: 'row', gap: 6, borderTopWidth: 1, borderTopColor: '#677183', paddingTop: 6 },

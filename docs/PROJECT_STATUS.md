@@ -19,6 +19,34 @@ and physical-device acceptance precede a claim of roster-wide completion.
 The local app preview
 remains available at <http://127.0.0.1:8191/arena>.
 
+## Builder pass - commitment effects and brand moments
+
+Implemented on branch `builder/effects-brand-pass`, from section 11 C-G of the
+[motion plan](MOTION_AND_INTERACTION_PLAN.md). Shared vocabulary:
+[CommitMotion](../src/components/world/CommitMotion.tsx). Every clock is
+cosmetic: state, saves and navigation commit first, and nothing waits for a stamp.
+
+| Moment | What plays | Truthfulness guard |
+| --- | --- | --- |
+| Opponent acquisition | Scan arc on the LOCAL AI slot | Only while the real request is pending |
+| Draft | Ban slash + chips, pick lock frame, YOUR/RIVAL/SYSTEM stamps, five-crest belt | Rival stamps follow yours and are attributed by name; the next action is never held |
+| Duel into VS | Opposing diagonal banners, ink plane, VS stamp, attributed belt, `THE FIGHT IS ON. / BRAWL READY.` | Starts only after the artwork loads; fits inside the existing 850 ms entry |
+| Brawler equip | Print wipe, name stamp, EQUIPPED seal; quick reveal on inspect | Seal only after `saveFighter` returns true |
+| Power fit | Glyph rises into the socket, seat flash, console trace, LOCKED IN seal | Only for the tuple that actually saved |
+| Result | LEVEL UP medallion | First fresh view of a real level change only; never history |
+| Career | XP fill from the pre-match value, `+N XP SAVED`, level medallion, milestone stamp | Once per result earned this session; no forfeits; roster size never attributed to a match |
+| Boot | Logo instead of a bare spinner while fonts load | - |
+
+Reduced motion, blur and background present every settled state. A key that
+already played never replays. Tests: [commitment-effects](../tests/commitment-effects.test.tsx)
+(10 passing). The full-suite failure set is unchanged from main. Production web
+and Android Hermes exports pass. Physical-device review is still open.
+
+**Brawler home performances (other five): waiting on art.** Each needs a painted
+puppet sheet in Sage's layout. The prompts and checklist are in
+[BRAWLER_SHEET_PROMPTS.md](BRAWLER_SHEET_PROMPTS.md). Generate one sheet first
+to prove the pipeline.
+
 ## Authored home performance - Sage pilot implemented
 
 See the [Home Brawler Performance Plan](HOME_BRAWLER_PERFORMANCE_PLAN.md).
@@ -207,10 +235,10 @@ These are remaining design/backlog items, not currently running tasks.
 
 | Recommended order | Area | Remaining work |
 | --- | --- | --- |
-| 1 | Premium home Brawler performance | Review the implemented Sage pilot on physical phones, then author distinct packs for the other five. Sage's five clips and neck fix are done; do not replace them with single-texture warping. |
-| 2 | Commitment bridge | After the home pilot, author Duel/VS entrance and category ban/pick stamps while retaining real acquisition/readiness/cancellation gates. |
-| 3 | Equipment interactions | Brawler identity/equip seal and physical power-socket seating after real saves. |
-| 4 | Broader progression polish | Career XP/level-up/milestone celebrations beyond the initial saved result/XP tableau. No unapproved rewards or rank-ups. |
+| 1 | Premium home Brawler performance | Review the implemented Sage pilot on physical phones, then author distinct packs for the other five. **Blocked on art:** generate puppet sheets with [the prompts](BRAWLER_SHEET_PROMPTS.md). Sage's five clips and neck fix are done; do not replace them with single-texture warping. |
+| 2 | Commitment bridge | **Initial pass implemented** (builder pass above). Remaining: phone-size review of timing and feel. |
+| 3 | Equipment interactions | **Initial pass implemented** (equip seal, socket seating). Remaining: phone-size review. |
+| 4 | Broader progression polish | **Career XP/level/milestone presentation implemented.** No unapproved rewards or rank-ups were added. |
 | Separate art pass | Latest branding revision | The later requested logo/rebranding direction is not implemented. The initial Brain Brawlers identity is still live. |
 | Separate art pass | Production character animation | Sage has authored layered home acting. The other five retain mesh idles; broader cloth/scarf, full-body/difficult poses and facial/lip-sync work remain. |
 | Final acceptance | Physical-device QA | Real Android/iOS visual, frame-time and memory testing, including repeated navigation and reduced motion. Bundle exports are not device acceptance. |

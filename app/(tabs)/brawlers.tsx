@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 
 import { humanFighters } from '../../src/assets/human-fighters';
 import { getCollectible } from '../../src/data/collectibles';
@@ -9,6 +10,7 @@ import type { FighterId } from '../../src/game/types/fighter';
 import { volt } from '../../src/theme';
 import { AppText } from '../../src/components/ui';
 import { BrawlerStage } from '../../src/components/world/BrawlerStage';
+import { COMMIT_MS, PrintWipe, SavedSeal, span, useCommitProgress } from '../../src/components/world/CommitMotion';
 import { SceneAction, SceneText, SigilButton, worldColors } from '../../src/components/world/SceneControls';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
 import { WorldOverlay } from '../../src/components/world/WorldOverlay';
@@ -26,24 +28,48 @@ export default function Brawlers() {
   const equipped = selected === player.fighterId;
   const rarity = getCollectible(`fighter:${selected}`).rarity;
   const compact = height < 720 || fontScale >= 1.5;
+  // Inspection reveal: any change of the inspected Brawler after the first render.
+  const [firstSelection] = useState(selected);
+  const revealed = selected !== firstSelection;
+  const reveal = useCommitProgress(revealed ? selected : null, { duration: COMMIT_MS.reveal });
+  // The seal is a receipt of a successful save, never of the tap itself.
+  const [sealed, setSealed] = useState<{ fighterId: FighterId; key: string } | null>(null);
+  const sealing = sealed?.fighterId === selected && equipped ? sealed.key : null;
+  const seal = useCommitProgress(sealing, { duration: COMMIT_MS.seal });
+  const stage = useAnimatedStyle(() => {
+    const p = revealed ? reveal.get() : 1;
+    return { opacity: .4 + p * .6, transform: [{ translateX: (1 - p) * 12 }] };
+  });
+  const nameStamp = useAnimatedStyle(() => {
+    const p = sealing ? span(seal.get(), .3, .62) : 1;
+    return { transform: [{ scale: 1.1 - p * .1 }] };
+  });
   return <WorldScene title="Brawlers" tab footer={<View style={styles.actions}>
     <SigilButton icon="info" label="Inspect Brawler details" onPress={() => setDetails(true)} />
     <SceneAction label={!owned ? 'Locked' : equipped ? 'Equipped' : `Equip ${fighter.name}`} icon={!owned ? 'lock' : 'equip'}
       disabled={player.status !== 'ready' || !owned || equipped} loading={saving} style={styles.equip}
       onPress={async () => {
         setSaving(true);
-        try { await player.saveFighter(selected); } finally { setSaving(false); }
+        try {
+          if (await player.saveFighter(selected)) setSealed({ fighterId: selected, key: `${selected}:${Date.now()}` });
+        } finally { setSaving(false); }
       }} />
   </View>}>
     {player.status === 'ready' ? <>
       <View style={styles.heading}>
-        <View style={styles.headingCopy}>
+        <Animated.View style={[styles.headingCopy, nameStamp]}>
           <AppText maxFontSizeMultiplier={1.2} style={[styles.name, compact && styles.compactName]}>{fighter.name.toUpperCase()}</AppText>
           <AppText maxFontSizeMultiplier={1.2} style={styles.status}>{rarity.toUpperCase()} / {owned ? equipped ? 'EQUIPPED' : 'OWNED' : 'NOT COLLECTED'}</AppText>
-        </View>
+        </Animated.View>
         <WorldIcon name={owned ? 'brawlers' : 'lock'} color={owned ? worldColors.acid : worldColors.muted} size={32} />
       </View>
-      <BrawlerStage fighterId={selected} />
+      <Animated.View style={[styles.stage, stage]}>
+        <BrawlerStage fighterId={selected} />
+        {sealing ? <>
+          <PrintWipe progress={seal} end={.5} />
+          <SavedSeal label="EQUIPPED" progress={seal} start={.55} style={styles.seal} />
+        </> : null}
+      </Animated.View>
       {!compact ? <SceneText muted>{fighter.role}</SceneText> : null}
       <AppText maxFontSizeMultiplier={1.2} style={styles.passive}>{fighter.passive.name}</AppText>
       <View accessibilityRole="radiogroup" accessibilityLabel="Brawler portraits" style={styles.rail}>
@@ -83,5 +109,7 @@ const styles = StyleSheet.create({
   portraitState: { position: 'absolute', right: 2, bottom: 2, backgroundColor: worldColors.ink },
   actions: { flexDirection: 'row', gap: 8 },
   equip: { flex: 1 },
+  stage: { flex: 1, minHeight: 0 },
+  seal: { right: 6, bottom: 22 },
   detailHeading: { color: worldColors.acid, fontFamily: volt.font.display, fontSize: 30 },
 });
