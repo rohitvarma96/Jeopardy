@@ -198,7 +198,41 @@ verification commands and exact scope. The older
   touching player data. Live chests settle rewards exactly once; a failed save
   leaves the chest closed and exposes recovery.
 
-The current rig is painted-mesh animation, not an authored frame-by-frame or 3D
+### Standalone Motion Workbench
+
+Run `npm run motion:workbench` and open <http://127.0.0.1:8237> if the browser
+doesn't open automatically. This is separate from the Expo game: it uses the
+shared Skia animation renderers and local artwork with synthetic fixtures,
+without loading game routes, stores, or saves. A browser refresh picks up
+changes to the shared source. Use `-- --no-open` to keep launch in the terminal,
+or `-- --port 8240` to choose another port.
+
+- **Home:** inspect the six Brawlers. Astral Sage and
+  [Nightblade](http://127.0.0.1:8237/?fighter=shadow) have authored clips.
+  Play **Catch the Edge**, jump to **Thumb contact**, or tap/hold Nightblade's
+  bracer. Turn off **Accent / hit FX** to inspect the contact without the
+  added catchlight. The same rig is in the actual game: select Nightblade
+  under **Brawlers** to try it without unlocking her, or equip her for Arena
+  and the ready pose during opponent search.
+- **Combat:** pick a rival, assign actions to either side, or run the published
+  resolution fixtures. Jump to contact and vaporization marks on the timeline.
+- **Results / Chest reveal:** preview the shared result tableau and
+  Containment Break with synthetic Brawler, duplicate, or power outcomes.
+- **Art & Parts:** open each original combat painting, or inspect Astral Sage's
+  [original source sheet](assets/images/fighters/home/sage-source.png) and
+  runtime atlas crops. Nightblade's **Painted plates** tab has 24 downloadable
+  green-screen PNGs, keyed atlas crops, and the assembled rest pose. Rebuild
+  it with `python scripts\build-nightblade-performance.py`. Nightblade and the
+  four other non-Sage Brawlers also have
+  [movement plans](docs/HOME_BRAWLER_PERFORMANCE_PLAN.md#roster-production-boards)
+  with timed beats, guide views, and downloadable SVG blockouts. Workbench
+  previews never save changes to the game.
+
+Play, pause, replay, scrub, step by 1/60 s, change speed, or loop a clip.
+The backdrop, effects, lettering and stage grid can be isolated where relevant.
+The workbench is a browser preview, not native-device acceptance.
+
+The combat rig is painted-mesh animation, not an authored frame-by-frame or 3D
 animation set. Rebuild coverage after editing character PNGs with
 `python scripts/build-painted-coverage.py`, then rebuild the portable study.
 Chest open/closed illustrations are not a segmented continuous hinge animation.

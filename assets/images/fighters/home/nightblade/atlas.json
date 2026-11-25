@@ -1,0 +1,594 @@
+{
+  "atlasSha256": "51dd177b34ea7be2b72f6ab55e7f300805069496d218bc5f75b3944fe684e75f",
+  "sourceSha256": "7b8eb8e422b66e7916783db9659080104cac4bbfd706ceaf88f84b55305e6483",
+  "stage": {
+    "width": 248,
+    "height": 483
+  },
+  "width": 1280,
+  "height": 1280,
+  "pixelRatio": 2,
+  "joints": {
+    "neck": {
+      "x": 103,
+      "y": 62
+    },
+    "scarf": {
+      "x": 146,
+      "y": 81
+    },
+    "bracerElbow": {
+      "x": 155,
+      "y": 150
+    },
+    "bracerWrist": {
+      "x": 166,
+      "y": 209
+    },
+    "bracerContact": {
+      "x": 176,
+      "y": 181
+    },
+    "checkingElbow": {
+      "x": 44,
+      "y": 161
+    },
+    "checkingWrist": {
+      "x": 20,
+      "y": 216
+    },
+    "thumbPad": {
+      "x": 23,
+      "y": 236
+    },
+    "leftBoot": {
+      "x": 42,
+      "y": 470
+    },
+    "rightBoot": {
+      "x": 197,
+      "y": 471
+    }
+  },
+  "neutralOrder": [
+    "tail-rest",
+    "base",
+    "head-neutral",
+    "wrap",
+    "bracerArm",
+    "shell",
+    "bracerHand-rest",
+    "checkingArm",
+    "checkingHand-rest"
+  ],
+  "parts": {
+    "base": {
+      "rect": {
+        "x": 3,
+        "y": 3,
+        "width": 434,
+        "height": 852
+      },
+      "position": {
+        "x": 7.5,
+        "y": 53.5
+      },
+      "plate": {
+        "x": 0,
+        "y": 0,
+        "width": 496,
+        "height": 966
+      },
+      "trim": {
+        "x": 15,
+        "y": 107
+      }
+    },
+    "tail-follow": {
+      "rect": {
+        "x": 443,
+        "y": 3,
+        "width": 190,
+        "height": 308
+      },
+      "position": {
+        "x": 143.0,
+        "y": 77.0
+      },
+      "plate": {
+        "x": 137,
+        "y": 70,
+        "width": 222,
+        "height": 322
+      },
+      "trim": {
+        "x": 12,
+        "y": 14
+      }
+    },
+    "tail-rest": {
+      "rect": {
+        "x": 639,
+        "y": 3,
+        "width": 203,
+        "height": 299
+      },
+      "position": {
+        "x": 143.0,
+        "y": 77.0
+      },
+      "plate": {
+        "x": 137,
+        "y": 70,
+        "width": 222,
+        "height": 322
+      },
+      "trim": {
+        "x": 12,
+        "y": 14
+      }
+    },
+    "tail-drag": {
+      "rect": {
+        "x": 848,
+        "y": 3,
+        "width": 194,
+        "height": 279
+      },
+      "position": {
+        "x": 143.0,
+        "y": 77.0
+      },
+      "plate": {
+        "x": 137,
+        "y": 70,
+        "width": 222,
+        "height": 322
+      },
+      "trim": {
+        "x": 12,
+        "y": 14
+      }
+    },
+    "checkingArm": {
+      "rect": {
+        "x": 1048,
+        "y": 3,
+        "width": 90,
+        "height": 148
+      },
+      "position": {
+        "x": 10.5,
+        "y": 156.0
+      },
+      "plate": {
+        "x": 2,
+        "y": 151,
+        "width": 120,
+        "height": 158
+      },
+      "trim": {
+        "x": 17,
+        "y": 10
+      }
+    },
+    "bracerArm": {
+      "rect": {
+        "x": 1144,
+        "y": 3,
+        "width": 88,
+        "height": 135
+      },
+      "position": {
+        "x": 139.5,
+        "y": 145.0
+      },
+      "plate": {
+        "x": 135,
+        "y": 139,
+        "width": 134,
+        "height": 164
+      },
+      "trim": {
+        "x": 9,
+        "y": 12
+      }
+    },
+    "head-blink": {
+      "rect": {
+        "x": 3,
+        "y": 861,
+        "width": 166,
+        "height": 126
+      },
+      "position": {
+        "x": 57.5,
+        "y": 3.5
+      },
+      "plate": {
+        "x": 43,
+        "y": 0,
+        "width": 204,
+        "height": 156
+      },
+      "trim": {
+        "x": 29,
+        "y": 7
+      }
+    },
+    "head-down": {
+      "rect": {
+        "x": 175,
+        "y": 861,
+        "width": 166,
+        "height": 126
+      },
+      "position": {
+        "x": 57.5,
+        "y": 3.5
+      },
+      "plate": {
+        "x": 43,
+        "y": 0,
+        "width": 204,
+        "height": 156
+      },
+      "trim": {
+        "x": 29,
+        "y": 7
+      }
+    },
+    "head-glance": {
+      "rect": {
+        "x": 347,
+        "y": 861,
+        "width": 166,
+        "height": 126
+      },
+      "position": {
+        "x": 57.5,
+        "y": 3.5
+      },
+      "plate": {
+        "x": 43,
+        "y": 0,
+        "width": 204,
+        "height": 156
+      },
+      "trim": {
+        "x": 29,
+        "y": 7
+      }
+    },
+    "head-neutral": {
+      "rect": {
+        "x": 519,
+        "y": 861,
+        "width": 166,
+        "height": 126
+      },
+      "position": {
+        "x": 57.5,
+        "y": 3.5
+      },
+      "plate": {
+        "x": 43,
+        "y": 0,
+        "width": 204,
+        "height": 156
+      },
+      "trim": {
+        "x": 29,
+        "y": 7
+      }
+    },
+    "head-ready": {
+      "rect": {
+        "x": 691,
+        "y": 861,
+        "width": 166,
+        "height": 126
+      },
+      "position": {
+        "x": 57.5,
+        "y": 3.5
+      },
+      "plate": {
+        "x": 43,
+        "y": 0,
+        "width": 204,
+        "height": 156
+      },
+      "trim": {
+        "x": 29,
+        "y": 7
+      }
+    },
+    "head-track": {
+      "rect": {
+        "x": 863,
+        "y": 861,
+        "width": 166,
+        "height": 126
+      },
+      "position": {
+        "x": 57.5,
+        "y": 3.5
+      },
+      "plate": {
+        "x": 43,
+        "y": 0,
+        "width": 204,
+        "height": 156
+      },
+      "trim": {
+        "x": 29,
+        "y": 7
+      }
+    },
+    "bracerHand-rest": {
+      "rect": {
+        "x": 1035,
+        "y": 861,
+        "width": 69,
+        "height": 101
+      },
+      "position": {
+        "x": 151.0,
+        "y": 206.0
+      },
+      "plate": {
+        "x": 140,
+        "y": 200,
+        "width": 114,
+        "height": 118
+      },
+      "trim": {
+        "x": 22,
+        "y": 12
+      }
+    },
+    "checkingHand-rest": {
+      "rect": {
+        "x": 1110,
+        "y": 861,
+        "width": 57,
+        "height": 95
+      },
+      "position": {
+        "x": 3.5,
+        "y": 211.0
+      },
+      "plate": {
+        "x": 0,
+        "y": 207,
+        "width": 116,
+        "height": 124
+      },
+      "trim": {
+        "x": 7,
+        "y": 8
+      }
+    },
+    "shell": {
+      "rect": {
+        "x": 1173,
+        "y": 861,
+        "width": 51,
+        "height": 90
+      },
+      "position": {
+        "x": 162.0,
+        "y": 160.0
+      },
+      "plate": {
+        "x": 151,
+        "y": 151,
+        "width": 98,
+        "height": 116
+      },
+      "trim": {
+        "x": 22,
+        "y": 18
+      }
+    },
+    "wrap": {
+      "rect": {
+        "x": 3,
+        "y": 993,
+        "width": 194,
+        "height": 84
+      },
+      "position": {
+        "x": 57.5,
+        "y": 55.5
+      },
+      "plate": {
+        "x": 50,
+        "y": 47,
+        "width": 220,
+        "height": 116
+      },
+      "trim": {
+        "x": 15,
+        "y": 17
+      }
+    },
+    "bracerHand-present": {
+      "rect": {
+        "x": 203,
+        "y": 993,
+        "width": 57,
+        "height": 75
+      },
+      "position": {
+        "x": 156.0,
+        "y": 204.0
+      },
+      "plate": {
+        "x": 140,
+        "y": 200,
+        "width": 114,
+        "height": 118
+      },
+      "trim": {
+        "x": 32,
+        "y": 8
+      }
+    },
+    "checkingHand-contact": {
+      "rect": {
+        "x": 266,
+        "y": 993,
+        "width": 44,
+        "height": 73
+      },
+      "position": {
+        "x": 8.0,
+        "y": 211.0
+      },
+      "plate": {
+        "x": 0,
+        "y": 207,
+        "width": 116,
+        "height": 124
+      },
+      "trim": {
+        "x": 16,
+        "y": 8
+      }
+    },
+    "bracerHand-soften": {
+      "rect": {
+        "x": 316,
+        "y": 993,
+        "width": 57,
+        "height": 69
+      },
+      "position": {
+        "x": 156.0,
+        "y": 204.0
+      },
+      "plate": {
+        "x": 140,
+        "y": 200,
+        "width": 114,
+        "height": 118
+      },
+      "trim": {
+        "x": 32,
+        "y": 8
+      }
+    },
+    "checkingHand-approach": {
+      "rect": {
+        "x": 379,
+        "y": 993,
+        "width": 45,
+        "height": 69
+      },
+      "position": {
+        "x": 8.5,
+        "y": 211.0
+      },
+      "plate": {
+        "x": 0,
+        "y": 207,
+        "width": 116,
+        "height": 124
+      },
+      "trim": {
+        "x": 17,
+        "y": 8
+      }
+    },
+    "bracerHand-roll": {
+      "rect": {
+        "x": 430,
+        "y": 993,
+        "width": 59,
+        "height": 67
+      },
+      "position": {
+        "x": 156.0,
+        "y": 204.0
+      },
+      "plate": {
+        "x": 140,
+        "y": 200,
+        "width": 114,
+        "height": 118
+      },
+      "trim": {
+        "x": 32,
+        "y": 8
+      }
+    },
+    "checkingHand-peel": {
+      "rect": {
+        "x": 495,
+        "y": 993,
+        "width": 52,
+        "height": 66
+      },
+      "position": {
+        "x": 8.5,
+        "y": 211.0
+      },
+      "plate": {
+        "x": 0,
+        "y": 207,
+        "width": 116,
+        "height": 124
+      },
+      "trim": {
+        "x": 17,
+        "y": 8
+      }
+    },
+    "bracerHand-ready": {
+      "rect": {
+        "x": 553,
+        "y": 993,
+        "width": 55,
+        "height": 59
+      },
+      "position": {
+        "x": 156.0,
+        "y": 204.0
+      },
+      "plate": {
+        "x": 140,
+        "y": 200,
+        "width": 114,
+        "height": 118
+      },
+      "trim": {
+        "x": 32,
+        "y": 8
+      }
+    },
+    "checkingHand-ready": {
+      "rect": {
+        "x": 614,
+        "y": 993,
+        "width": 43,
+        "height": 59
+      },
+      "position": {
+        "x": 9.0,
+        "y": 211.0
+      },
+      "plate": {
+        "x": 0,
+        "y": 207,
+        "width": 116,
+        "height": 124
+      },
+      "trim": {
+        "x": 18,
+        "y": 8
+      }
+    }
+  }
+}

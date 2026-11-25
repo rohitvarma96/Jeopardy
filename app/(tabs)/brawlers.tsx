@@ -64,7 +64,7 @@ export default function Brawlers() {
         <WorldIcon name={owned ? 'brawlers' : 'lock'} color={owned ? worldColors.acid : worldColors.muted} size={32} />
       </View>
       <Animated.View style={[styles.stage, stage]}>
-        <BrawlerStage fighterId={selected} />
+        <BrawlerStage fighterId={selected} interactive={selected === 'shadow'} animated={selected === 'shadow' && !details} />
         {sealing ? <>
           <PrintWipe progress={seal} end={.5} />
           <SavedSeal label="EQUIPPED" progress={seal} start={.55} style={styles.seal} />

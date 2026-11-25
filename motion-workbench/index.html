@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Motion Workbench | Brain Brawlers</title>
+  <link rel="stylesheet" href="/workbench.css">
+</head>
+<body>
+  <div id="root"><p class="boot" role="status">Loading the local animation workbench&hellip;</p></div>
+  <script defer src="/canvaskit.js"></script>
+  <script defer src="/workbench.js" onerror="const status = document.querySelector('.boot'); status.setAttribute('role', 'alert'); status.textContent = 'The workbench bundle failed. Check the launcher terminal, then reload.'"></script>
+</body>
+</html>

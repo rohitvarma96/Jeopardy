@@ -1,11 +1,8 @@
-import {
-  Atlas, BlurMask, Canvas, Circle, FilterMode, Group, Line, MipmapMode, Oval, useImage, useRectBuffer, useRSXformBuffer, vec,
-  type SkImage,
-} from '@shopify/react-native-skia';
+import { BlurMask, Canvas, Group, Oval, useImage } from '@shopify/react-native-skia';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
-  cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue,
+  cancelAnimation, Easing, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming,
 } from 'react-native-reanimated';
 
 import { useAmbientClock } from '../../hooks/useAmbientClock';
@@ -13,50 +10,19 @@ import { useSceneMotion } from '../../hooks/useBattleMotion';
 import { volt } from '../../theme';
 import { SceneAtmosphere } from '../atmosphere/SceneAtmosphere';
 import { AppText } from '../ui';
+import type { BrawlerPerformanceHandle } from './BrawlerStage';
 import { SigilButton, worldColors } from './SceneControls';
-import {
-  SAGE_DURATION, SAGE_PAINT_ORDER, sagePose, sageSprite, sageStageLayout, type SageClip,
-} from './sage-performance';
+import { SagePaint, sageAtlasSource, sageRestSource } from './SagePaint';
+import { SAGE_DURATION, sagePose, sageStageLayout, type SageClip } from './sage-performance';
 
-export type BrawlerPerformanceHandle = { ready: () => void };
-const atlasSource = require('../../../assets/images/fighters/home/sage-atlas.png');
-const restSource = require('../../../assets/images/fighters/home/sage-rest.png');
 let arrived = false;
-
-/** All six painted parts in paint order, as one atlas draw: no per-layer clip or save layer. */
-function PaintedRig({ image, pose }: { image: SkImage; pose: SharedValue<ReturnType<typeof sagePose>> }) {
-  const sprites = useRectBuffer(SAGE_PAINT_ORDER.length, (rect, index) => {
-    'worklet';
-    const { rect: source } = sageSprite(SAGE_PAINT_ORDER[index], pose.get());
-    rect.setXYWH(source.x, source.y, source.width, source.height);
-  });
-  const transforms = useRSXformBuffer(SAGE_PAINT_ORDER.length, (xform, index) => {
-    'worklet';
-    const sprite = sageSprite(SAGE_PAINT_ORDER[index], pose.get());
-    xform.set(sprite.scos, sprite.ssin, sprite.tx, sprite.ty);
-  });
-  return <Atlas image={image} sprites={sprites} transforms={transforms}
-    sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }} />;
-}
-
-function Constellation({ pose }: { pose: SharedValue<ReturnType<typeof sagePose>> }) {
-  const opacity = useDerivedValue(() => pose.get().constellation);
-  const points = [[374, 168], [430, 121], [504, 155], [474, 211], [414, 202]] as const;
-  return <Group opacity={opacity}>
-    {points.map(([x, y], i) => <Group key={i}>
-      <Line p1={vec(x, y)} p2={vec(...points[(i + 1) % points.length])} color="#C8B2FF" strokeWidth={1.6} />
-      <Circle cx={x} cy={y} r={5} color="#A78CFF"><BlurMask blur={5} style="normal" /></Circle>
-      <Circle cx={x} cy={y} r={2.2} color="#F6F0FF" />
-    </Group>)}
-  </Group>;
-}
 
 export function SagePerformance({ width, height, artHeight, allowed, ref }: {
   width: number; height: number; artHeight: number; allowed: boolean; ref?: Ref<BrawlerPerformanceHandle>;
 }) {
   const motion = useSceneMotion(!allowed);
   const [error, setError] = useState<Error | null>(null);
-  const image = useImage(error ? null : atlasSource, setError);
+  const image = useImage(error ? null : sageAtlasSource, setError);
   const enabled = motion.enabled && !!image && !error;
   const visible = motion.enabled && !error;
   const clock = useAmbientClock(enabled);
@@ -148,13 +114,12 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
           <BlurMask blur={3} style="normal" />
         </Oval>
         {image ? <Group transform={[{ translateX: layout.left }, { translateY: layout.top }, { scale: layout.scale }]}>
-          <PaintedRig image={image} pose={pose} />
-          {/* Its blurred stars cost every frame even at zero opacity, so it exists only during the signature. */}
-          {constellation ? <Constellation pose={pose} /> : null}
+          {/* The constellation's blurred stars cost every frame even at zero opacity, so they exist only during the signature. */}
+          <SagePaint pose={pose} image={image} effects={constellation} />
         </Group> : null}
       </Canvas>
     </View> : null}
-    {!enabled ? <Image source={restSource} resizeMode="contain" accessible={!visible} accessibilityRole="image"
+    {!enabled ? <Image source={sageRestSource} resizeMode="contain" accessible={!visible} accessibilityRole="image"
       accessibilityElementsHidden={visible} importantForAccessibility={visible ? 'no-hide-descendants' : 'auto'}
       accessibilityLabel="Astral Sage artwork"
       style={{ position: 'absolute', left: layout.left, top: layout.top, width: 560 * layout.scale, height: 1000 * layout.scale }} /> : null}

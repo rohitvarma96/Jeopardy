@@ -1,4 +1,5 @@
-import { SIDES, otherSide, type BattleView, type Side } from '../../game/battle';
+import { SIDES, otherSide, type Side } from '../../game/battle/types';
+import type { BattleView } from '../../game/battle/view';
 import type { FighterId } from '../../game/types/fighter';
 import { actionContact, actionDuration, type ActionCommand, type CombatAction } from '../fighters/combat/actions';
 import { combatCues, type CombatCue } from './combatFeedback';

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { volt } from '../../theme';
-import { AppText } from '../ui';
+import { AppText } from '../ui/AppText';
 import { WorldIcon, type WorldIconName } from './WorldIcon';
 
 export const worldColors = { ink: '#10131A', panel: '#1C222C', paper: '#F3EFE2', acid: '#EEFA36', pink: '#FF287B', muted: '#B3BBC7' } as const;
