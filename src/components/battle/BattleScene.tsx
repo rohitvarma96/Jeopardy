@@ -10,7 +10,6 @@ import type { BattleView } from '../../game/battle/view';
 import { colors, radii, spacing } from '../../theme';
 import { AppText } from '../ui/AppText';
 import { CombatStage, actorPosition, useCombatClock, type CombatClock, type CombatInspection, type StageGeometry } from './CombatStage';
-import { outcomeText } from './battleText';
 import { impactWords, transitionFeedback, type CombatCue } from './combatFeedback';
 import { battlePresentation, type CombatPresentation } from './combatPresentation';
 import { FeedbackPulse } from './FeedbackPulse';

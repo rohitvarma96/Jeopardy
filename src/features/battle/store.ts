@@ -4,7 +4,7 @@ import { usePlayerStore } from '../../store/player-store';
 import { createBattle, step, type BattleAction, type BattleError, type BattleSetup, type BattleState } from '../../game/battle';
 import type { BoosterId } from '../../game/types/booster';
 import type { MatchSetup } from '../../game/types/match';
-import { attackHoldMs } from './timing';
+import { attackHoldMs } from '../../game/battle/timing';
 
 /**
  * How long a result stays on screen before play continues (unless the user taps Continue).

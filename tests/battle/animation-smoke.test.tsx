@@ -14,7 +14,7 @@ import * as HumanArt from '../../src/components/fighters/HumanCombatArt';
 import { HealthBar } from '../../src/components/ui';
 import { BATTLE_IDLE_PERIOD_MS } from '../../src/components/fighters/combat/battle-idle';
 import { REVEAL_MS, useBattleStore } from '../../src/features/battle/store';
-import { ATTACK_HOLD_MS } from '../../src/features/battle/timing';
+import { ATTACK_HOLD_MS } from '../../src/game/battle/timing';
 import { selectBattleView, step } from '../../src/game/battle';
 import { correctOption, manualBattle, wrongOption } from './continuous-fixtures';
 

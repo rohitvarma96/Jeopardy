@@ -3,11 +3,23 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { FighterId } from '../../game/types/fighter';
 import { FighterArt } from '../fighters/FighterArt';
+import { HomeRigPerformance } from './HomeRigPerformance';
+import { isHomeRigFighter } from './home-rig';
 import { LivingBrawler } from './LivingBrawler';
 import { NightbladePerformance } from './NightbladePerformance';
 import { SagePerformance } from './SagePerformance';
 
 export type BrawlerPerformanceHandle = { ready: () => void };
+
+/** Every Brawler now has an authored home performance (Sage, Nightblade and the four home rigs). */
+export function hasAuthoredPerformance(fighterId: FighterId) {
+  return fighterId === 'arcane' || deploysReadyCue(fighterId);
+}
+
+/** Brawlers whose performance also plays the nonblocking ready cue during opponent acquisition. */
+export function deploysReadyCue(fighterId: FighterId) {
+  return fighterId === 'shadow' || isHomeRigFighter(fighterId);
+}
 
 export function BrawlerStage({ fighterId, mirror = false, animated = false, interactive = false, deployment = false, onInspect, ref }: {
   fighterId: FighterId; mirror?: boolean; animated?: boolean; interactive?: boolean; deployment?: boolean; onInspect?: () => void;
@@ -23,6 +35,9 @@ export function BrawlerStage({ fighterId, mirror = false, animated = false, inte
     <View pointerEvents="none" style={styles.floor} />
     {fighterId === 'shadow' && (interactive || deployment) && !mirror
       ? <NightbladePerformance width={size.width} height={size.height} allowed={animated} deployment={deployment} ref={ref} />
+      : isHomeRigFighter(fighterId) && (interactive || deployment) && !mirror
+      ? <HomeRigPerformance key={fighterId} fighter={fighterId} width={size.width} height={size.height}
+        allowed={animated} deployment={deployment} ref={ref} />
       : interactive && fighterId === 'arcane' && !mirror
       ? <SagePerformance width={size.width} height={size.height} artHeight={height} allowed={animated} ref={ref} />
       : <Pressable disabled={!onInspect} accessibilityRole={onInspect ? 'button' : undefined}

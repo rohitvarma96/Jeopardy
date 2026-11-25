@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { BrawlerStage } from '../../src/components/world/BrawlerStage';
+import { BrawlerStage, deploysReadyCue } from '../../src/components/world/BrawlerStage';
 import { SceneAction, SceneText, worldColors } from '../../src/components/world/SceneControls';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
 import { WorldScene } from '../../src/components/world/WorldScene';
@@ -88,7 +88,7 @@ export default function Matchmaking() {
       <SceneText muted>Local AI acquisition. No network or human queue.</SceneText>
       <View style={styles.banners}>
         <View style={styles.banner}>
-          <BrawlerStage fighterId={fighterId} deployment animated={fighterId === 'shadow' && !error} />
+          <BrawlerStage fighterId={fighterId} deployment animated={deploysReadyCue(fighterId) && !error} />
           <SceneText>{getFighter(fighterId).name}</SceneText><AppText style={styles.ready}>READY</AppText>
         </View>
         <View style={styles.versus}><WorldIcon name="arena" size={40} color={worldColors.pink} /></View>

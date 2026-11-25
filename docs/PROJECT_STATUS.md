@@ -1,6 +1,6 @@
 # Brain Brawlers - Project status and resume log
 
-Updated: Nightblade's authored in-game performance and local verification.
+Updated: home performances for all six Brawlers (four new home rigs), merged with Aayush's Workbench and Nightblade.
 
 ## Handoff summary
 
@@ -11,9 +11,11 @@ implemented. Astral Sage now has a layered, authored five-clip home pilot.
 Containment Break replaces the rejected Relay Breach crystal effect. Closed
 pressure, a 250 ms hold, mouth-rooted release and an actual-reward handoff share
 one cinematic stage/clock. The distracting pre-open smoke is removed.
-Nightblade's approved acting is now in Arena and the Brawlers hangar, with a
-ready cue during opponent acquisition. The remaining four authored kits, broader
-commitment/equipment transitions and final branding polish remain incomplete.
+All six Brawlers now have an authored home performance in Arena and the
+Brawlers hangar: Sage, Nightblade (Aayush), and four home rigs for Thorn Ranger,
+Iron Bastion, Ember Sentinel and Frost Warden. Five of them also play a ready cue
+during opponent acquisition. Broader commitment/equipment transitions and final
+branding polish remain incomplete.
 
 The Sage pilot and follow-up neck fix are complete. Remaining home art expansion
 and physical-device acceptance precede a claim of roster-wide completion.
@@ -51,7 +53,7 @@ and Android Hermes exports pass. Physical-device review is still open.
   a neutral "your pick", with no red, no X and no shake. Nothing on screen says
   right or wrong for either side. A hidden live region still tells screen
   readers who scored.
-- **Body language across the [1000 ms](../src/features/battle/timing.ts) hold:**
+- **Body language across the [1000 ms](../src/game/battle/timing.ts) hold:**
   a side about to strike loads up (leans in, dips, eyes locked, prop charges
   with a glow), and a side about to be hit braces back. On a double miss
   nobody moves. Then the strike lands and the bar drops at contact. The reveal
@@ -72,6 +74,66 @@ and Android Hermes exports pass. Physical-device review is still open.
   target moves by transform, not layout. The constellation's blurred stars
   exist only during the signature.
 
+## Home performances for all six Brawlers
+
+Branch `builder/brawler-performances`: Aayush's 25-11 work merged as-is, then
+four new home rigs.
+
+**See them in the Expo app:** open **Brawlers** and select any Brawler (no unlock
+needed to preview). Tap the body to acknowledge; tap the glowing prop (or the
+signature sigil) for the signature; hold the prop until it settles, then release
+to continue, or release early or outside to cancel. Equip one to see it in
+**Arena**, and press Duel to see its ready cue while the rival is found.
+
+| Brawler | Signature | What moves |
+| --- | --- | --- |
+| Thorn Ranger | Field Read (2.28 s) | Eyes drop, the scanner arm lifts, the leaf hologram rises and sways under a scan ring |
+| Iron Bastion | Seat the Weight (2.6 s) | Dip, lift and seat of the shield; its light bars charge; ground ripple |
+| Ember Sentinel | Pulse Arc (2.52 s) | Pulse compresses, arcs past her shoulder, is caught with sparks; coat tails settle last |
+| Frost Warden | Data Sweep (2.31 s) | Wrist squares, hologram lifts and sweeps under a widening ring, folds and resettles |
+
+Each also has arrival, a quiet 7.2 s idle with one blink, a 540 ms acknowledgement
+and a held ready pose, from one shared grammar with per-Brawler weight.
+
+**How they are made** ([builder](../scripts/build-home-rigs.py),
+[rig](../src/components/world/home-rig.ts), [paint](../src/components/world/HomeRigPaint.tsx),
+[player](../src/components/world/HomeRigPerformance.tsx)):
+
+- Every moving part (head, action forearm, prop, Ember's coat tails) is cut from
+  the approved painting, so the rest pose *is* the painting (0 error).
+- Hidden fill is grown from surrounding paint behind every joint, so small
+  rotations never show a gap or a flat patch.
+- Blink and narrowed eyelids are painted from each face's own skin and lash colours.
+- Glowing props keep only their light. The painting's dark smudge around them is
+  removed, and a runtime glow replaces it.
+- There are no code-drawn hands. The acting is deliberately small: joint turns of
+  up to about 0.07 rad, eyelids, prop motion and light. That is what the painted
+  pixels can carry without new drawings.
+- One 1024² atlas per Brawler (4 MiB decoded). One atlas draw per frame.
+- Rebuild with `python scripts\build-home-rigs.py`.
+
+**Verified:**
+
+- **Tests:** [home-rigs tests](../tests/home-rigs.test.tsx), 27 passing.
+  - Atlas fingerprints.
+  - Live rest equals the shipped poster.
+  - Neck, elbow and shield-grip pixels stay solid across every clip frame and face.
+  - Clips settle on exact rest.
+  - Every painted prop pixel stays on stage.
+  - Hangar input flow, reduced-motion poster, atlas retry and a non-blocking matchmaking ready cue.
+- **Full suite:** no new failures against the pre-merge baseline.
+- **Android:** the production (Hermes) export bundles all four atlases.
+- **Workbench:** shows all four with clip buttons and scrubbing.
+- **Not done:** physical-phone review.
+
+**Merge fixes:**
+
+- Sage's single-atlas draw moved into the shared `SagePaint`.
+- `brawlerPropPoint`/`BrawlerSignature` moved into the shared `LobbyPaint`.
+- The level-up medallion moved into `ResultTableauView`.
+- The battle `timing` constants moved to `src/game/battle/timing.ts`, because the
+  Workbench may not import `src/features`.
+
 ## Standalone Motion Workbench
 
 Run `npm run motion:workbench` for <http://127.0.0.1:8237>. It previews the
@@ -79,7 +141,7 @@ shared home, combat, result and chest animation renderers without the game
 router or player stores. Art & Parts has all six source paintings, Sage's
 original rig sheet, Nightblade's actual painted plates and
 [the five other-than-Sage movement plans](HOME_BRAWLER_PERFORMANCE_PLAN.md#roster-production-boards).
-Four Brawlers still have blockout studies only. See the
+The four home rigs play in Home with the same renderer as the game; their Art & Parts tab still shows Aayush's blockout studies. See the
 [README launch and iteration instructions](../README.md#standalone-motion-workbench).
 
 ### Nightblade - Arena, Brawlers and opponent search
@@ -183,7 +245,7 @@ celebrations. The approved chest ritual stays unchanged.
 | Four modern chests | Field, Arc, Overdrive and Sovereign; cosmetic families do not change rarity odds or rewards. |
 | Reference chest ritual | Experience Board section 06 closed/open paintings, Relay composition, typography and discovery/duplicate states are implemented in practice and earned flows. |
 | Practice chests | Four repeatable choices are available without completing a match. An empty Vault defaults to Practice. No inventory, currency or match-record writes. |
-| Arena idles | Sage and Nightblade use their authored home performances. The other four retain grounded painted-mesh breathing/upper-body motion. |
+| Arena idles | All six use authored home performances (Sage, Nightblade, and the four home rigs). The painted-mesh breathing idle remains only as a fallback for non-interactive stages. |
 | Authored Sage home performance | New head/hand drawings, layered prop/coat, five clips, body/prop/sigil interactions, corrected neck/collar registration and shared static rest. No gameplay changes. |
 | Arena atmosphere | Two procedural haze layers, slow reactor light and eight quiet motes share one active canvas with the Brawler. Focus/background, motion reduction and mode inspection stop the living layer. |
 | Battle atmosphere | Two quieter haze layers, reactor pulse and six motes reuse the existing battle canvas behind the fighters. No overlays on questions/answers and no gameplay-clock changes. |
@@ -293,12 +355,12 @@ These are remaining design/backlog items, not currently running tasks.
 
 | Recommended order | Area | Remaining work |
 | --- | --- | --- |
-| 1 | Premium home Brawler performance | Review Sage and Nightblade on physical phones, and author distinct packs for the remaining four. Preserve each rig's registered neck and layered acting. |
+| 1 | Premium home Brawler performance | Review all six on physical phones. Quality upgrade path: properly painted plates via the [gated chain](BRAWLER_PERFORMANCE_CHAIN.md) (real hand/head drawings), starting with Nightblade, whose hands and eyes are currently code-drawn. |
 | 2 | Commitment bridge | **Initial pass implemented** (builder pass above). Remaining: phone-size review of timing and feel. |
 | 3 | Equipment interactions | **Initial pass implemented** (equip seal, socket seating). Remaining: phone-size review. |
 | 4 | Broader progression polish | **Career XP/level/milestone presentation implemented.** No unapproved rewards or rank-ups were added. |
 | Separate art pass | Latest branding revision | The later requested logo/rebranding direction is not implemented. The initial Brain Brawlers identity is still live. |
-| Separate art pass | Production character animation | Sage and Nightblade have authored layered home acting. The other four retain mesh idles; broader cloth/scarf, full-body/difficult poses and facial/lip-sync work remain. |
+| Separate art pass | Production character animation | All six have layered home acting. Only Sage's comes from a newly painted parts sheet; the others reuse the approved paintings, so hand poses, head turns and expressions are limited to what those paintings contain. Broader cloth, full-body/difficult poses and facial/lip-sync work remain. |
 | Final acceptance | Physical-device QA | Real Android/iOS visual, frame-time and memory testing, including repeated navigation and reduced motion. Bundle exports are not device acceptance. |
 
 The reference chest artwork/composition and Containment Break have no

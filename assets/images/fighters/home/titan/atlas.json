@@ -1,0 +1,119 @@
+{
+  "id": "titan",
+  "source": "assets/images/fighters/human/titan.png",
+  "sourceSha256": "ccfca6db7ca7e4d7e5870a1c820b5cdfcde331096f6804cda790be84dad37bb7",
+  "atlasSha256": "c9f21c6294ce9a1c7dd47243fed24fc4accb23273be0d61e6cdc1627fcdef2ae",
+  "stage": {
+    "width": 267,
+    "height": 492
+  },
+  "width": 1024,
+  "height": 1024,
+  "pixelRatio": 2,
+  "joints": {
+    "head": {
+      "x": 139,
+      "y": 64
+    },
+    "arm": {
+      "x": 38,
+      "y": 172
+    },
+    "prop": {
+      "x": 40,
+      "y": 252
+    }
+  },
+  "order": [
+    "base",
+    "head",
+    "prop",
+    "arm"
+  ],
+  "propBounds": {
+    "x": 5.5,
+    "y": 250.0,
+    "width": 78.0,
+    "height": 124.5
+  },
+  "headBounds": {
+    "x": 108.0,
+    "y": 3.5,
+    "width": 56.5,
+    "height": 56.5
+  },
+  "parts": {
+    "base": {
+      "rect": {
+        "x": 3,
+        "y": 3,
+        "width": 520,
+        "height": 890
+      },
+      "position": {
+        "x": 3.5,
+        "y": 43.5
+      }
+    },
+    "prop": {
+      "rect": {
+        "x": 529,
+        "y": 3,
+        "width": 156,
+        "height": 249
+      },
+      "position": {
+        "x": 5.5,
+        "y": 250.0
+      }
+    },
+    "arm": {
+      "rect": {
+        "x": 691,
+        "y": 3,
+        "width": 107,
+        "height": 168
+      },
+      "position": {
+        "x": 13.0,
+        "y": 166.0
+      }
+    },
+    "head-blink": {
+      "rect": {
+        "x": 804,
+        "y": 3,
+        "width": 113,
+        "height": 113
+      },
+      "position": {
+        "x": 108.0,
+        "y": 3.5
+      }
+    },
+    "head-narrow": {
+      "rect": {
+        "x": 3,
+        "y": 899,
+        "width": 113,
+        "height": 113
+      },
+      "position": {
+        "x": 108.0,
+        "y": 3.5
+      }
+    },
+    "head-neutral": {
+      "rect": {
+        "x": 122,
+        "y": 899,
+        "width": 113,
+        "height": 113
+      },
+      "position": {
+        "x": 108.0,
+        "y": 3.5
+      }
+    }
+  }
+}

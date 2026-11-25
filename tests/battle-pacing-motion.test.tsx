@@ -14,7 +14,7 @@ import { PAINTED_ANATOMY } from '../src/components/fighters/combat/painted-mesh'
 import { SAGE_DURATION, SAGE_PAINT_ORDER, SAGE_PARTS, sageLayer, sagePose, sageSprite } from '../src/components/world/sage-performance';
 import { FIGHTERS } from '../src/data/fighters';
 import { REVEAL_MS, useBattleStore } from '../src/features/battle/store';
-import { ATTACK_HOLD_MS, attackHoldMs } from '../src/features/battle/timing';
+import { ATTACK_HOLD_MS, attackHoldMs } from '../src/game/battle/timing';
 import { selectBattleView } from '../src/game/battle';
 import { usePlayerStore } from '../src/store/player-store';
 import { correctOption, manualBattle, ok, play, wrongOption } from './battle/continuous-fixtures';

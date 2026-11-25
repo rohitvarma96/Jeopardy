@@ -14,12 +14,16 @@ import {
   NIGHTBLADE_ART, NIGHTBLADE_CLIPS, NIGHTBLADE_DURATIONS, NIGHTBLADE_LAYERS, NIGHTBLADE_MARKERS, nightbladeInput,
   type NightbladeClip, type NightbladeInput, type NightbladeLayer,
 } from '../src/components/world/nightblade-performance';
+import {
+  HOME_RIG_SPECS, homeRigDuration, homeRigInput, isHomeRigFighter, type HomeRigClip, type HomeRigFighter, type HomeRigInput,
+} from '../src/components/world/home-rig';
 import { sageAtlasSource, type SageLayer } from '../src/components/world/SagePaint';
 import { SAGE_DURATION, SAGE_HEAD_SOCKET, SAGE_PAINT_ORDER, SAGE_PARTS, type SageClip } from '../src/components/world/sage-performance';
 import { FIGHTERS, getFighter } from '../src/data/fighters';
 import type { Side } from '../src/game/battle/types';
 import type { FighterId } from '../src/game/types/fighter';
 import { NightbladeParts } from './NightbladeParts';
+import { HomeRigStage } from './HomeRigStage';
 import { NightbladeStage } from './NightbladeStage';
 import { usePlayhead } from './playhead';
 import { RosterPlanSheet } from './RosterPlanSheet';
@@ -37,6 +41,19 @@ const NIGHTBLADE_LAYER_LABELS: Record<NightbladeLayer, string> = {
   checkingArm: 'Checking arm', checkingHand: 'Checking hand',
 };
 const NIGHTBLADE_REST = { clip: 'idle' as NightbladeClip, from: NIGHTBLADE_DURATIONS.focus };
+const RIG_CLIPS: Record<HomeRigClip, string> = {
+  idle: 'Quiet idle', arrival: 'Arrival', acknowledge: 'Acknowledge', focus: 'Prop hold',
+  signature: 'Signature', recover: 'Cancel / recover', ready: 'Ready to deploy',
+};
+const RIG_REST = { clip: 'idle' as HomeRigClip, from: 0 };
+function rigMarkers(fighter: HomeRigFighter): Marker[] {
+  const { prepare, clips: { signature } } = HOME_RIG_SPECS[fighter];
+  const burst = signature.burst?.[1]?.[0];
+  // Eye contact: the first return to the neutral face after the eyes leave it.
+  const contact = signature.face?.slice(1).find(([, face]) => face === 'neutral')?.[0];
+  return [{ at: prepare, label: 'Prepared hold' }, ...(burst ? [{ at: burst, label: 'Burst' }] : []),
+    ...(contact ? [{ at: contact, label: 'Eye contact' }] : []), { at: signature.ms, label: 'Rest' }];
+}
 const CHEST_REVEALS = { brawler: 'New Brawler', duplicate: 'Duplicate', power: 'Power' } as const;
 const SHEET = '/assets/images/fighters/home/sage-source.png';
 const ambient = { ambience: true, effects: true, backdrop: true, lettering: true };
@@ -150,6 +167,8 @@ export function App() {
   const [nightbladeClip, setNightbladeClip] = useState(NIGHTBLADE_REST);
   const nightbladeSelection = useRef(NIGHTBLADE_REST);
   const [nightbladeLayers, setNightbladeLayers] = useState<NightbladeLayer[]>([...NIGHTBLADE_LAYERS]);
+  const [rigClip, setRigClip] = useState(RIG_REST);
+  const rigSelection = useRef(RIG_REST);
   const [actions, setActions] = useState<Record<Side, CombatAction>>({ player: 'idle', opponent: 'idle' });
   const [fixture, setFixture] = useState('actions');
   const [result, setResult] = useState<'victory' | 'defeat'>('victory');
@@ -174,6 +193,7 @@ export function App() {
   }, [mode]);
 
   const fighter = getFighter(fighterId), sage = fighterId === 'arcane', nightblade = fighterId === 'shadow';
+  const rig = isHomeRigFighter(fighterId) ? fighterId : null;
   const view = useMemo(() => {
     const sample = ANIMATION_PREVIEWS[fixture === 'actions' ? 0 : Number(fixture)].view;
     const left = side === 'player' ? fighterId : rival;
@@ -186,13 +206,16 @@ export function App() {
   const battle = useMemo(() => fixture === 'actions'
     ? actionPresentation({ player: view.player.fighterId, opponent: view.opponent.fighterId }, actions, 0)
     : battlePresentation(view), [actions, fixture, view]);
-  const duration = mode === 'home' ? sage ? SAGE_DURATION[homeClip] : nightblade ? NIGHTBLADE_DURATIONS[nightbladeClip.clip] : AMBIENT_PERIOD_MS
+  const duration = mode === 'home' ? sage ? SAGE_DURATION[homeClip] : nightblade ? NIGHTBLADE_DURATIONS[nightbladeClip.clip]
+    : rig ? homeRigDuration(rig, rigClip.clip) : AMBIENT_PERIOD_MS
     : mode === 'combat' ? battle.endMs || actionDuration('idle')
       : mode === 'result' ? result === 'victory' ? 820 : 520 : mode === 'chest' ? CHEST_PRESENTATION_MS : 0;
-  const allowLoop = !(mode === 'home' && nightblade && (nightbladeClip.clip === 'focus' || nightbladeClip.clip === 'recover'));
+  const allowLoop = !(mode === 'home' && ((nightblade && (nightbladeClip.clip === 'focus' || nightbladeClip.clip === 'recover'))
+    || (rig && (rigClip.clip === 'focus' || rigClip.clip === 'recover'))));
   const { elapsed, readTime, ...playback } = usePlayhead(duration, reduced, allowLoop);
   const inspection = useMemo(() => ({ ...visual, clock: { elapsed, idle: elapsed } }), [elapsed, visual]);
-  const label = mode === 'home' ? sage ? HOME_CLIPS[homeClip] : nightblade ? NIGHTBLADE_CLIPS[nightbladeClip.clip] : 'Living idle'
+  const label = mode === 'home' ? sage ? HOME_CLIPS[homeClip] : nightblade ? NIGHTBLADE_CLIPS[nightbladeClip.clip]
+    : rig ? rigClip.clip === 'signature' ? HOME_RIG_SPECS[rig].signature : RIG_CLIPS[rigClip.clip] : 'Living idle'
     : mode === 'combat' ? fixture === 'actions' ? 'Manual clips' : ANIMATION_PREVIEWS[Number(fixture)].label
       : mode === 'result' ? `${result === 'victory' ? 'Victory' : 'Defeat'} tableau` : mode === 'chest' ? 'Containment Break'
         : sage || nightblade ? 'Animation parts' : 'Home performance plan';
@@ -206,18 +229,33 @@ export function App() {
   ] : mode === 'chest' ? [{ at: 1100, label: 'Pressure hold' }, { at: 1500, label: 'Rupture' }, { at: 2400, label: 'Reward emerges' }]
     : mode === 'home' && sage && homeClip === 'signature'
       ? [{ at: 650, label: 'Pinch' }, { at: 1350, label: 'Release' }, { at: 1850, label: 'Eye contact' }]
-      : mode === 'home' && nightblade && nightbladeClip.clip === 'signature' ? NIGHTBLADE_MARKERS : [];
+      : mode === 'home' && nightblade && nightbladeClip.clip === 'signature' ? NIGHTBLADE_MARKERS
+        : mode === 'home' && rig && rigClip.clip === 'signature' ? rigMarkers(rig) : [];
 
   const selectNightblade = (clip: NightbladeClip, from = NIGHTBLADE_DURATIONS.focus) => {
     const selection = { clip, from };
     nightbladeSelection.current = selection;
     setNightbladeClip(selection);
   };
+  const selectRig = (clip: HomeRigClip, from = 0) => {
+    const selection = { clip, from };
+    rigSelection.current = selection;
+    setRigClip(selection);
+  };
   const chooseMode = (next: Mode) => {
-    if (next !== mode) { setMode(next); selectNightblade('idle'); playback.seek(0); }
+    if (next !== mode) { setMode(next); selectNightblade('idle'); selectRig('idle'); playback.seek(0); }
   };
   const changeFighter = (next: FighterId) => {
-    setFighter(next); setHomeClip('idle'); selectNightblade('idle'); playback.seek(0);
+    setFighter(next); setHomeClip('idle'); selectNightblade('idle'); selectRig('idle'); playback.seek(0);
+  };
+  const interactRig = (input: HomeRigInput) => {
+    if (!rig) return false;
+    const next = homeRigInput(rig, rigSelection.current.clip, rigSelection.current.clip === 'focus' ? readTime() : 0, input);
+    if (!next || reduced) return false;
+    selectRig(next.clip, next.from);
+    if (next.play) playback.start(next.offset);
+    else playback.seek(next.offset);
+    return true;
   };
   const interact: HomeInteraction = (clip, offset = 0) => { setHomeClip(clip); playback.start(offset); };
   const interactNightblade = (input: NightbladeInput) => {
@@ -262,6 +300,8 @@ export function App() {
               {mode === 'home' ? nightblade ? <NightbladeStage {...size} clip={nightbladeClip.clip} recoveryFrom={nightbladeClip.from}
                 elapsed={elapsed} reduced={reduced} ambience={visual.ambience} effects={visual.effects}
                 layers={nightbladeLayers} onInput={interactNightblade} />
+                : rig ? <HomeRigStage key={rig} fighter={rig} {...size} clip={rigClip.clip} recoveryFrom={rigClip.from}
+                  elapsed={elapsed} reduced={reduced} ambience={visual.ambience} effects={visual.effects} onInput={interactRig} />
                 : <HomeStage key={fighterId} {...size} fighterId={fighterId} clip={homeClip} elapsed={elapsed}
                 reduced={reduced} ambience={visual.ambience} effects={visual.effects} layers={layers}
                 interact={interact} inspect={() => chooseMode('art')} />
@@ -278,7 +318,7 @@ export function App() {
       <aside className="controls" aria-label="Scene controls">
         <h2>Director controls</h2>
         {mode === 'home' ? <div className="control-group">
-          <h3>{sage || nightblade ? 'Authored clips' : 'Home motion'}</h3>
+          <h3>{sage || nightblade || rig ? 'Authored clips' : 'Home motion'}</h3>
           {sage ? <div className="clip-list">{(Object.keys(HOME_CLIPS) as SageClip[]).map(clip =>
             <button key={clip} aria-pressed={homeClip === clip} disabled={reduced} onClick={() => interact(clip)}>
               {HOME_CLIPS[clip]} <small>{SAGE_DURATION[clip]} ms</small>
@@ -286,7 +326,12 @@ export function App() {
               <button key={clip} aria-pressed={nightbladeClip.clip === clip} disabled={reduced} onClick={() => {
                 selectNightblade(clip); playback.start();
               }}>{NIGHTBLADE_CLIPS[clip]} <small>{NIGHTBLADE_DURATIONS[clip]} ms</small></button>)}</div>
+            : rig ? <div className="clip-list">{(Object.keys(RIG_CLIPS) as HomeRigClip[]).map(clip =>
+              <button key={clip} aria-pressed={rigClip.clip === clip} disabled={reduced} onClick={() => {
+                selectRig(clip, HOME_RIG_SPECS[rig].prepare); playback.start();
+              }}>{clip === 'signature' ? HOME_RIG_SPECS[rig].signature : RIG_CLIPS[clip]} <small>{homeRigDuration(rig, clip)} ms</small></button>)}</div>
             : <p>This is the current mesh idle. Open Art & Parts for the planned clips and component states.</p>}
+          {rig ? <p>Tap the body to acknowledge. Tap the {HOME_RIG_SPECS[rig].prop} for {HOME_RIG_SPECS[rig].signature}, or hold until it settles and release; release early or outside to cancel. Parts are cut from the original painting.</p> : null}
           {sage ? <p>Tap the body to acknowledge. Tap the star for the signature, or hold and release to try the prop interaction.</p> : null}
           {nightblade ? <p>Tap her body to acknowledge, or tap the bracer for the wrist check. Hold until the wrist settles, then release to continue; release early or outside to cancel.</p> : null}
         </div> : null}
@@ -322,6 +367,7 @@ export function App() {
           <label className="check"><input type="checkbox" checked={guides} onChange={event => setGuides(event.currentTarget.checked)} /> Stage grid</label>
           <label className="check"><input type="checkbox" checked={reduced} onChange={event => {
             if (mode === 'home' && nightblade) { selectNightblade('idle'); playback.seek(0); }
+            else if (mode === 'home' && rig) { selectRig('idle'); playback.seek(0); }
             else playback.seek(event.currentTarget.checked ? duration : 0);
             setReduced(event.currentTarget.checked);
           }} /> Reduced motion</label>

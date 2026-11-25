@@ -9,7 +9,7 @@ import { usePlayerStore } from '../../src/store/player-store';
 import type { FighterId } from '../../src/game/types/fighter';
 import { volt } from '../../src/theme';
 import { AppText } from '../../src/components/ui';
-import { BrawlerStage } from '../../src/components/world/BrawlerStage';
+import { BrawlerStage, hasAuthoredPerformance } from '../../src/components/world/BrawlerStage';
 import { COMMIT_MS, PrintWipe, SavedSeal, span, useCommitProgress } from '../../src/components/world/CommitMotion';
 import { SceneAction, SceneText, SigilButton, worldColors } from '../../src/components/world/SceneControls';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
@@ -64,7 +64,8 @@ export default function Brawlers() {
         <WorldIcon name={owned ? 'brawlers' : 'lock'} color={owned ? worldColors.acid : worldColors.muted} size={32} />
       </View>
       <Animated.View style={[styles.stage, stage]}>
-        <BrawlerStage fighterId={selected} interactive={selected === 'shadow'} animated={selected === 'shadow' && !details} />
+        <BrawlerStage fighterId={selected} interactive={hasAuthoredPerformance(selected)}
+          animated={hasAuthoredPerformance(selected) && !details} />
         {sealing ? <>
           <PrintWipe progress={seal} end={.5} />
           <SavedSeal label="EQUIPPED" progress={seal} start={.55} style={styles.seal} />

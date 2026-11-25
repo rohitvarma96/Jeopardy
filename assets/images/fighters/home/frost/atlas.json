@@ -1,0 +1,119 @@
+{
+  "id": "frost",
+  "source": "assets/images/fighters/human/frost.png",
+  "sourceSha256": "bb15f48e7fc6d933c956ac908065ff34e325f975ffcff98142420aeec2a9d052",
+  "atlasSha256": "3f4262703ad402c12f94a36ae57e49d5ad756e2eebc74b09e57fb9874d40e07d",
+  "stage": {
+    "width": 278,
+    "height": 496
+  },
+  "width": 1024,
+  "height": 1024,
+  "pixelRatio": 2,
+  "joints": {
+    "head": {
+      "x": 114,
+      "y": 66
+    },
+    "arm": {
+      "x": 168,
+      "y": 172
+    },
+    "prop": {
+      "x": 222,
+      "y": 136
+    }
+  },
+  "order": [
+    "base",
+    "head",
+    "arm",
+    "prop"
+  ],
+  "propBounds": {
+    "x": 194.0,
+    "y": 71.5,
+    "width": 80.5,
+    "height": 76.0
+  },
+  "headBounds": {
+    "x": 78.5,
+    "y": 3.5,
+    "width": 68.0,
+    "height": 58.5
+  },
+  "parts": {
+    "base": {
+      "rect": {
+        "x": 3,
+        "y": 3,
+        "width": 487,
+        "height": 879
+      },
+      "position": {
+        "x": 3.5,
+        "y": 53.0
+      }
+    },
+    "arm": {
+      "rect": {
+        "x": 496,
+        "y": 3,
+        "width": 164,
+        "height": 119
+      },
+      "position": {
+        "x": 164.5,
+        "y": 134.0
+      }
+    },
+    "prop": {
+      "rect": {
+        "x": 666,
+        "y": 3,
+        "width": 159,
+        "height": 119
+      },
+      "position": {
+        "x": 194.0,
+        "y": 77.0
+      }
+    },
+    "head-blink": {
+      "rect": {
+        "x": 831,
+        "y": 3,
+        "width": 136,
+        "height": 117
+      },
+      "position": {
+        "x": 78.5,
+        "y": 3.5
+      }
+    },
+    "head-narrow": {
+      "rect": {
+        "x": 3,
+        "y": 888,
+        "width": 136,
+        "height": 117
+      },
+      "position": {
+        "x": 78.5,
+        "y": 3.5
+      }
+    },
+    "head-neutral": {
+      "rect": {
+        "x": 145,
+        "y": 888,
+        "width": 136,
+        "height": 117
+      },
+      "position": {
+        "x": 78.5,
+        "y": 3.5
+      }
+    }
+  }
+}

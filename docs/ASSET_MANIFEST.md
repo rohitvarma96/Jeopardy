@@ -58,6 +58,32 @@ Motion Workbench share `NightbladePaint.tsx` and the pose sampler; only the
 atlas and rest poster are bundled with the game. The original `shadow` PNG
 remains the source for roster portraits, combat and reward scenes.
 
+## Home rigs: Thorn Ranger, Iron Bastion, Ember Sentinel, Frost Warden
+
+`assets/images/fighters/home/{sylva,titan,ember,frost}/` each hold:
+
+- `atlas.png`: 1024², 4 MiB decoded;
+- `atlas.json`: rects, positions, joints, paint order, prop and head bounds, and
+  atlas/source SHA-256;
+- `rest.png`: the 2× poster.
+
+The parts are cut from the approved `human/<id>.png` painting at a fixed
+registration:
+
+- the base, with hidden fill grown behind each joint;
+- neutral, blink and narrow heads, whose eyelids are painted from the face's own colours;
+- the action forearm and hand;
+- the prop (light-keyed for Sage-style glowing props; Bastion's shield is solid);
+- Ember's two coat tails.
+
+The assembled rest reproduces the painting exactly, except where the painting's
+dark smudge around a glowing prop was intentionally removed.
+
+Rebuild with `python scripts\build-home-rigs.py [ids]`; `--proof DIR` writes
+elsewhere. The game and Motion Workbench share `HomeRigPaint.tsx` and the
+`home-rig.ts` sampler. The original paintings remain the source for roster
+portraits, combat and reward scenes.
+
 ## Runtime support
 
 | Asset | Runtime source / purpose |

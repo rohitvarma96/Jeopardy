@@ -1,9 +1,13 @@
 # Brain Brawlers - Home Brawler performance direction
 
-Status: **Astral Sage and Nightblade are implemented in Arena.** Nightblade
-also has an interactive hangar preview and a nonblocking ready cue during
-opponent acquisition. The other four have movement plans and component-state
-studies. Physical-device acceptance remains open.
+Status: **all six Brawlers have an authored home performance in Arena and the
+Brawlers hangar.** Sage is from a newly painted parts sheet. Nightblade
+(Aayush) and the four home rigs (Thorn Ranger, Iron Bastion, Ember Sentinel,
+Frost Warden) are cut from the approved paintings: see
+[PROJECT_STATUS](PROJECT_STATUS.md#home-performances-for-all-six-brawlers).
+Painted replacement drawings via the [gated chain](BRAWLER_PERFORMANCE_CHAIN.md)
+remain the route to richer hand and face acting. Physical-device acceptance
+remains open.
 
 ## Implementation checkpoint
 

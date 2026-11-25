@@ -1,4 +1,4 @@
-import { ATTACK_HOLD_MS } from '../../features/battle/timing';
+import { ATTACK_HOLD_MS } from '../../game/battle/timing';
 import { otherSide, type Side } from '../../game/battle/types';
 import type { BattleView } from '../../game/battle/view';
 import { actionContact, type CombatAction } from '../fighters/combat/actions';

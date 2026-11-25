@@ -12,7 +12,7 @@ import { COMBAT_ROSTER } from '../../src/components/fighters/combat/roster';
 import { COLLECTIBLES } from '../../src/data/collectibles';
 import { FIGHTERS, isFighterId } from '../../src/data/fighters';
 import { REVEAL_MS } from '../../src/features/battle/store';
-import { ATTACK_HOLD_MS } from '../../src/features/battle/timing';
+import { ATTACK_HOLD_MS } from '../../src/game/battle/timing';
 import { SIDES } from '../../src/game/battle';
 import { KO_END_MS } from '../../src/components/battle/signature-motion';
 

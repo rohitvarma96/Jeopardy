@@ -207,8 +207,10 @@ without loading game routes, stores, or saves. A browser refresh picks up
 changes to the shared source. Use `-- --no-open` to keep launch in the terminal,
 or `-- --port 8240` to choose another port.
 
-- **Home:** inspect the six Brawlers. Astral Sage and
-  [Nightblade](http://127.0.0.1:8237/?fighter=shadow) have authored clips.
+- **Home:** inspect the six Brawlers. All six have authored clips: Astral Sage,
+  [Nightblade](http://127.0.0.1:8237/?fighter=shadow), and the four home rigs
+  (Thorn Ranger, Iron Bastion, Ember Sentinel, Frost Warden; rebuild with
+  `python scriptsuild-home-rigs.py`).
   Play **Catch the Edge**, jump to **Thumb contact**, or tap/hold Nightblade's
   bracer. Turn off **Accent / hit FX** to inspect the contact without the
   added catchlight. The same rig is in the actual game: select Nightblade

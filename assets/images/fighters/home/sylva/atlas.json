@@ -1,0 +1,119 @@
+{
+  "id": "sylva",
+  "source": "assets/images/fighters/human/sylva.png",
+  "sourceSha256": "829580a4685ea23b084df701d6985d601752d2385df9998f30b629675e65a43e",
+  "atlasSha256": "82155431ef67f0a3a3b6c5091dde0870f832495fde5848f711f5bbdd18fdcf9a",
+  "stage": {
+    "width": 259,
+    "height": 491
+  },
+  "width": 1024,
+  "height": 1024,
+  "pixelRatio": 2,
+  "joints": {
+    "head": {
+      "x": 126,
+      "y": 78
+    },
+    "arm": {
+      "x": 182,
+      "y": 174
+    },
+    "prop": {
+      "x": 207,
+      "y": 107
+    }
+  },
+  "order": [
+    "base",
+    "head",
+    "arm",
+    "prop"
+  ],
+  "propBounds": {
+    "x": 183.0,
+    "y": 51.5,
+    "width": 72.5,
+    "height": 65.0
+  },
+  "headBounds": {
+    "x": 56.5,
+    "y": 3.5,
+    "width": 99.0,
+    "height": 70.5
+  },
+  "parts": {
+    "base": {
+      "rect": {
+        "x": 3,
+        "y": 3,
+        "width": 462,
+        "height": 849
+      },
+      "position": {
+        "x": 3.5,
+        "y": 63.0
+      }
+    },
+    "arm": {
+      "rect": {
+        "x": 471,
+        "y": 3,
+        "width": 113,
+        "height": 149
+      },
+      "position": {
+        "x": 176.0,
+        "y": 107.0
+      }
+    },
+    "head-blink": {
+      "rect": {
+        "x": 590,
+        "y": 3,
+        "width": 198,
+        "height": 141
+      },
+      "position": {
+        "x": 56.5,
+        "y": 3.5
+      }
+    },
+    "head-narrow": {
+      "rect": {
+        "x": 794,
+        "y": 3,
+        "width": 198,
+        "height": 141
+      },
+      "position": {
+        "x": 56.5,
+        "y": 3.5
+      }
+    },
+    "head-neutral": {
+      "rect": {
+        "x": 3,
+        "y": 858,
+        "width": 198,
+        "height": 141
+      },
+      "position": {
+        "x": 56.5,
+        "y": 3.5
+      }
+    },
+    "prop": {
+      "rect": {
+        "x": 207,
+        "y": 858,
+        "width": 141,
+        "height": 116
+      },
+      "position": {
+        "x": 183.5,
+        "y": 55.5
+      }
+    }
+  }
+}

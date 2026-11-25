@@ -1,0 +1,153 @@
+{
+  "id": "ember",
+  "source": "assets/images/fighters/human/ember.png",
+  "sourceSha256": "62add23a89ac0285213983358ae16f85d888b7c448816f7be76a28ce8c5d3aa3",
+  "atlasSha256": "038432e4fcd909099a7dda463970100b4b199e6cbe5dc833203ba509771c579c",
+  "stage": {
+    "width": 290,
+    "height": 495
+  },
+  "width": 1024,
+  "height": 1024,
+  "pixelRatio": 2,
+  "joints": {
+    "cloth0": {
+      "x": 178,
+      "y": 198
+    },
+    "cloth1": {
+      "x": 110,
+      "y": 205
+    },
+    "head": {
+      "x": 140,
+      "y": 72
+    },
+    "arm": {
+      "x": 197,
+      "y": 165
+    },
+    "prop": {
+      "x": 242,
+      "y": 127
+    }
+  },
+  "order": [
+    "cloth0",
+    "cloth1",
+    "base",
+    "head",
+    "arm",
+    "prop"
+  ],
+  "propBounds": {
+    "x": 211.0,
+    "y": 66.5,
+    "width": 75.5,
+    "height": 84.0
+  },
+  "headBounds": {
+    "x": 90.5,
+    "y": 3.5,
+    "width": 87.0,
+    "height": 63.5
+  },
+  "parts": {
+    "base": {
+      "rect": {
+        "x": 3,
+        "y": 3,
+        "width": 505,
+        "height": 861
+      },
+      "position": {
+        "x": 3.5,
+        "y": 61.0
+      }
+    },
+    "cloth0": {
+      "rect": {
+        "x": 514,
+        "y": 3,
+        "width": 22,
+        "height": 188
+      },
+      "position": {
+        "x": 203.0,
+        "y": 237.0
+      }
+    },
+    "prop": {
+      "rect": {
+        "x": 542,
+        "y": 3,
+        "width": 136,
+        "height": 156
+      },
+      "position": {
+        "x": 212.0,
+        "y": 72.5
+      }
+    },
+    "cloth1": {
+      "rect": {
+        "x": 684,
+        "y": 3,
+        "width": 48,
+        "height": 127
+      },
+      "position": {
+        "x": 104.0,
+        "y": 286.5
+      }
+    },
+    "head-blink": {
+      "rect": {
+        "x": 738,
+        "y": 3,
+        "width": 174,
+        "height": 127
+      },
+      "position": {
+        "x": 90.5,
+        "y": 3.5
+      }
+    },
+    "head-narrow": {
+      "rect": {
+        "x": 3,
+        "y": 870,
+        "width": 174,
+        "height": 127
+      },
+      "position": {
+        "x": 90.5,
+        "y": 3.5
+      }
+    },
+    "head-neutral": {
+      "rect": {
+        "x": 183,
+        "y": 870,
+        "width": 174,
+        "height": 127
+      },
+      "position": {
+        "x": 90.5,
+        "y": 3.5
+      }
+    },
+    "arm": {
+      "rect": {
+        "x": 363,
+        "y": 870,
+        "width": 125,
+        "height": 105
+      },
+      "position": {
+        "x": 192.0,
+        "y": 125.0
+      }
+    }
+  }
+}
