@@ -7,6 +7,11 @@ need a sheet with the **same layout**. Generate them with the same image AI
 used for the original paintings. Once a sheet is saved in the repo, the builder
 wires it into the game.
 
+> **Nightblade does not use this sheet.** Since 2026-11-24 she follows the gated
+> plate-by-plate chain in [BRAWLER_PERFORMANCE_CHAIN.md](BRAWLER_PERFORMANCE_CHAIN.md),
+> starting from [nightblade/01-contract.md](nightblade/01-contract.md). That chain
+> is the intended route for the other four as well, once Nightblade's run is accepted.
+
 ## How to make one sheet
 
 1. Open the image tool and attach **two reference images**:
@@ -18,7 +23,7 @@ wires it into the game.
 
 | Brawler | Painting to attach | Save sheet as | Background |
 | --- | --- | --- | --- |
-| Nightblade | `human/shadow.png` | `home/shadow-source.png` | green `#00FF00` |
+| ~~Nightblade~~ | replaced: see the note above | n/a | n/a |
 | Thorn Ranger | `human/sylva.png` | `home/sylva-source.png` | **magenta `#FF00FF`** (her outfit is green) |
 | Iron Bastion | `human/titan.png` | `home/titan-source.png` | green `#00FF00` |
 | Ember Sentinel | `human/ember.png` | `home/ember-source.png` | green `#00FF00` |
@@ -47,7 +52,11 @@ Start with **one** Brawler. That proves the pipeline before you spend time on al
 
 ---
 
-## Nightblade (`shadow`)
+## Nightblade (`shadow`): replaced, do not use
+
+Kept for history only. This prompt asks for a floating crescent emblem (a new
+prop), forearms for one arm only and a two-finger flick. The
+[01 contract](nightblade/01-contract.md) rules all three out.
 
 ```text
 Create a single square 1:1 character animation puppet sheet of the woman in the

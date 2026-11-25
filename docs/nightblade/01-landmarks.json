@@ -1,0 +1,370 @@
+{
+  "step": "01",
+  "inputs": {
+    "assets/images/fighters/human/shadow.png": "7b8eb8e422b66e7916783db9659080104cac4bbfd706ceaf88f84b55305e6483",
+    "assets/images/fighters/home/sage-source.png": "8dc03c219d6aa2596d17115cdd2d4e3d4a9168745d29f8e21965136a76dd2a43"
+  },
+  "spaces": {
+    "reference": "248 x 483 px painting, origin top-left, +x right, +y down",
+    "canvas": "1024 x 1536 master plate px; canvas = 3 * (ref - (124, 477)) + (512, 1480)",
+    "rig": "560 x 1000 canonical units; rig = 2 * (ref - (124, 477)) + (280, 992) = 2 * ref + (32, 38)"
+  },
+  "computed": {
+    "size": [
+      248,
+      483
+    ],
+    "figureBBox": [
+      6,
+      6,
+      242,
+      477
+    ],
+    "crescentCore_anatRight": {
+      "count": 46,
+      "bbox": [
+        22,
+        171,
+        30,
+        195
+      ],
+      "centroid": [
+        24.5,
+        187.3
+      ]
+    },
+    "crescentCore_anatLeft": {
+      "count": 61,
+      "bbox": [
+        169,
+        168,
+        177,
+        193
+      ],
+      "centroid": [
+        174.6,
+        183.8
+      ]
+    },
+    "faceSkin": {
+      "count": 551,
+      "bbox": [
+        91,
+        23,
+        123,
+        64
+      ],
+      "centroid": [
+        105.3,
+        47.0
+      ]
+    },
+    "midriffSkin": {
+      "count": 264,
+      "bbox": [
+        67,
+        150,
+        113,
+        160
+      ],
+      "centroid": [
+        90.5,
+        155.4
+      ]
+    },
+    "scarfWrapCrimson": {
+      "count": 1054,
+      "bbox": [
+        55,
+        55,
+        149,
+        104
+      ],
+      "centroid": [
+        105.4,
+        76.1
+      ]
+    },
+    "scarfTailCrimson": {
+      "count": 1267,
+      "bbox": [
+        175,
+        95,
+        239,
+        242
+      ],
+      "centroid": [
+        218.3,
+        144.7
+      ]
+    },
+    "chinLowest": [
+      102,
+      64
+    ],
+    "scarfTopUnderChin": {
+      "96": 69,
+      "100": 67,
+      "104": 66,
+      "108": 65
+    },
+    "sole_anatRight_screenLeft": {
+      "lowest": [
+        28,
+        472
+      ],
+      "span": [
+        10,
+        66
+      ],
+      "lowY": 472
+    },
+    "sole_anatLeft_screenRight": {
+      "lowest": [
+        193,
+        476
+      ],
+      "span": [
+        184,
+        221
+      ],
+      "lowY": 476
+    }
+  },
+  "handRead": {
+    "hairTop": {
+      "ref": [
+        100,
+        5
+      ],
+      "rig": [
+        232,
+        48
+      ],
+      "canvas": [
+        440,
+        64
+      ]
+    },
+    "visibleEye_anatLeft": {
+      "ref": [
+        108,
+        39
+      ],
+      "rig": [
+        248,
+        116
+      ],
+      "canvas": [
+        464,
+        166
+      ]
+    },
+    "ear_anatLeft": {
+      "ref": [
+        121,
+        41
+      ],
+      "rig": [
+        274,
+        120
+      ],
+      "canvas": [
+        503,
+        172
+      ]
+    },
+    "jawAngle_anatLeft": {
+      "ref": [
+        118,
+        52
+      ],
+      "rig": [
+        268,
+        142
+      ],
+      "canvas": [
+        494,
+        205
+      ]
+    },
+    "neckRootPivot_planned": {
+      "ref": [
+        110,
+        76
+      ],
+      "rig": [
+        252,
+        190
+      ],
+      "canvas": [
+        470,
+        277
+      ]
+    },
+    "napeEntry_planned": {
+      "ref": [
+        126,
+        60
+      ],
+      "rig": [
+        284,
+        158
+      ],
+      "canvas": [
+        518,
+        229
+      ]
+    },
+    "scarfTailRoot_planned": {
+      "ref": [
+        160,
+        78
+      ],
+      "rig": [
+        352,
+        194
+      ],
+      "canvas": [
+        620,
+        283
+      ]
+    },
+    "checkingShoulder_anatRight": {
+      "ref": [
+        62,
+        102
+      ],
+      "rig": [
+        156,
+        242
+      ],
+      "canvas": [
+        326,
+        355
+      ]
+    },
+    "checkingElbow_anatRight": {
+      "ref": [
+        45,
+        160
+      ],
+      "rig": [
+        122,
+        358
+      ],
+      "canvas": [
+        275,
+        529
+      ]
+    },
+    "checkingWrist_anatRight": {
+      "ref": [
+        21,
+        210
+      ],
+      "rig": [
+        74,
+        458
+      ],
+      "canvas": [
+        203,
+        679
+      ]
+    },
+    "checkingThumbPad_anatRight": {
+      "ref": [
+        23,
+        240
+      ],
+      "rig": [
+        78,
+        518
+      ],
+      "canvas": [
+        209,
+        769
+      ]
+    },
+    "bracerElbow_anatLeft": {
+      "ref": [
+        158,
+        158
+      ],
+      "rig": [
+        348,
+        354
+      ],
+      "canvas": [
+        614,
+        523
+      ]
+    },
+    "bracerWrist_anatLeft": {
+      "ref": [
+        168,
+        210
+      ],
+      "rig": [
+        368,
+        458
+      ],
+      "canvas": [
+        644,
+        679
+      ]
+    },
+    "bracerShellDistalRim_anatLeft": {
+      "ref": [
+        166,
+        203
+      ],
+      "rig": [
+        364,
+        444
+      ],
+      "canvas": [
+        638,
+        658
+      ]
+    },
+    "beltBuckle": {
+      "ref": [
+        82,
+        166
+      ],
+      "rig": [
+        196,
+        370
+      ],
+      "canvas": [
+        386,
+        547
+      ]
+    }
+  },
+  "reachBudget": {
+    "units": "reference px (248 x 483 painting); hand-read inputs +/-3 px",
+    "checkingElbowToThumbPadMax": 83.0,
+    "comfortableReach85pct": 70.5,
+    "elbowGap": 113.0,
+    "crescentRadiusFromBracerElbow": 30.7,
+    "crescentMinDistanceFixedElbows": 82.3,
+    "crescentReachableFixedElbows": false,
+    "distalRimRadiusFromBracerElbow": 45.7,
+    "distalRimMinDistanceFixedElbows": 67.3,
+    "distalRimFixedElbowsNote": "only reachable when both forearms lie collinear across the midriff",
+    "fixedElbowsRaisedRimDistance": 77.5,
+    "fixedElbowsRaisedRimReachFraction": 0.9,
+    "proposedMovedCheckingElbow": [
+      59.3,
+      162.4
+    ],
+    "proposedRaisedRim": [
+      118.4,
+      135.1
+    ],
+    "proposedDistance": 65.1,
+    "proposedReachFraction": 0.78
+  }
+}
