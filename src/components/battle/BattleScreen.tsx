@@ -1,12 +1,12 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { leaveBattle } from '../../features/battle/session';
 import { useBattleStore } from '../../features/battle/store';
 import { useBattleClock } from '../../features/battle/useBattleClock';
-import { selectBattleView, SIDES, type BattleView, type QuestionView } from '../../game/battle';
+import { selectBattleView, SIDES, type BattleView, type QuestionView, type Side } from '../../game/battle';
 import { useSceneMotion } from '../../hooks/useBattleMotion';
 import { exitPreview } from '../../navigation/exitPreview';
 import { routes } from '../../navigation/routes';
@@ -21,6 +21,29 @@ import { combatCues } from './combatFeedback';
 
 const store = () => useBattleStore.getState();
 
+/**
+ * HP as the viewer should see it: the engine has already applied every hit, but a hit is shown on
+ * the bars only once its animated contact lands (after the pre-attack hold). Without motion the
+ * presentation settles at once, so the authoritative values show immediately.
+ */
+function useLandedHp(view: BattleView | null, resolutionAtMs: number | null, motionEnabled: boolean) {
+  const [now, setNow] = useState(() => Date.now());
+  const pending = view?.reveal && resolutionAtMs !== null && motionEnabled
+    ? combatCues(view).filter((cue) => cue.damage > 0)
+      .map((cue) => ({ target: cue.target, damage: cue.damage, landsAt: resolutionAtMs + cue.contactMs }))
+    : [];
+  const nextLanding = Math.min(Infinity, ...pending.filter((hit) => hit.landsAt > now).map((hit) => hit.landsAt));
+  useEffect(() => {
+    if (!Number.isFinite(nextLanding)) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(0, nextLanding - Date.now()));
+    return () => clearTimeout(timer);
+  }, [nextLanding]);
+  if (!view) return null;
+  const hp: Record<Side, number> = { player: view.player.hp, opponent: view.opponent.hp };
+  for (const hit of pending) if (hit.landsAt > now) hp[hit.target] += hit.damage;
+  return hp;
+}
+
 export function BattleScreen() {
   const router = useRouter();
   const battle = useBattleStore((state) => state.battle);
@@ -34,6 +57,8 @@ export function BattleScreen() {
   const { enabled: motionEnabled, ready: motionReady } = useSceneMotion();
   const playing = battle !== null && battle.phase !== 'finished';
   const view = useMemo(() => (battle ? selectBattleView(battle, nowMs) : null), [battle, nowMs]);
+  const resolution = battle?.log[battle.log.length - 1];
+  const landedHp = useLandedHp(view, view?.reveal && resolution?.key === view.reveal.key ? resolution.atMs : null, motionEnabled);
   useBattleClock(playing);
 
   useFocusEffect(useCallback(() => {
@@ -57,26 +82,21 @@ export function BattleScreen() {
   const compact = usableHeight < 700 || window.fontScale > 1.15 || (question?.prompt.length ?? 0) > 115;
   const names = { player: 'You', opponent: view.opponent.name };
   const autoAdvance = view.phase === 'resolved' && revealUntilMs !== null;
-  const combatFocus = view.phase === 'resolved' && view.reveal !== null;
-  const correctOption = combatFocus && question ? question.options.find((option) => option.correct === true) : null;
-  if (combatFocus && question && !correctOption) throw new Error('Resolved battle question is missing its correct answer.');
 
   return (
     <SafeAreaView testID="battle-safe-area" edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
       <Stack.Screen options={{ gestureEnabled: false }} />
       <View testID="battle-layout" style={[styles.layout, compact && styles.compactLayout]}>
-        <BattleHUD view={view} motionEnabled={motionEnabled} compact={compact}
+        <BattleHUD view={view} hp={landedHp ?? undefined} motionEnabled={motionEnabled} compact={compact}
           onExit={() => {
             if (playing) setConfirming(true);
             else { leaveBattle(); router.replace(routes.arena); }
           }} />
-        <View testID="battle-arena-region" style={[styles.arena, { maxHeight: Math.max(110, usableHeight * (combatFocus ? 0.48 : 0.32)) }]}>
+        {/* One stable layout: the exchange plays in the arena above the question, which stays put and reveals in place. */}
+        <View testID="battle-arena-region" style={[styles.arena, { maxHeight: Math.max(110, usableHeight * 0.32) }]}>
           <BattleScene view={view} motionEnabled={motionEnabled} motionReady={motionReady} fill />
         </View>
-        {question ? combatFocus ? <View testID="battle-correct-answer" style={styles.correctAnswer}>
-          <AppText variant="caption" tone="secondary">CORRECT ANSWER</AppText>
-          <AppText variant="label">{correctOption?.text}</AppText>
-        </View> : <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : (
+        {question ? <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : (
           <View style={styles.transition}>
             <AppText variant="heading" style={styles.center}>
               {view.outcome?.winner === 'player' ? 'Victory' : 'Defeat'}
@@ -89,8 +109,8 @@ export function BattleScreen() {
         <View testID="battle-status" style={[styles.status, compact && styles.compactStatus]}>
           {view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} />
             : view.phase === 'resolved' ? autoAdvance
-              ? <View style={styles.statusRow}>
-                <ResolutionSummary view={view} />
+              ? <View style={[styles.statusRow, styles.nextRow]}>
+                <ResolutionAnnouncement view={view} />
                 <AppText variant="caption" tone="secondary" maxFontSizeMultiplier={1.3}
                   accessibilityLabel="Next exchange automatically">NEXT</AppText>
               </View>
@@ -120,23 +140,22 @@ export function BattleScreen() {
   );
 }
 
-function ResolutionSummary({ view }: { view: BattleView }) {
+/**
+ * Sighted players read the exchange from the arena: the striker loads up, the hit lands, the bar
+ * drops. Nothing on screen says right or wrong. Screen readers cannot see that, so they still hear
+ * who scored, from this visually hidden live region.
+ */
+function ResolutionAnnouncement({ view }: { view: BattleView }) {
   const cues = combatCues(view);
-  return (
-    <View testID="question-resolution" style={styles.resolution}>
-      {SIDES.map((side) => {
-        const result = view.reveal?.results[side];
-        const damage = cues.filter((cue) => cue.attacker === side).reduce((total, cue) => total + cue.damage, 0);
-        if (!result) return null;
-        const text = `${side === 'player' ? 'You' : view.opponent.name}: ${outcomeText(result.outcome)}. ${damage} damage dealt.`;
-        return <AppText key={side} accessibilityLiveRegion="polite" accessibilityLabel={text}
-          maxFontSizeMultiplier={1.3} style={styles.result}>
-          {side === 'player' ? 'You' : view.opponent.name}: {outcomeText(result.outcome)}
-          {'\n'}<AppText maxFontSizeMultiplier={1.3} style={styles.damage}>{damage} damage</AppText>
-        </AppText>;
-      })}
-    </View>
-  );
+  const text = SIDES.flatMap((side) => {
+    const result = view.reveal?.results[side];
+    if (!result) return [];
+    const damage = cues.filter((cue) => cue.attacker === side).reduce((total, cue) => total + cue.damage, 0);
+    return [`${side === 'player' ? 'You' : view.opponent.name}: ${outcomeText(result.outcome)}. ${damage} damage dealt.`];
+  }).join(' ');
+  return <View testID="question-resolution" style={styles.visuallyHidden}>
+    <AppText accessibilityLiveRegion="polite" accessibilityLabel={text} style={styles.hiddenText}>{text}</AppText>
+  </View>;
 }
 
 function QuestionStatus({ question }: { question: QuestionView }) {
@@ -159,16 +178,16 @@ const styles = StyleSheet.create({
   },
   arena: { flex: 1, flexShrink: 1, flexBasis: '23%', minHeight: 80, zIndex: 0 },
   compactLayout: { gap: 3 },
-  correctAnswer: { padding: 8, gap: 4, backgroundColor: colors.surface, borderLeftWidth: 3, borderLeftColor: colors.success },
   transition: { flex: 1, justifyContent: 'center', gap: spacing.medium, padding: spacing.medium },
   status: { minHeight: 24, flexShrink: 0, justifyContent: 'center' },
   compactStatus: { minHeight: layout.touchTarget },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   statusText: { flex: 1, textAlign: 'center' },
   center: { textAlign: 'center' },
-  resolution: { flex: 1, flexDirection: 'row', gap: 8 },
-  result: { flex: 1, fontSize: 12, lineHeight: 16, textAlign: 'center' },
-  damage: { fontSize: 12, lineHeight: 16, color: colors.gold, fontWeight: '600' },
+  nextRow: { justifyContent: 'flex-end' },
+  // Clipped rather than transparent, so Android live regions still announce it.
+  visuallyHidden: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
+  hiddenText: { color: 'transparent', fontSize: 1, lineHeight: 1 },
   error: { color: colors.damage, fontSize: 12, lineHeight: 16 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small },
   confirmation: { flex: 1, backgroundColor: colors.background },

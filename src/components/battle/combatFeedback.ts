@@ -1,3 +1,4 @@
+import { ATTACK_HOLD_MS } from '../../features/battle/timing';
 import { otherSide, type BattleView, type Side } from '../../game/battle';
 import { actionContact, type CombatAction } from '../fighters/combat/actions';
 
@@ -23,7 +24,8 @@ export function impactWords(cues: readonly CombatCue[], preview = false) {
 export function combatCues(view: BattleView): CombatCue[] {
   const reveal = view.reveal;
   if (!reveal) return [];
-  let cursor = 0;
+  // The first strike waits through the hold, while the striker loads up and the target braces.
+  let cursor = ATTACK_HOLD_MS;
   return reveal.hits.filter((hit) => !hit.void).map((hit, index) => {
     const target = otherSide(hit.attacker);
     const finishing = view.outcome?.reason === 'knockout' && view.outcome.winner === hit.attacker && hit.targetHp === 0;

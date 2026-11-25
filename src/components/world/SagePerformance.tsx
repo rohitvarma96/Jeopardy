@@ -1,4 +1,7 @@
-import { BlurMask, Canvas, Circle, Group, Image as SkiaImage, Line, Oval, useImage, vec, type SkImage } from '@shopify/react-native-skia';
+import {
+  Atlas, BlurMask, Canvas, Circle, FilterMode, Group, Line, MipmapMode, Oval, useImage, useRectBuffer, useRSXformBuffer, vec,
+  type SkImage,
+} from '@shopify/react-native-skia';
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
@@ -12,7 +15,7 @@ import { SceneAtmosphere } from '../atmosphere/SceneAtmosphere';
 import { AppText } from '../ui';
 import { SigilButton, worldColors } from './SceneControls';
 import {
-  SAGE_DURATION, SAGE_PAINT_ORDER, SAGE_PARTS, sageLayer, sagePose, sageStageLayout, type SageClip,
+  SAGE_DURATION, SAGE_PAINT_ORDER, sagePose, sageSprite, sageStageLayout, type SageClip,
 } from './sage-performance';
 
 export type BrawlerPerformanceHandle = { ready: () => void };
@@ -20,18 +23,20 @@ const atlasSource = require('../../../assets/images/fighters/home/sage-atlas.png
 const restSource = require('../../../assets/images/fighters/home/sage-rest.png');
 let arrived = false;
 
-function PaintedLayer({ layer, image, pose }: {
-  layer: Parameters<typeof sageLayer>[0]; image: SkImage; pose: SharedValue<ReturnType<typeof sagePose>>;
-}) {
-  const clip = useDerivedValue(() => SAGE_PARTS[sageLayer(layer, pose.get()).part].rect);
-  const transform = useDerivedValue(() => {
-    const frame = sageLayer(layer, pose.get()), part = SAGE_PARTS[frame.part];
-    return [{ translateX: frame.x }, { translateY: frame.y }, { rotate: frame.rotation },
-      { scale: frame.scale }, { translateX: -part.rect.x - part.anchor.x }, { translateY: -part.rect.y - part.anchor.y }];
+/** All six painted parts in paint order, as one atlas draw: no per-layer clip or save layer. */
+function PaintedRig({ image, pose }: { image: SkImage; pose: SharedValue<ReturnType<typeof sagePose>> }) {
+  const sprites = useRectBuffer(SAGE_PAINT_ORDER.length, (rect, index) => {
+    'worklet';
+    const { rect: source } = sageSprite(SAGE_PAINT_ORDER[index], pose.get());
+    rect.setXYWH(source.x, source.y, source.width, source.height);
   });
-  return <Group transform={transform}><Group clip={clip}>
-    <SkiaImage image={image} x={0} y={0} width={1536} height={1536} fit="fill" />
-  </Group></Group>;
+  const transforms = useRSXformBuffer(SAGE_PAINT_ORDER.length, (xform, index) => {
+    'worklet';
+    const sprite = sageSprite(SAGE_PAINT_ORDER[index], pose.get());
+    xform.set(sprite.scos, sprite.ssin, sprite.tx, sprite.ty);
+  });
+  return <Atlas image={image} sprites={sprites} transforms={transforms}
+    sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }} />;
 }
 
 function Constellation({ pose }: { pose: SharedValue<ReturnType<typeof sagePose>> }) {
@@ -63,6 +68,7 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
   const [feedback, setFeedback] = useState({ caption: '', enabled });
   if (feedback.enabled !== enabled) setFeedback({ caption: '', enabled });
   const [idleEpoch, setIdleEpoch] = useState(0);
+  const [constellation, setConstellation] = useState(false);
   const [bodyFocused, setBodyFocused] = useState(false);
   const [propFocused, setPropFocused] = useState(false);
   const holding = useRef(false);
@@ -92,11 +98,18 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
       current.current = 'idle';
       clip.set('idle');
       elapsed.set(0);
+      setConstellation(false);
       setIdleEpoch(epoch => epoch + 1);
     }, SAGE_DURATION[next] - offset);
     return true;
   }, [clip, elapsed, enabled]);
-  useImperativeHandle(ref, () => ({ ready: () => { play('ready', true); } }), [play]);
+  // Input and timer entry point: also mounts the constellation only for the clip that shows it.
+  const perform = useCallback((next: SageClip, priority = false, offset = 0) => {
+    const started = play(next, priority, offset);
+    if (started) setConstellation(next === 'signature');
+    return started;
+  }, [play]);
+  useImperativeHandle(ref, () => ({ ready: () => { perform('ready', true); } }), [perform]);
   useEffect(() => {
     clearTimers();
     current.current = 'idle';
@@ -109,20 +122,23 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
   }, [clearTimers, clip, elapsed, enabled, play]);
   useEffect(() => {
     if (!enabled || current.current !== 'idle') return;
-    const timer = setTimeout(() => play('signature'), 24000);
+    const timer = setTimeout(() => perform('signature'), 24000);
     quiet.current = timer;
     return () => clearTimeout(timer);
-  }, [enabled, idleEpoch, play]);
+  }, [enabled, idleEpoch, perform]);
   const pose = useDerivedValue(() => sagePose(clip.get(), clip.get() === 'idle' ? clock.get() : elapsed.get()));
+  // A transform, not left/top: moving layout props forces a layout pass on every frame.
   const propPosition = useAnimatedStyle(() => ({
-    left: layout.left + pose.get().starX * layout.scale - 24,
-    top: layout.top + pose.get().starY * layout.scale - 24,
+    transform: [
+      { translateX: layout.left + pose.get().starX * layout.scale - 24 },
+      { translateY: layout.top + pose.get().starY * layout.scale - 24 },
+    ],
   }));
   const body = {
     left: layout.left + 95 * layout.scale, top: layout.top + 30 * layout.scale,
     width: Math.max(48, 280 * layout.scale), height: Math.max(48, 650 * layout.scale),
   };
-  const signature = () => { holding.current = false; play('signature'); };
+  const signature = () => { holding.current = false; perform('signature'); };
   return <View style={StyleSheet.absoluteFill} testID="sage-performance">
     {visible ? <View testID="arena-living-canvas" pointerEvents="none" style={StyleSheet.absoluteFill}
       accessible accessibilityRole="image" accessibilityLabel="Astral Sage artwork">
@@ -132,9 +148,9 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
           <BlurMask blur={3} style="normal" />
         </Oval>
         {image ? <Group transform={[{ translateX: layout.left }, { translateY: layout.top }, { scale: layout.scale }]}>
-          {SAGE_PAINT_ORDER.map(layer =>
-            <PaintedLayer key={layer} layer={layer} image={image} pose={pose} />)}
-          <Constellation pose={pose} />
+          <PaintedRig image={image} pose={pose} />
+          {/* Its blurred stars cost every frame even at zero opacity, so it exists only during the signature. */}
+          {constellation ? <Constellation pose={pose} /> : null}
         </Group> : null}
       </Canvas>
     </View> : null}
@@ -144,7 +160,7 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
       style={{ position: 'absolute', left: layout.left, top: layout.top, width: 560 * layout.scale, height: 1000 * layout.scale }} /> : null}
     <Pressable testID="sage-body" accessibilityRole="button" accessibilityLabel="Acknowledge Astral Sage"
       accessibilityHint="The Brawler acknowledges you. Use the nameplate to change Brawler."
-      disabled={!allowed} onPress={() => { announce('Sage acknowledges you.'); play('acknowledge'); }}
+      disabled={!allowed} onPress={() => { announce('Sage acknowledges you.'); perform('acknowledge'); }}
       onFocus={() => setBodyFocused(true)} onBlur={() => setBodyFocused(false)}
       style={[styles.body, body, bodyFocused && styles.focus]} />
     <Animated.View style={[styles.prop, propPosition]} pointerEvents="box-none">
@@ -152,17 +168,17 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
         accessibilityHint="Tap to play the constellation. You can also hold, then release."
         disabled={!allowed} delayLongPress={300}
         onFocus={() => setPropFocused(true)} onBlur={() => setPropFocused(false)}
-        onLongPress={() => { holding.current = play('focus'); if (holding.current) announce('Constellation focused.'); }}
+        onLongPress={() => { holding.current = perform('focus'); if (holding.current) announce('Constellation focused.'); }}
         onPressOut={(event) => {
           if (holding.current) {
             holding.current = false;
             const { locationX: x, locationY: y } = event.nativeEvent;
             const inside = x >= -12 && x <= 60 && y >= -12 && y <= 60;
-            play(inside ? 'signature' : 'recover', true, inside ? 650 : 0);
+            perform(inside ? 'signature' : 'recover', true, inside ? 650 : 0);
             if (inside) announce('Pinch the constellation.');
           }
         }}
-        onTouchCancel={() => { holding.current = false; if (current.current === 'focus') play('recover', true); }}
+        onTouchCancel={() => { holding.current = false; if (current.current === 'focus') perform('recover', true); }}
         onPress={() => { announce('Pinch the constellation.'); signature(); }}
         style={[styles.propTouch, propFocused && styles.focus]}>
         <View pointerEvents="none" style={styles.propMark} />
@@ -184,7 +200,7 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
 const styles = StyleSheet.create({
   body: { position: 'absolute', borderRadius: 8 },
   focus: { borderWidth: 2, borderColor: worldColors.paper },
-  prop: { position: 'absolute', width: 48, height: 48 },
+  prop: { position: 'absolute', left: 0, top: 0, width: 48, height: 48 },
   propTouch: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   propMark: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: '#C6B3FF55' },
   signature: { position: 'absolute', bottom: 8, right: 0 },

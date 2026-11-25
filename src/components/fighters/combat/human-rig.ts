@@ -141,6 +141,8 @@ function smooth(value: number) {
 /** Cosmetic joint motion only. Contact/duration come from the existing action clock. */
 export function sampleHumanPose(
   action: CombatAction, time: number, duration: number, contact: number, advance = 100, idleMs = 0,
+  /** Extra hip drop in rig units; legs re-solve so both feet stay planted. */
+  crouch = 0,
 ): HumanPose {
   'worklet';
   const hitStop = 48;
@@ -155,7 +157,7 @@ export function sampleHumanPose(
   const guard = action === 'block' ? Math.sin(Math.min(1, time / duration) * Math.PI) : 0;
   const idle = action === 'idle' ? Math.sin(idleMs / 3000 * Math.PI * 2) : 0;
   const x = advance * effort - 26 * reaction - 24 * fall;
-  const y = 16 * effort + 10 * reaction + 179 * fall + idle * 1.5;
+  const y = 16 * effort + 10 * reaction + 179 * fall + idle * 1.5 + crouch;
   const torso = 0.14 * effort - 0.24 * guard - 0.3 * reaction - 1.35 * fall;
   const footLift = attack && time < contact ? Math.sin(wind * Math.PI) * 28 : 0;
   const backFootX = -55 - x * 0.25 - fall * 18;

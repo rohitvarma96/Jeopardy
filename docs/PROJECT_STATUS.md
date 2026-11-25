@@ -42,6 +42,35 @@ already played never replays. Tests: [commitment-effects](../tests/commitment-ef
 (10 passing). The full-suite failure set is unchanged from main. Production web
 and Android Hermes exports pass. Physical-device review is still open.
 
+### Builder pass 2 - battle pacing, battle idle, mobile smoothness
+
+- **Show, don't tell (no zoom):** the layout no longer changes at resolution.
+  The exchange plays in the arena above the question, and the question card
+  stays put. On the card only the correct option lights up; your own pick stays
+  a neutral "your pick", with no red, no X and no shake. Nothing on screen says
+  right or wrong for either side. A hidden live region still tells screen
+  readers who scored.
+- **Body language across the [1000 ms](../src/features/battle/timing.ts) hold:**
+  a side about to strike loads up (leans in, dips, eyes locked, prop charges
+  with a glow), and a side about to be hit braces back. On a double miss
+  nobody moves. Then the strike lands and the bar drops at contact. The reveal
+  grows by the hold only for exchanges with an attack.
+- **No pose snaps:** every action blends in from the current stance (or the
+  previous action) over 120 ms and settles back over 160 ms.
+- **Stage redraw without a zoom:** a reveal shares its question's key, so the
+  [presentation key](../src/components/battle/combatPresentation.ts) now names the
+  phase (`ask-` / `reveal-`). The memoised stage redraws on that key alone; the old
+  zoom had been forcing the redraw by resizing the arena.
+- **Answering stance:** a [battle idle](../src/components/fighters/combat/battle-idle.ts)
+  per Brawler (breath, sway, glances, prop drift). Feet stay planted and props
+  stay upright. The home prop effect now also plays in battle, pinned to the
+  moving hand, and hides once that Brawler starts acting.
+- **Phone smoothness:** the haze's fractal noise is rasterized once instead of
+  every frame (checked against the original: mean difference 0.009/255). Sage
+  draws as one atlas call instead of six rotated-clip layers. The star's hit
+  target moves by transform, not layout. The constellation's blurred stars
+  exist only during the signature.
+
 **Brawler home performances (other five): waiting on art.** Each needs a painted
 puppet sheet in Sage's layout. The prompts and checklist are in
 [BRAWLER_SHEET_PROMPTS.md](BRAWLER_SHEET_PROMPTS.md). Generate one sheet first

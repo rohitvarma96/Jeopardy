@@ -12,6 +12,7 @@ import { COMBAT_ROSTER } from '../../src/components/fighters/combat/roster';
 import { COLLECTIBLES } from '../../src/data/collectibles';
 import { FIGHTERS, isFighterId } from '../../src/data/fighters';
 import { REVEAL_MS } from '../../src/features/battle/store';
+import { ATTACK_HOLD_MS } from '../../src/features/battle/timing';
 import { SIDES } from '../../src/game/battle';
 import { KO_END_MS } from '../../src/components/battle/signature-motion';
 
@@ -96,7 +97,7 @@ test('all 36 character pairings compose every combination of six independent act
   }
 });
 
-test('two specials, reactions, particles and damage labels fit the unchanged reveal deadline for every pairing', () => {
+test('two specials, reactions, particles and damage labels fit the reveal deadline plus the pre-attack hold for every pairing', () => {
   const base = ANIMATION_PREVIEWS[1].view;
   const reveal = base.reveal!;
   const hit = reveal.hits[0];
@@ -112,7 +113,8 @@ test('two specials, reactions, particles and damage labels fit the unchanged rev
     const before = JSON.stringify(view);
     const presentation = battlePresentation(view);
     expect(presentation.cues.map((cue) => cue.action)).toEqual(['special', 'special']);
-    expect(presentation.endMs).toBeLessThan(REVEAL_MS);
+    expect(presentation.cues[0].contactMs).toBeGreaterThanOrEqual(ATTACK_HOLD_MS);
+    expect(presentation.endMs).toBeLessThan(REVEAL_MS + ATTACK_HOLD_MS);
     expect(presentation.defeats.player).toBe(presentation.cues[1].contactMs);
     expect(presentation.commands.player.some(command => command.action === 'fall')).toBe(false);
     expect(JSON.stringify(view)).toBe(before);

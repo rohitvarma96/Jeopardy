@@ -2,12 +2,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { getCategory } from '../../data/categories';
 import { getFighter } from '../../data/fighters';
-import type { BattleView, FighterView } from '../../game/battle';
+import type { BattleView, FighterView, Side } from '../../game/battle';
 import { colors, layout } from '../../theme';
 import { AppText, HealthBar, IconSlot } from '../ui';
 
-export function BattleHUD({ view, motionEnabled, onExit, compact }: {
+export function BattleHUD({ view, hp, motionEnabled, onExit, compact }: {
   view: BattleView; motionEnabled: boolean; onExit: () => void; compact: boolean;
+  /** Displayed HP while an animated hit has not landed yet; defaults to the authoritative value. */
+  hp?: Record<Side, number>;
 }) {
   return (
     <View testID="battle-hud" style={styles.hud}>
@@ -24,16 +26,16 @@ export function BattleHUD({ view, motionEnabled, onExit, compact }: {
         </Pressable>
       </View>
       <View style={styles.duel}>
-        <FighterHealth fighter={view.player} initiative={view.initiative === 'player'} motionEnabled={motionEnabled} compact={compact} />
+        <FighterHealth fighter={view.player} shownHp={hp?.player ?? view.player.hp} initiative={view.initiative === 'player'} motionEnabled={motionEnabled} compact={compact} />
         <AppText variant="caption" tone="accent" maxFontSizeMultiplier={1.3} style={styles.vs}>VS</AppText>
-        <FighterHealth fighter={view.opponent} initiative={view.initiative === 'opponent'} motionEnabled={motionEnabled} compact={compact} />
+        <FighterHealth fighter={view.opponent} shownHp={hp?.opponent ?? view.opponent.hp} initiative={view.initiative === 'opponent'} motionEnabled={motionEnabled} compact={compact} />
       </View>
     </View>
   );
 }
 
-function FighterHealth({ fighter, initiative, motionEnabled, compact }: {
-  fighter: FighterView; initiative: boolean; motionEnabled: boolean; compact: boolean;
+function FighterHealth({ fighter, shownHp: hp, initiative, motionEnabled, compact }: {
+  fighter: FighterView; shownHp: number; initiative: boolean; motionEnabled: boolean; compact: boolean;
 }) {
   const player = fighter.side === 'player';
   const name = player ? `${getFighter(fighter.fighterId).name} / YOU` : fighter.name;
@@ -43,12 +45,12 @@ function FighterHealth({ fighter, initiative, motionEnabled, compact }: {
         <AppText variant="label" maxFontSizeMultiplier={1.3} style={styles.name}>
           {name}{compact && fighter.combo ? ` x${fighter.combo}` : ''}
         </AppText>
-        {compact ? <AppText variant="caption" maxFontSizeMultiplier={1.3} style={styles.hp}>{fighter.hp} HP</AppText> : null}
+        {compact ? <AppText variant="caption" maxFontSizeMultiplier={1.3} style={styles.hp}>{hp} HP</AppText> : null}
       </View>
-      <HealthBar label={player ? 'Your health' : `${fighter.name} health`} value={fighter.hp}
+      <HealthBar label={player ? 'Your health' : `${fighter.name} health`} value={hp}
         max={fighter.maxHp} animate={motionEnabled} showLabel={false} />
       {!compact ? <View style={styles.healthDetail}>
-        <AppText variant="caption" maxFontSizeMultiplier={1.3} style={styles.hp}>{fighter.hp} HP</AppText>
+        <AppText variant="caption" maxFontSizeMultiplier={1.3} style={styles.hp}>{hp} HP</AppText>
         <AppText variant="caption" maxFontSizeMultiplier={1.3} tone={fighter.combo ? 'accent' : 'secondary'}>
           {fighter.combo ? `x${fighter.combo} COMBO` : initiative ? 'INITIATIVE' : getFighter(fighter.fighterId).name}
         </AppText>

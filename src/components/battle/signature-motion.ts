@@ -1,5 +1,6 @@
 import type { FighterId } from '../../game/types/fighter';
 import { actionContact, actionDuration, type ActionCommand } from '../fighters/combat/actions';
+import { anticipation, battleIdlePose, blendPose, stanceIntent } from '../fighters/combat/battle-idle';
 import { sampleHumanPose } from '../fighters/combat/human-rig';
 
 export const KO_END_MS = 1000;
@@ -65,13 +66,34 @@ export function presentedPose(
   }
   let active = -1;
   for (let index = 0; index < commands.length; index++) if (commands[index].atMs <= elapsed) active = index;
-  if (!motion && commands.length) active = commands.length - 1;
-  if (active < 0) return sampleHumanPose('idle', 0, 3000, 0, advance, idle);
+  if (!motion) {
+    if (!commands.length) return sampleHumanPose('idle', 0, 3000, 0, advance);
+    const last = commands[commands.length - 1];
+    return sampleHumanPose(last.action, actionContact(fighterId, last.action), actionDuration(last.action),
+      actionContact(fighterId, last.action), advance);
+  }
+  // Before its first action a side shows what is coming: loading up to strike, or bracing.
+  const first = commands.length ? commands[0].atMs : Infinity;
+  const loaded = stanceIntent(commands) * anticipation(elapsed, first);
+  if (active < 0) return battleIdlePose(fighterId, idle, advance, loaded);
   const command = commands[active], duration = actionDuration(command.action);
-  const time = motion ? Math.max(0, elapsed - command.atMs) : actionContact(fighterId, command.action);
-  return time >= duration && motion
-    ? sampleHumanPose('idle', 0, 3000, 0, advance, idle)
-    : sampleHumanPose(command.action, Math.min(time, duration), duration, actionContact(fighterId, command.action), advance);
+  const contact = actionContact(fighterId, command.action);
+  const time = Math.max(0, elapsed - command.atMs);
+  if (time >= duration) {
+    // Settle back into the living stance instead of snapping to it.
+    return blendPose(sampleHumanPose(command.action, duration, duration, contact, advance),
+      battleIdlePose(fighterId, idle, advance), (time - duration) / 160);
+  }
+  const pose = sampleHumanPose(command.action, time, duration, contact, advance);
+  if (time >= 120) return pose;
+  // Enter the action from wherever the body was: the loaded stance, the stance, or the previous action.
+  const previous = active > 0 ? commands[active - 1] : null;
+  const previousTime = previous ? command.atMs - previous.atMs : 0;
+  const from = !previous ? battleIdlePose(fighterId, idle, advance, loaded)
+    : previousTime < actionDuration(previous.action)
+      ? sampleHumanPose(previous.action, previousTime, actionDuration(previous.action), actionContact(fighterId, previous.action), advance)
+      : battleIdlePose(fighterId, idle, advance);
+  return blendPose(from, pose, time / 120);
 }
 
 export const SIGNAL_DISSOLVE_SHADER = `

@@ -12,7 +12,9 @@ import { combatCues, transitionFeedback } from '../../src/components/battle/comb
 import { battlePresentation } from '../../src/components/battle/combatPresentation';
 import * as HumanArt from '../../src/components/fighters/HumanCombatArt';
 import { HealthBar } from '../../src/components/ui';
+import { BATTLE_IDLE_PERIOD_MS } from '../../src/components/fighters/combat/battle-idle';
 import { REVEAL_MS, useBattleStore } from '../../src/features/battle/store';
+import { ATTACK_HOLD_MS } from '../../src/features/battle/timing';
 import { selectBattleView, step } from '../../src/game/battle';
 import { correctOption, manualBattle, wrongOption } from './continuous-fixtures';
 
@@ -73,7 +75,7 @@ test('major presentation fixtures schedule motion and retain readable static red
     expect(JSON.stringify(view)).toBe(before);
     await app.unmount();
   }
-  for (const duration of [3000, 380, ...ANIMATION_PREVIEWS.map(({ view }) => battlePresentation(view).endMs).filter(Boolean)]) {
+  for (const duration of [BATTLE_IDLE_PERIOD_MS, 380, ...ANIMATION_PREVIEWS.map(({ view }) => battlePresentation(view).endMs).filter(Boolean)]) {
     expect(timing.mock.calls.some((call) => call[1]?.duration === duration)).toBe(true);
   }
   expect(repeat).toHaveBeenCalled();
@@ -114,12 +116,18 @@ test('answer submission and automatic progression preserve the battle clock duri
     battle: result.state, nowMs: Date.now(), revealKey: result.state.log.at(-1)!.key,
     revealUntilMs: Date.now() + REVEAL_MS,
   }));
-  expect(screen.getByRole('progressbar', { name: `${initial.fighters.opponent.name} health` }).props.accessibilityValue.now)
-    .toBe(result.state.fighters.opponent.hp);
-  expect(screen.getByTestId(`damage-${combatCues(selectBattleView(result.state, Date.now()))[0].key}`)).toBeTruthy();
+  // The arena zooms in first; the opponent's bar drops only when the held strike actually lands.
+  const firstHit = combatCues(selectBattleView(result.state, Date.now()))[0];
+  const opponentHealth = () => screen.getByRole('progressbar', { name: `${initial.fighters.opponent.name} health` })
+    .props.accessibilityValue.now;
+  expect(firstHit.contactMs).toBeGreaterThanOrEqual(ATTACK_HOLD_MS);
+  expect(opponentHealth()).toBe(waiting.fighters.opponent.hp);
+  expect(screen.getByTestId(`damage-${firstHit.key}`)).toBeTruthy();
+  await act(() => jest.advanceTimersByTime(firstHit.contactMs));
+  expect(opponentHealth()).toBe(result.state.fighters.opponent.hp);
 
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
-  await act(() => jest.advanceTimersByTime(REVEAL_MS + 100));
+  await act(() => jest.advanceTimersByTime(REVEAL_MS + 100 - firstHit.contactMs));
   expect(useBattleStore.getState().battle?.phase).toBe('open');
   expect(useBattleStore.getState().battle?.turn?.key).not.toBe(waiting.turn?.key);
   await act(() => jest.advanceTimersByTime(1000));

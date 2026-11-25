@@ -81,6 +81,22 @@ export function sageLayer(layer: 'coat' | 'head' | 'body' | 'collar' | 'arm' | '
   return { part: 'body' as const, x: 218, y: 177, rotation: 0, scale: .76 };
 }
 
+/**
+ * The same placement as `sageLayer`, as one atlas sprite: its source rect and an RSXform that
+ * maps sprite-local pixels exactly like translate(x, y) rotate scale translate(-anchor).
+ * Drawing all parts in one atlas call avoids a rotated clip and full-atlas draw per layer.
+ */
+export function sageSprite(layer: Parameters<typeof sageLayer>[0], pose: ReturnType<typeof sagePose>) {
+  'worklet';
+  const frame = sageLayer(layer, pose), part = SAGE_PARTS[frame.part];
+  const scos = Math.cos(frame.rotation) * frame.scale, ssin = Math.sin(frame.rotation) * frame.scale;
+  const { x: ax, y: ay } = part.anchor;
+  return {
+    rect: part.rect,
+    scos, ssin, tx: frame.x - scos * ax + ssin * ay, ty: frame.y - ssin * ax - scos * ay,
+  };
+}
+
 export function sageStageLayout(width: number, height: number, artHeight: number) {
   'worklet';
   const scale = Math.min(artHeight / SAGE_RIG.height, width / SAGE_RIG.width);

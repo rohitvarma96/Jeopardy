@@ -4,8 +4,12 @@ import { usePlayerStore } from '../../store/player-store';
 import { createBattle, step, type BattleAction, type BattleError, type BattleSetup, type BattleState } from '../../game/battle';
 import type { BoosterId } from '../../game/types/booster';
 import type { MatchSetup } from '../../game/types/match';
+import { attackHoldMs } from './timing';
 
-/** How long a result stays on screen before play continues (unless the user taps Continue). */
+/**
+ * How long a result stays on screen before play continues (unless the user taps Continue).
+ * Exchanges with an attack add the pre-attack hold from ./timing on top.
+ */
 export const REVEAL_MS = 2200;
 
 type BattleStoreState = {
@@ -58,7 +62,7 @@ export const useBattleStore = create<BattleStoreState & BattleStoreActions>()((s
       next.phase === 'resolved'
         ? lastKey === revealKey
           ? {}
-          : { revealKey: lastKey, revealUntilMs: atMs + REVEAL_MS }
+          : { revealKey: lastKey, revealUntilMs: atMs + REVEAL_MS + attackHoldMs(next.log[next.log.length - 1]) }
         : { revealUntilMs: null };
     // A rejected action's message stays until the user acts again or play moves on.
     const unchanged = next.phase === battle.phase && next.turn?.key === battle.turn?.key;

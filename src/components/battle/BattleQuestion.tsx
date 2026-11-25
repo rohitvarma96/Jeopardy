@@ -45,17 +45,18 @@ function AnswerOption({ option, disabled, motionEnabled, compact }: {
   option: OptionView; disabled: boolean; motionEnabled: boolean; compact: boolean;
 }) {
   const unavailable = option.removed;
-  const tone = option.correct === true ? 'correct'
-    : option.correct === false && option.selected ? 'wrong' : option.selected ? 'selected' : 'idle';
+  // The reveal only lights the correct answer. Your own pick stays a neutral "your pick": the
+  // arena (who strikes) tells you how it went, so nothing here is marked wrong or shakes.
+  const tone = option.correct === true ? 'correct' : option.selected ? 'selected' : 'idle';
   const notes = [
     option.removed ? 'removed by 50:50' : null,
     option.selected ? 'your answer' : null, tone === 'correct' ? 'correct answer' : null,
-    tone === 'wrong' ? 'wrong' : null,
+    option.selected && option.correct === false ? 'wrong' : null,
   ].filter((note): note is string => note !== null);
-  const icon: IconName | null = tone === 'correct' ? 'checkmark-circle' : tone === 'wrong' ? 'close-circle'
+  const icon: IconName | null = tone === 'correct' ? 'checkmark-circle'
     : unavailable ? 'remove-circle-outline' : option.selected ? 'radio-button-on' : null;
   return (
-    <FeedbackPulse eventKey={tone} motionEnabled={motionEnabled} wrong={tone === 'wrong'} interactive
+    <FeedbackPulse eventKey={tone} motionEnabled={motionEnabled} interactive
       style={styles.spaciousPanel}>
       <Pressable testID={`answer-${option.index}`} accessibilityRole="button"
         accessibilityLabel={[`${option.label}. ${option.text}`, ...notes].join(', ')}
@@ -102,5 +103,4 @@ const optionTones = StyleSheet.create({
   idle: { borderColor: colors.border },
   selected: { borderColor: colors.primary, backgroundColor: '#39285E' },
   correct: { borderColor: colors.success, backgroundColor: '#163C36' },
-  wrong: { borderColor: colors.damage, backgroundColor: '#472638' },
 });

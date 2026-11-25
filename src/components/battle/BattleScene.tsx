@@ -9,7 +9,6 @@ import { SIDES, type BattleView, type Side } from '../../game/battle';
 import { colors, radii, spacing } from '../../theme';
 import { AppText } from '../ui';
 import { CombatStage, actorPosition, useCombatClock, type CombatClock, type StageGeometry } from './CombatStage';
-import { outcomeText } from './battleText';
 import { impactWords, transitionFeedback, type CombatCue } from './combatFeedback';
 import { battlePresentation, type CombatPresentation } from './combatPresentation';
 import { FeedbackPulse } from './FeedbackPulse';
@@ -116,9 +115,9 @@ function FighterFeedback({ view, side, motionEnabled }: { view: BattleView; side
   const result = view.reveal?.results[side];
   const boosterId = side === 'player' ? view.question?.boosterUsed : result?.boosterId;
   const key = side === 'player' ? view.question?.key : view.reveal?.key;
+  // No right/wrong wording here: the strike (or its absence) shows how each side did.
   const lines = [
     boosterId ? `${getBooster(boosterId).name} activated` : null,
-    result ? outcomeText(result.outcome) : null,
     result && (result.comboAfter >= 2 || result.comboSaved)
       ? `Combo x${result.comboAfter}${result.comboSaved ? ' saved!' : '!'}` : null,
   ].filter((line): line is string => line !== null);

@@ -15,12 +15,18 @@ import { HumanCombatArt } from '../fighters/HumanCombatArt';
 import { COMBAT_ROSTER } from '../fighters/combat/roster';
 import { PAINTED_ANATOMY } from '../fighters/combat/painted-mesh';
 
-function Signature({ fighterId, time }: { fighterId: FighterId; time: SharedValue<number> }) {
+/** The painted prop's rest centre (or the front hand), in painted-mesh coordinates. */
+export function brawlerPropPoint(fighterId: FighterId) {
   const art = humanFighters[fighterId], anatomy = PAINTED_ANATOMY[fighterId];
   const hand = anatomy.attachment
     ? [(anatomy.attachment.bounds[0] + anatomy.attachment.bounds[2]) / 2, (anatomy.attachment.bounds[1] + anatomy.attachment.bounds[3]) / 2]
     : anatomy.frontArm[3];
-  const x = 260 + (hand[0] - .5) * 480 * art.width / art.height, y = 66 + hand[1] * 480;
+  return { x: 260 + (hand[0] - .5) * 480 * art.width / art.height, y: 66 + hand[1] * 480 };
+}
+
+/** The home-screen personal prop effect, drawn in painted-mesh coordinates at the rest prop position. */
+export function BrawlerSignature({ fighterId, time }: { fighterId: FighterId; time: SharedValue<number> }) {
+  const { x, y } = brawlerPropPoint(fighterId);
   const accent = COMBAT_ROSTER[fighterId].accent;
   const opacity = useDerivedValue(() => .12 + (1 - Math.cos(time.get() / 6000 * Math.PI * 2)) * .14);
   const turn = useDerivedValue(() => [
@@ -73,7 +79,7 @@ function AnimatedBrawler({ fighterId, width, height, artHeight }: {
       <Group transform={[{ translateX: width / 2 }, { translateY: height - artHeight },
         { scale }, { translateX: -260 }, { translateY: -66 }]}>
         <HumanCombatArt fighterId={fighterId} mode="lobby" clock={time} onLoad={loaded} />
-        <Signature fighterId={fighterId} time={time} />
+        <BrawlerSignature fighterId={fighterId} time={time} />
       </Group>
     </Canvas>
     {!ready ? <View testID="brawler-loading-art" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.fallback}>

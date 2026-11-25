@@ -1,13 +1,18 @@
 import {
-  BlurMask, Canvas, Group, Line, LinearGradient, Oval, RadialGradient, Rect, vec,
+  BlurMask, Canvas, Circle, Group, Line, LinearGradient, Oval, RadialGradient, Rect, vec,
 } from '@shopify/react-native-skia';
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import {
   Easing, cancelAnimation, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 
 import { SIDES, type Side } from '../../game/battle';
+import type { FighterId } from '../../game/types/fighter';
+import { anticipation, BATTLE_IDLE_PERIOD_MS, stanceIntent } from '../fighters/combat/battle-idle';
 import { humanAdvance, type HumanPose } from '../fighters/combat/human-rig';
+import { paintedMeshFor } from '../fighters/combat/painted-assets';
+import { PAINTED_ANATOMY, paintedAnchor } from '../fighters/combat/painted-mesh';
+import { BrawlerSignature, brawlerPropPoint } from '../world/LivingBrawler';
 import { HumanCombatArt } from '../fighters/HumanCombatArt';
 import { COMBAT_ROSTER } from '../fighters/combat/roster';
 import type { CombatPresentation } from './combatPresentation';
@@ -49,15 +54,48 @@ export function useCombatClock(presentation: CombatPresentation, motionEnabled: 
     cancelAnimation(idle);
     idle.value = 0;
     if (motionEnabled && !finished) {
-      idle.value = withRepeat(withTiming(3000, { duration: 3000, easing: Easing.linear }), -1, false);
+      idle.value = withRepeat(withTiming(BATTLE_IDLE_PERIOD_MS, { duration: BATTLE_IDLE_PERIOD_MS, easing: Easing.linear }), -1, false);
     }
     return () => cancelAnimation(idle);
   }, [idle, motionEnabled, finished]);
   return { elapsed, idle };
 }
 
-function Actor({ side, presentation, geometry, clock, motionEnabled }: {
+/**
+ * The Brawler's personal prop effect, pinned to the moving prop hand while the fighter is idle.
+ * A side about to strike also charges its prop across the pre-attack hold: no text needed.
+ */
+function PropSignature({ fighterId, pose, elapsed, firstActionAt, charging, time }: {
+  fighterId: FighterId; pose: SharedValue<HumanPose>; elapsed: SharedValue<number>; firstActionAt: number;
+  charging: boolean; time: SharedValue<number>;
+}) {
+  const mesh = useMemo(() => paintedMeshFor(fighterId), [fighterId]);
+  const joint = PAINTED_ANATOMY[fighterId].attachment?.joint ?? 'frontHand';
+  const rest = useMemo(() => paintedAnchor(mesh, mesh.rest, joint), [mesh, joint]);
+  const follow = useDerivedValue(() => {
+    const hand = paintedAnchor(mesh, pose.get(), joint);
+    return [{ translateX: hand.x - rest.x }, { translateY: hand.y - rest.y }];
+  });
+  // Visible while answering and through the pre-attack hold; it never competes with a strike.
+  // Fades out over the last 150 ms before the first action, so the charge reads as released into it.
+  const opacity = useDerivedValue(() => Math.max(0, Math.min(1, (firstActionAt - elapsed.get()) / 150)));
+  const prop = brawlerPropPoint(fighterId), accent = COMBAT_ROSTER[fighterId].accent;
+  const charge = useDerivedValue(() => charging ? anticipation(elapsed.get(), firstActionAt) : 0);
+  const glow = useDerivedValue(() => 8 + charge.get() * 16);
+  const glowOpacity = useDerivedValue(() => charge.get() * .55);
+  const core = useDerivedValue(() => charge.get() * 4);
+  return <Group opacity={opacity} transform={follow}>
+    <BrawlerSignature fighterId={fighterId} time={time} />
+    {charging ? <Group>
+      <Circle cx={prop.x} cy={prop.y} r={glow} color={accent} opacity={glowOpacity}><BlurMask blur={9} style="normal" /></Circle>
+      <Circle cx={prop.x} cy={prop.y} r={core} color="#FFF6DA" opacity={glowOpacity} />
+    </Group> : null}
+  </Group>;
+}
+
+function Actor({ side, presentation, geometry, clock, motionEnabled, ambience }: {
   side: Side; presentation: CombatPresentation; geometry: StageGeometry; clock: CombatClock; motionEnabled: boolean;
+  ambience: SharedValue<number>;
 }) {
   const fighterId = presentation.fighters[side];
   const commands = presentation.commands[side];
@@ -76,6 +114,9 @@ function Actor({ side, presentation, geometry, clock, motionEnabled }: {
   ]}>
     <HumanCombatArt fighterId={fighterId} pose={pose}
       defeat={defeatedAt === undefined ? undefined : { atMs: defeatedAt, elapsed, motionEnabled }} />
+    {motionEnabled && defeatedAt === undefined && !presentation.finished ? <PropSignature fighterId={fighterId} pose={pose}
+      elapsed={elapsed} firstActionAt={commands.length ? commands[0].atMs : Infinity}
+      charging={stanceIntent(commands) > 0} time={ambience} /> : null}
   </Group>;
 }
 
@@ -121,7 +162,7 @@ export const CombatStage = memo(function CombatStage({ presentation, geometry, c
     <Floor geometry={geometry} presentation={presentation} clock={clock} motionEnabled={motionEnabled} />
     <SceneAtmosphere width={geometry.width} height={geometry.height} time={ambience} kind="battle" enabled={ambienceEnabled} />
     {SIDES.map((side) => <Actor key={`${side}-${presentation.fighters[side]}`} side={side}
-      presentation={presentation} geometry={geometry} clock={clock} motionEnabled={motionEnabled} />)}
+      presentation={presentation} geometry={geometry} clock={clock} motionEnabled={motionEnabled} ambience={ambience} />)}
     {motionEnabled ? presentation.cues.map(cue => <SignatureHit key={cue.key} cue={cue}
       presentation={presentation} geometry={geometry} elapsed={clock.elapsed} />) : null}
     <Rect x={0} y={0} width={geometry.width} height={geometry.height}>
