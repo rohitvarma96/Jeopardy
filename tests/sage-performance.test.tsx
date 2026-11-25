@@ -5,7 +5,8 @@ import { AccessibilityInfo, AppState } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import Arena from '../app/(tabs)/arena';
-import { SagePerformance, type BrawlerPerformanceHandle } from '../src/components/world/SagePerformance';
+import type { BrawlerPerformanceHandle } from '../src/components/world/BrawlerStage';
+import { SagePerformance } from '../src/components/world/SagePerformance';
 import {
   SAGE_DURATION, SAGE_HEAD_SOCKET, SAGE_PAINT_ORDER, SAGE_PARTS, sageLayer, sagePose, sageStageLayout,
 } from '../src/components/world/sage-performance';

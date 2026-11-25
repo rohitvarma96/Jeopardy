@@ -1,6 +1,6 @@
 # Brain Brawlers - Project status and resume log
 
-Updated: Containment Break implementation and mouth-emission feedback correction.
+Updated: Nightblade's authored in-game performance and local verification.
 
 ## Handoff summary
 
@@ -11,13 +11,47 @@ implemented. Astral Sage now has a layered, authored five-clip home pilot.
 Containment Break replaces the rejected Relay Breach crystal effect. Closed
 pressure, a 250 ms hold, mouth-rooted release and an actual-reward handoff share
 one cinematic stage/clock. The distracting pre-open smoke is removed.
-The other five authored performances, commitment/equipment transitions and
-final branding polish remain incomplete.
+Nightblade's approved acting is now in Arena and the Brawlers hangar, with a
+ready cue during opponent acquisition. The remaining four authored kits, broader
+commitment/equipment transitions and final branding polish remain incomplete.
 
 The Sage pilot and follow-up neck fix are complete. Remaining home art expansion
 and physical-device acceptance precede a claim of roster-wide completion.
 The local app preview
 remains available at <http://127.0.0.1:8191/arena>.
+
+## Standalone Motion Workbench
+
+Run `npm run motion:workbench` for <http://127.0.0.1:8237>. It previews the
+shared home, combat, result and chest animation renderers without the game
+router or player stores. Art & Parts has all six source paintings, Sage's
+original rig sheet, Nightblade's actual painted plates and
+[the five other-than-Sage movement plans](HOME_BRAWLER_PERFORMANCE_PLAN.md#roster-production-boards).
+Four Brawlers still have blockout studies only. See the
+[README launch and iteration instructions](../README.md#standalone-motion-workbench).
+
+### Nightblade - Arena, Brawlers and opponent search
+
+Open [Brawlers](http://127.0.0.1:8191/brawlers) and select Nightblade (no
+unlock needed to preview). On the stage, tap her body to acknowledge or play
+**Catch the Edge** (1.98 s) using her bracer or the signature sigil. A settled
+hold continues from the wrist-roll pose; an early or outside release recovers.
+Equip Nightblade to see the same acting in [Arena](http://127.0.0.1:8191/arena)
+and the ready cue when searching. Combat, VS, results, reward cinematics,
+progression and ownership rules are unchanged.
+
+- **8 targeted suites / 90 tests passed.** CanvasKit checks real pixels for
+  six heads at three angles, rear-neck coverage, four actor scales, both
+  wrists and fixed boots. Live route tests cover holds, lock/equip, atlas
+  retry, motion settings and search with the animation atlas unavailable.
+- The live browser loaded the exact approved atlas. Production browser checks
+  covered equipped Arena at 320 x 568, 390 x 844 and 1366 x 768, motion parking,
+  a single live canvas, unchanged data from cosmetic inputs, and ready/search
+  through to the existing draft. Web and Android/iOS bundles export; physical-device
+  testing remains open.
+- [Nightblade in Workbench](http://127.0.0.1:8237/?fighter=shadow) still allows
+  scrub-to-contact at 770 ms and **Art & Parts -> Painted plates** exposes all 24
+  green PNGs and keyed crops. Rebuild with `python scripts\build-nightblade-performance.py`.
 
 ## Authored home performance - Sage pilot implemented
 
@@ -41,7 +75,7 @@ Metro preview had stayed at `(216, 168)` while local offsets accumulated to
 `(216, 247)`. Always reload a disconnected preview and verify its loaded
 registration before judging another visual adjustment.
 
-The other five still use their earlier mesh idles. Full-body turning, lip sync,
+The four Brawlers without authored packs still use their earlier mesh idles. Full-body turning, lip sync,
 kit/result-specific home acting and physical-device quality/performance
 acceptance are not complete. No new renderer/runtime dependency was introduced.
 
@@ -97,7 +131,7 @@ celebrations. The approved chest ritual stays unchanged.
 | Four modern chests | Field, Arc, Overdrive and Sovereign; cosmetic families do not change rarity odds or rewards. |
 | Reference chest ritual | Experience Board section 06 closed/open paintings, Relay composition, typography and discovery/duplicate states are implemented in practice and earned flows. |
 | Practice chests | Four repeatable choices are available without completing a match. An empty Vault defaults to Practice. No inventory, currency or match-record writes. |
-| Arena idles | The other five retain grounded painted-mesh breathing/upper-body motion. Sage uses the authored home performance instead. |
+| Arena idles | Sage and Nightblade use their authored home performances. The other four retain grounded painted-mesh breathing/upper-body motion. |
 | Authored Sage home performance | New head/hand drawings, layered prop/coat, five clips, body/prop/sigil interactions, corrected neck/collar registration and shared static rest. No gameplay changes. |
 | Arena atmosphere | Two procedural haze layers, slow reactor light and eight quiet motes share one active canvas with the Brawler. Focus/background, motion reduction and mode inspection stop the living layer. |
 | Battle atmosphere | Two quieter haze layers, reactor pulse and six motes reuse the existing battle canvas behind the fighters. No overlays on questions/answers and no gameplay-clock changes. |
@@ -207,12 +241,12 @@ These are remaining design/backlog items, not currently running tasks.
 
 | Recommended order | Area | Remaining work |
 | --- | --- | --- |
-| 1 | Premium home Brawler performance | Review the implemented Sage pilot on physical phones, then author distinct packs for the other five. Sage's five clips and neck fix are done; do not replace them with single-texture warping. |
+| 1 | Premium home Brawler performance | Review Sage and Nightblade on physical phones, and author distinct packs for the remaining four. Preserve each rig's registered neck and layered acting. |
 | 2 | Commitment bridge | After the home pilot, author Duel/VS entrance and category ban/pick stamps while retaining real acquisition/readiness/cancellation gates. |
 | 3 | Equipment interactions | Brawler identity/equip seal and physical power-socket seating after real saves. |
 | 4 | Broader progression polish | Career XP/level-up/milestone celebrations beyond the initial saved result/XP tableau. No unapproved rewards or rank-ups. |
 | Separate art pass | Latest branding revision | The later requested logo/rebranding direction is not implemented. The initial Brain Brawlers identity is still live. |
-| Separate art pass | Production character animation | Sage has authored layered home acting. The other five retain mesh idles; broader cloth/scarf, full-body/difficult poses and facial/lip-sync work remain. |
+| Separate art pass | Production character animation | Sage and Nightblade have authored layered home acting. The other four retain mesh idles; broader cloth/scarf, full-body/difficult poses and facial/lip-sync work remain. |
 | Final acceptance | Physical-device QA | Real Android/iOS visual, frame-time and memory testing, including repeated navigation and reduced motion. Bundle exports are not device acceptance. |
 
 The reference chest artwork/composition and Containment Break have no
@@ -277,9 +311,9 @@ Suggested resume instruction:
 > reference chest ritual and initial Arena/battle ambience are complete. The new
 > initial hit -> vaporization KO -> saved victory slice is implemented. Before
 > Duel/VS, review HOME_BRAWLER_PERFORMANCE_PLAN.md: the authored Sage pilot and
-> corrected neck are implemented. Validate physical-phone quality and expand
-> the other five deliberately. Preserve approved chest states, the Sage
-> body/head/foreground-collar assembly and gameplay/reward rules.
+> corrected neck are implemented, and Nightblade uses her approved rig in
+> Arena, the hangar and opponent search. Validate both on physical phones.
+> Preserve approved chest states, registered neck assemblies and gameplay/reward rules.
 
 Changes remain in the local working tree. This session did not create a commit
 or push changes; existing staged/unstaged work was left intact.

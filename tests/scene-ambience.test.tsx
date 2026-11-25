@@ -4,24 +4,47 @@ import { AccessibilityInfo, AppState } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
 import Arena from '../app/(tabs)/arena';
+import Brawlers from '../app/(tabs)/brawlers';
+import Matchmaking from '../app/battle/matchmaking';
 import { AMBIENT_PERIOD_MS, atmosphereFrame, atmosphereMote } from '../src/components/atmosphere/motion';
 import { humanFighters } from '../src/assets/human-fighters';
 import { deformLobbyIdle } from '../src/components/fighters/combat/lobby-idle';
 import { createPaintedMesh, PAINTED_ANATOMY } from '../src/components/fighters/combat/painted-mesh';
 import { BrawlerStage } from '../src/components/world/BrawlerStage';
+import { NIGHTBLADE_DURATIONS } from '../src/components/world/nightblade-performance';
 import { FIGHTERS } from '../src/data/fighters';
+import { useMatchSetupStore } from '../src/features/match-setup/store';
+import { MATCH_RULES } from '../src/game/rules';
 import { useAmbientClock } from '../src/hooks/useAmbientClock';
+import { routes } from '../src/navigation/routes';
 import { usePlayerStore } from '../src/store/player-store';
 
 const initialState = AppState.currentState;
+const mockRouter = { navigate: jest.fn(), push: jest.fn(), replace: jest.fn() };
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
-    useRouter: () => ({ navigate: jest.fn(), push: jest.fn() }),
+    Stack: { Screen: () => null },
+    useRouter: () => mockRouter,
     useFocusEffect: (callback: () => void | (() => void)) => useEffect(callback, [callback]),
   };
 });
-afterEach(() => { jest.restoreAllMocks(); AppState.currentState = initialState; });
+afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); AppState.currentState = initialState; });
+
+function nightbladeArt() {
+  AppState.currentState = 'active';
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const { readFileSync } = jest.requireActual<{ readFileSync: (path: string) => Uint8Array }>('node:fs');
+  const atlas = new Uint8Array(readFileSync('assets/images/fighters/home/nightblade/atlas.png'));
+  const skia = jest.requireMock<typeof import('@shopify/react-native-skia')>('@shopify/react-native-skia');
+  return jest.spyOn(skia, 'loadData').mockImplementation(async (_source, decode) => decode(skia.Skia.Data.fromBytes(atlas)));
+}
+
+async function equipNightblade() {
+  await usePlayerStore.getState().hydrate();
+  usePlayerStore.setState(state => ({ collectionIds: [...state.collectionIds, 'fighter:shadow'] }));
+  await usePlayerStore.getState().saveFighter('shadow');
+}
 
 test.each(FIGHTERS)('$name idle preserves painted feet, rigid face, source identity and a seamless loop', fighter => {
   const art = humanFighters[fighter.id], mesh = createPaintedMesh(fighter.id, art.width, art.height);
@@ -126,4 +149,104 @@ test('app reduction and mode inspection stop decorative Arena work; other Brawle
   await app.rerender(<BrawlerStage fighterId="shadow" />);
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
   expect(screen.getByRole('image', { name: 'Nightblade artwork' })).toBeTruthy();
+});
+
+test('equipped Nightblade plays the live rig, continues a settled hold, recovers from early/outside holds and still deploys immediately', async () => {
+  jest.useFakeTimers();
+  nightbladeArt();
+  const timing = jest.spyOn(Reanimated, 'withTiming');
+  await equipNightblade();
+  const before = usePlayerStore.getState();
+  await render(<Arena />);
+  expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
+  expect(timing).toHaveBeenCalledWith(NIGHTBLADE_DURATIONS.arrival, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.arrival }));
+  const advance = (ms: number) => act(async () => { await jest.advanceTimersByTimeAsync(ms); });
+  await advance(NIGHTBLADE_DURATIONS.arrival);
+  await fireEvent.press(screen.getByRole('button', { name: 'Acknowledge Nightblade' }));
+  expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.acknowledge, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.acknowledge }));
+  await advance(NIGHTBLADE_DURATIONS.acknowledge);
+  const withPoint = { nativeEvent: { pageX: 128, pageY: 224, locationX: 24, locationY: 24 } };
+  const bracer = screen.getByRole('button', { name: "Interact with Nightblade's bracer" });
+  const hold = async () => {
+    await fireEvent(bracer, 'pressIn', withPoint);
+    await fireEvent(bracer, 'longPress', withPoint);
+    expect(screen.getByText('Checking bracer.')).toBeTruthy();
+  };
+  await hold();
+  await advance(NIGHTBLADE_DURATIONS.focus);
+  await fireEvent(bracer, 'pressOut', withPoint);
+  expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.signature,
+    expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.signature - NIGHTBLADE_DURATIONS.focus }));
+  expect(screen.getByText('Catch the Edge')).toBeTruthy();
+  const calls = timing.mock.calls.length;
+  await fireEvent.press(screen.getByRole('button', { name: 'Play Nightblade signature' }));
+  expect(timing).toHaveBeenCalledTimes(calls);
+  await advance(NIGHTBLADE_DURATIONS.signature);
+  await hold();
+  await advance(90);
+  await fireEvent(bracer, 'pressOut', withPoint);
+  expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.recover, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.recover }));
+  await advance(NIGHTBLADE_DURATIONS.recover);
+  await hold();
+  await advance(NIGHTBLADE_DURATIONS.focus);
+  await fireEvent(bracer, 'pressMove', { nativeEvent: { pageX: 224, pageY: 224 } });
+  await fireEvent(bracer, 'pressOut', withPoint);
+  expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.recover, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.recover }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Change Brawler' }));
+  expect(mockRouter.navigate).toHaveBeenCalledWith(routes.brawlers);
+  await fireEvent.press(screen.getByRole('button', { name: 'Duel' }));
+  expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.ready, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.ready }));
+  expect(mockRouter.push).toHaveBeenCalledWith(routes.matchmaking);
+  expect(usePlayerStore.getState()).toBe(before);
+});
+
+test('locked Nightblade animates in the hangar without equipping, parks in details, and retries an unavailable atlas', async () => {
+  const load = nightbladeArt().mockRejectedValueOnce(new Error('Missing image'));
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await usePlayerStore.getState().hydrate();
+  const before = usePlayerStore.getState();
+  await render(<Brawlers />);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Nightblade' }));
+  expect(screen.getByRole('button', { name: 'Locked', disabled: true })).toBeTruthy();
+  expect(screen.getByRole('image', { name: 'Nightblade artwork' })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Retry Nightblade animation' }));
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('button', { name: 'Inspect Brawler details' }));
+  expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Close Nightblade' }));
+  expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Thorn Ranger' }));
+  expect(screen.queryByTestId('nightblade-performance')).toBeNull();
+  expect(usePlayerStore.getState()).toBe(before);
+});
+
+test('motion preferences park the equipped rig with a usable rest, and opponent acquisition does not wait for the ready atlas', async () => {
+  jest.useFakeTimers();
+  const load = nightbladeArt();
+  const appEvents = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
+  await equipNightblade();
+  const view = await render(<Arena />);
+  expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
+  await act(() => appEvents.mock.calls.filter(([name]) => name === 'change').forEach(([, listener]) => listener('background')));
+  expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
+  await act(() => appEvents.mock.calls.filter(([name]) => name === 'change').forEach(([, listener]) => listener('active')));
+  expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
+  await act(() => usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: true } })));
+  expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Play Nightblade signature' }));
+  expect(screen.getByText('Bracer checked.')).toBeTruthy();
+  await view.unmount();
+
+  usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: false } }));
+  useMatchSetupStore.getState().beginSetup('offline-duel');
+  load.mockImplementationOnce(() => new Promise(() => {}));
+  await render(<Matchmaking />);
+  expect(screen.getByTestId('nightblade-deployment')).toBeTruthy();
+  expect(screen.getByRole('image', { name: 'Nightblade artwork' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Play Nightblade signature' })).toBeNull();
+  expect(useMatchSetupStore.getState().match).toBeNull();
+  await act(async () => { await jest.advanceTimersByTimeAsync(MATCH_RULES.mockSearchMs); });
+  expect(useMatchSetupStore.getState().match).not.toBeNull();
+  expect(mockRouter.replace).toHaveBeenCalledWith(routes.categoryDraft);
 });

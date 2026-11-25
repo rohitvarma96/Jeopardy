@@ -1,7 +1,9 @@
 # Brain Brawlers - Home Brawler performance direction
 
-Status: **Astral Sage's five-clip home pilot is implemented.**
-The other five authored performances and physical-device acceptance remain open.
+Status: **Astral Sage and Nightblade are implemented in Arena.** Nightblade
+also has an interactive hangar preview and a nonblocking ready cue during
+opponent acquisition. The other four have movement plans and component-state
+studies. Physical-device acceptance remains open.
 
 ## Implementation checkpoint
 
@@ -57,7 +59,7 @@ hold/cancel, spam, save, reduction/navigation and 320/390/1366-wide layout check
 passed. Physical-phone QA remains pending.
 
 The remaining sections preserve the broader direction; kit/result-specific
-acting, full-body turns and the other five Brawlers are not claimed complete.
+acting, full-body turns and the remaining four Brawlers are not claimed complete.
 
 ## 1. Animate the character, not the picture
 
@@ -155,6 +157,71 @@ personality/VFX performances, not new passives, weapons or combat abilities.
 
 Avoid one generic animation with six colors. Head timing, pauses, body mass,
 hand shapes and recovery should distinguish them before the effects are added.
+
+### Roster production boards
+
+In Motion Workbench (`npm run motion:workbench`), select a Brawler other than Sage
+and open **Art & Parts**. [The keyed plans](../motion-workbench/roster-plans.ts)
+specify arrival, quiet idle, body-tap acknowledgement, signature and ready
+for each character. Each beat identifies what leads the movement and which
+head, action hand, support hand, prop and cloth state is keyed. Inspect or
+download each state independently. These are blocking drawings, not the final
+painted sprites.
+
+| First signature to prove | Critical component handoff |
+| --- | --- |
+| **Nightblade / Catch the Edge (1.98 s)** | Eyes drop, wrist rolls, free thumb seats against the crescent bracer, thumb clears, then eye contact. Keep the scarf wrap fixed at the neck; only the tail follows late. |
+| **Thorn Ranger / Field Read (2.28 s)** | Palm supports scanner throughout tilt, thumb contact and return. The leaf follows the scanner emitter; ponytail and jacket hem follow at different rates. |
+| **Iron Bastion / Seat the Weight (2.60 s)** | Grip tightens before lift. The free palm contacts the shell before the weighted elbow raises it, and leaves only after the shield is lowered. The handle is the pivot. |
+| **Ember Sentinel / Pass the Pulse (2.52 s)** | Source palm -> free arc -> receiving palm -> return arc -> source palm. Draw both cups, the catch and the squeeze. Match world position and tangent at every transfer; never show two pulses. |
+| **Frost Warden / Index Sweep (2.31 s)** | The wrist squares and holds. The other index finger marks a right angle, withdraws, then the wrist projection folds. Keep the diagram pinned to the housing. |
+
+**Green-screen source rule:** generate every state on solid `#00FF00`, with
+even padding, locked camera/scale, no cast shadows or glow on the backing,
+and no labels or joint guides drawn into the source plate. Keep the unkeyed
+masters. Key only the background connected to the plate edge (plus explicitly
+marked openings between fingers or clothing); despill boundary pixels, not the
+whole image. Protect Thorn's olive gear and lime hardware with a foreground
+matte; generate the leaf emission separately. Sage's keyer assumed there
+was no green costume material, so do not reuse its color rule unchanged here.
+Keep registration notes/guides separate and export transparent runtime parts.
+
+**What to take from Sage:** use one identity-matched master per Brawler, then
+draw alternate poses at the same scale and light direction. Keep the grounded
+base, skin-only head/neck, fixed collar or scarf wrap, foreground cuff/fingers
+and trailing cloth as distinct layers where they overlap. Repaint what is
+hidden under the sleeve, belt or collar. Record each state's crop, local pivot,
+draw order and contact marker (e.g. palm center, thumb pad, handle or index
+tip). Hands change drawings at the joint, not by stretching a neutral hand.
+
+#### Nightblade: Catch the Edge
+
+Open [Nightblade in Motion Workbench](http://127.0.0.1:8237/?fighter=shadow).
+The 1.98 s clip leads with the eyes, rolls the bracer, seats the checking thumb
+at 770 ms, peels it away and returns to neutral after an eye-contact beat. Hold
+the bracer until the wrist settles, then release to continue from that pose;
+early or outside release recovers. Arrival, quiet idle, acknowledgement and
+ready can be reviewed separately. In-game, tap her body or bracer in Arena
+or the Brawlers hangar, or use the signature sigil. An unowned Nightblade is
+previewable but cannot be equipped. The existing Duel action immediately opens
+opponent acquisition, where the ready cue plays without gating the search.
+Reduced motion, focus loss and modal inspection park the rig in its registered
+rest. The Workbench still supports scrubbing and never writes to player data.
+
+**Painted plates** contains the actual 24 green-screen PNGs and their keyed
+crops, separate from the SVG blockouts under **Movement plan**. The original
+Nightblade painting supplies the body and costume; the kit adds underpaint
+and separate head, hand, scarf and bracer states. The skin-only head pivots at
+`(103, 62)` in the `248 x 483` canonical rig, under a fixed scarf wrap; only the
+tail follows the motion. The baked rest uses the same assembly.
+
+[Rendered tests](../tests/nightblade-performance.test.ts) measure the rear nape
+as well as the center for six head states at three angles. They reject an
+exposed rear edge and an over-lowered head, render the signature at four stage
+sizes, and check wrist coverage, thumb registration and planted boots.
+For future art revisions, scrub **Wrist roll**, **Thumb contact** and **Peel away**
+with added FX off; compare the nape, cuffs and grip to the original painting
+with the backdrop on and off.
 
 ## 5. Astral Sage pilot - one production-quality performance
 
@@ -370,9 +437,10 @@ warped painting.
 6. **Author the other five Brawlers as distinct performances.**
 7. Resume the later Duel/VS + draft roadmap once the home performer is convincing.
 
-Steps 1-4 now have a working Sage pilot and web/native bundle proof. Physical
-device review in step 5 and distinct authored packs for the other five remain.
-The existing mesh idles remain active for those five, not for home Sage.
+Steps 1-4 have a working Sage pilot and web/native bundle proof. Step 6 has an
+approved Nightblade performance wired into Arena, the hangar and opponent
+acquisition. The other four still use their mesh idles in Arena. Physical-device
+review and the four remaining authored packs are pending.
 
 ## 12. Focused references
 

@@ -69,7 +69,10 @@ export default function Matchmaking() {
       <AppText maxFontSizeMultiplier={1.2} style={styles.title}>FIND YOUR RIVAL.</AppText>
       <SceneText muted>Local AI acquisition. No network or human queue.</SceneText>
       <View style={styles.banners}>
-        <View style={styles.banner}><BrawlerStage fighterId={fighterId} /><SceneText>{getFighter(fighterId).name}</SceneText><AppText style={styles.ready}>READY</AppText></View>
+        <View style={styles.banner}>
+          <BrawlerStage fighterId={fighterId} deployment animated={fighterId === 'shadow' && !error} />
+          <SceneText>{getFighter(fighterId).name}</SceneText><AppText style={styles.ready}>READY</AppText>
+        </View>
         <View style={styles.versus}><WorldIcon name="arena" size={40} color={worldColors.pink} /></View>
         <View style={styles.banner}>
           <View style={styles.signal}><WorldIcon name="brawlers" size={70} color={worldColors.muted} /></View>

@@ -6,7 +6,7 @@ import {
   Easing, cancelAnimation, useDerivedValue, useSharedValue, withRepeat, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 
-import { SIDES, type Side } from '../../game/battle';
+import { SIDES, type Side } from '../../game/battle/types';
 import { humanAdvance, type HumanPose } from '../fighters/combat/human-rig';
 import { HumanCombatArt } from '../fighters/HumanCombatArt';
 import { COMBAT_ROSTER } from '../fighters/combat/roster';
@@ -18,6 +18,9 @@ import { koFrame, presentedPose } from './signature-motion';
 import { SignatureHit } from './SignatureHit';
 
 export type CombatClock = { elapsed: SharedValue<number>; idle: SharedValue<number> };
+export type CombatInspection = {
+  ambience: boolean; effects: boolean; lettering: boolean; backdrop: boolean;
+};
 export { actorPosition, type StageGeometry } from './combatGeometry';
 
 export function useCombatClock(presentation: CombatPresentation, motionEnabled: boolean, motionReady = true): CombatClock {
@@ -112,17 +115,18 @@ function Floor({ geometry, presentation, clock, motionEnabled }: {
   </Group>;
 }
 
-export const CombatStage = memo(function CombatStage({ presentation, geometry, clock, motionEnabled }: {
+export const CombatStage = memo(function CombatStage({ presentation, geometry, clock, motionEnabled, inspection }: {
   presentation: CombatPresentation; geometry: StageGeometry; clock: CombatClock; motionEnabled: boolean;
+  inspection?: CombatInspection;
 }) {
-  const ambienceEnabled = motionEnabled && !presentation.finished;
-  const ambience = useAmbientClock(ambienceEnabled);
+  const ambienceEnabled = motionEnabled && (inspection?.ambience ?? !presentation.finished);
+  const ambience = useAmbientClock(ambienceEnabled && !inspection);
   return <Canvas testID="combat-skia-canvas" style={{ width: geometry.width, height: geometry.height }} accessible={false}>
     <Floor geometry={geometry} presentation={presentation} clock={clock} motionEnabled={motionEnabled} />
-    <SceneAtmosphere width={geometry.width} height={geometry.height} time={ambience} kind="battle" enabled={ambienceEnabled} />
+    <SceneAtmosphere width={geometry.width} height={geometry.height} time={inspection ? clock.elapsed : ambience} kind="battle" enabled={ambienceEnabled} />
     {SIDES.map((side) => <Actor key={`${side}-${presentation.fighters[side]}`} side={side}
       presentation={presentation} geometry={geometry} clock={clock} motionEnabled={motionEnabled} />)}
-    {motionEnabled ? presentation.cues.map(cue => <SignatureHit key={cue.key} cue={cue}
+    {motionEnabled && (inspection?.effects ?? true) ? presentation.cues.map(cue => <SignatureHit key={cue.key} cue={cue}
       presentation={presentation} geometry={geometry} elapsed={clock.elapsed} />) : null}
     <Rect x={0} y={0} width={geometry.width} height={geometry.height}>
       <RadialGradient c={vec(geometry.width / 2, geometry.height * 0.52)}
@@ -138,5 +142,6 @@ export const CombatStage = memo(function CombatStage({ presentation, geometry, c
   before.geometry.fighterHeight === after.geometry.fighterHeight &&
   before.presentation.finished === after.presentation.finished &&
   before.clock.elapsed === after.clock.elapsed && before.clock.idle === after.clock.idle &&
+  before.inspection === after.inspection &&
   before.motionEnabled === after.motionEnabled,
 );

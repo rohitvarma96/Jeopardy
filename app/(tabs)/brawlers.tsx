@@ -43,7 +43,7 @@ export default function Brawlers() {
         </View>
         <WorldIcon name={owned ? 'brawlers' : 'lock'} color={owned ? worldColors.acid : worldColors.muted} size={32} />
       </View>
-      <BrawlerStage fighterId={selected} />
+      <BrawlerStage fighterId={selected} interactive={selected === 'shadow'} animated={selected === 'shadow' && !details} />
       {!compact ? <SceneText muted>{fighter.role}</SceneText> : null}
       <AppText maxFontSizeMultiplier={1.2} style={styles.passive}>{fighter.passive.name}</AppText>
       <View accessibilityRole="radiogroup" accessibilityLabel="Brawler portraits" style={styles.rail}>

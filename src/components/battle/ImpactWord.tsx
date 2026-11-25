@@ -1,7 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
-import { AppText } from '../ui';
+import { AppText } from '../ui/AppText';
 import type { CombatCue } from './combatFeedback';
 
 export function ImpactWord({ cue, elapsed, motionEnabled, height, top, study = false, untilMs }: {

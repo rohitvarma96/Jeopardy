@@ -40,8 +40,23 @@ Rebuild with `python scripts\build-sage-performance.py`. Keep source-specific
 anchors and body/head/foreground-collar paint order synchronized; changing only the live head position
 would reintroduce a different neck in reduced motion. The existing Skia player
 shares one texture/canvas; the atlas is 9 MiB decoded before cache/GPU overhead.
-No Spine/3D dependency or runtime license was added. The other five home packs
-and physical-device memory/performance acceptance remain open.
+No Spine/3D dependency or runtime license was added. Physical-device
+memory/performance acceptance remains open.
+
+## Authored Nightblade home pack
+
+[The Nightblade kit](../assets/images/fighters/home/nightblade/) is derived from
+the original Nightblade painting and includes 24 independent `#00FF00` source
+PNGs: six heads, five states per hand, three scarf tails, a fixed wrap, the
+grounded body, two forearms and the bracer shell. The builder retains foreground
+mattes instead of deleting all green pixels. It registers the same parts into a
+1280-square RGBA atlas (6.25 MiB decoded) and a 496 x 966 rest poster. The atlas
+manifest records packing, sockets and the runtime-verified SHA-256.
+
+Rebuild with `python scripts\build-nightblade-performance.py`. The game and
+Motion Workbench share `NightbladePaint.tsx` and the pose sampler; only the
+atlas and rest poster are bundled with the game. The original `shadow` PNG
+remains the source for roster portraits, combat and reward scenes.
 
 ## Runtime support
 

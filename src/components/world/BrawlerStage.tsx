@@ -4,10 +4,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { FighterId } from '../../game/types/fighter';
 import { FighterArt } from '../fighters/FighterArt';
 import { LivingBrawler } from './LivingBrawler';
-import { SagePerformance, type BrawlerPerformanceHandle } from './SagePerformance';
+import { NightbladePerformance } from './NightbladePerformance';
+import { SagePerformance } from './SagePerformance';
 
-export function BrawlerStage({ fighterId, mirror = false, animated = false, interactive = false, onInspect, ref }: {
-  fighterId: FighterId; mirror?: boolean; animated?: boolean; interactive?: boolean; onInspect?: () => void;
+export type BrawlerPerformanceHandle = { ready: () => void };
+
+export function BrawlerStage({ fighterId, mirror = false, animated = false, interactive = false, deployment = false, onInspect, ref }: {
+  fighterId: FighterId; mirror?: boolean; animated?: boolean; interactive?: boolean; deployment?: boolean; onInspect?: () => void;
   ref?: Ref<BrawlerPerformanceHandle>;
 }) {
   const [size, setSize] = useState({ width: 180, height: 240 });
@@ -18,7 +21,9 @@ export function BrawlerStage({ fighterId, mirror = false, animated = false, inte
   }}>
     <View pointerEvents="none" style={styles.orbit} />
     <View pointerEvents="none" style={styles.floor} />
-    {interactive && fighterId === 'arcane' && !mirror
+    {fighterId === 'shadow' && (interactive || deployment) && !mirror
+      ? <NightbladePerformance width={size.width} height={size.height} allowed={animated} deployment={deployment} ref={ref} />
+      : interactive && fighterId === 'arcane' && !mirror
       ? <SagePerformance width={size.width} height={size.height} artHeight={height} allowed={animated} ref={ref} />
       : <Pressable disabled={!onInspect} accessibilityRole={onInspect ? 'button' : undefined}
         accessibilityLabel={onInspect ? 'Inspect Brawler' : undefined} onPress={onInspect}
