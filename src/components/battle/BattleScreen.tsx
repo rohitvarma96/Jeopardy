@@ -11,6 +11,7 @@ import { useSceneMotion } from '../../hooks/useBattleMotion';
 import { exitPreview } from '../../navigation/exitPreview';
 import { routes } from '../../navigation/routes';
 import { colors, layout, spacing } from '../../theme';
+import { cutline } from '../../theme/cutline';
 import { AppText, Button, EmptyState, Panel, Screen } from '../ui';
 import { BattleHUD } from './BattleHUD';
 import { BattleQuestion } from './BattleQuestion';
@@ -20,6 +21,7 @@ import { endText, outcomeText } from './battleText';
 import { combatCues } from './combatFeedback';
 
 const store = () => useBattleStore.getState();
+const sidePadding = 12;
 
 export function BattleScreen() {
   const router = useRouter();
@@ -31,6 +33,7 @@ export function BattleScreen() {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const usableHeight = window.height - insets.top - insets.bottom;
+  const contentWidth = Math.min(window.width - insets.left - insets.right, layout.contentMaxWidth) - sidePadding * 2;
   const { enabled: motionEnabled, ready: motionReady } = useSceneMotion();
   const playing = battle !== null && battle.phase !== 'finished';
   const view = useMemo(() => (battle ? selectBattleView(battle, nowMs) : null), [battle, nowMs]);
@@ -48,18 +51,17 @@ export function BattleScreen() {
   if (!battle || !view) return (
     <Screen title="Battle arena" description="No battle is in progress." previewLabel={null}>
       <EmptyState icon="flash-outline" title="No active battle"
-        description="Start a match from Arena home: choose a mode, draft categories, then pick your Brawler and boosters."
+        description="Return to Arena to start a duel."
         action={<Button label="Arena home" onPress={() => exitPreview()} />} />
     </Screen>
   );
 
-  const question = view.question?.status === 'abandoned' ? null : view.question;
+  const question = view.question;
   const compact = usableHeight < 700 || window.fontScale > 1.15 || (question?.prompt.length ?? 0) > 115;
   const names = { player: 'You', opponent: view.opponent.name };
   const autoAdvance = view.phase === 'resolved' && revealUntilMs !== null;
-  const combatFocus = view.phase === 'resolved' && view.reveal !== null;
-  const correctOption = combatFocus && question ? question.options.find((option) => option.correct === true) : null;
-  if (combatFocus && question && !correctOption) throw new Error('Resolved battle question is missing its correct answer.');
+  const command = view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} />
+    : view.phase === 'resolved' && !autoAdvance ? <Button label="Continue" onPress={() => store().continue()} /> : undefined;
 
   return (
     <SafeAreaView testID="battle-safe-area" edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
@@ -70,35 +72,23 @@ export function BattleScreen() {
             if (playing) setConfirming(true);
             else { leaveBattle(); router.replace(routes.arena); }
           }} />
-        <View testID="battle-arena-region" style={[styles.arena, { maxHeight: Math.max(110, usableHeight * (combatFocus ? 0.48 : 0.32)) }]}>
+        <View testID="battle-arena-region" style={[styles.arena, { maxHeight: Math.max(110, usableHeight * 0.32) }]}>
           <BattleScene view={view} motionEnabled={motionEnabled} motionReady={motionReady} fill />
         </View>
-        {question ? combatFocus ? <View testID="battle-correct-answer" style={styles.correctAnswer}>
-          <AppText variant="caption" tone="secondary">CORRECT ANSWER</AppText>
-          <AppText variant="label">{correctOption?.text}</AppText>
-        </View> : <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : (
-          <View style={styles.transition}>
-            <AppText variant="heading" style={styles.center}>
-              {view.outcome?.winner === 'player' ? 'Victory' : 'Defeat'}
-            </AppText>
-            <AppText style={styles.center} tone="secondary">
-              {view.outcome ? endText(view.outcome, names) : null}
-            </AppText>
-          </View>
-        )}
+        {question ? <BattleQuestion question={question} compact={compact} contentWidth={contentWidth}
+          motionEnabled={motionEnabled} onAnswer={store().answer} /> : null}
         <View testID="battle-status" style={[styles.status, compact && styles.compactStatus]}>
-          {view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} />
-            : view.phase === 'resolved' ? autoAdvance
-              ? <View style={styles.statusRow}>
-                <ResolutionSummary view={view} />
-                <AppText variant="caption" tone="secondary" maxFontSizeMultiplier={1.3}
-                  accessibilityLabel="Next exchange automatically">NEXT</AppText>
-              </View>
-              : <Button label="Continue" onPress={() => store().continue()} />
+          {error ? <AppText accessibilityRole="alert" numberOfLines={1}
+            style={[styles.statusText, styles.error]}>{error.message}</AppText>
+            : view.outcome ? <AppText accessibilityLiveRegion="polite" numberOfLines={1}
+              style={[styles.statusText, styles.end]}>
+              {view.outcome.winner === 'player' ? 'Victory' : 'Defeat'}. {endText(view.outcome, names)}
+            </AppText>
+            : view.phase === 'resolved' ? <ResolutionSummary view={view} autoAdvance={autoAdvance} />
               : question ? <QuestionStatus question={question} /> : null}
         </View>
-        {error ? <AppText accessibilityRole="alert" style={styles.error}>{error.message}</AppText> : null}
-        <BoosterDock view={view} motionEnabled={motionEnabled} condensed={usableHeight < 620 || window.fontScale > 1.15} />
+        <BoosterDock view={view} motionEnabled={motionEnabled} condensed={usableHeight < 620 || window.fontScale > 1.15}
+          command={command} />
       </View>
       {confirming && playing ? (
         <Modal transparent animationType="none" visible onRequestClose={() => setConfirming(false)}>
@@ -120,7 +110,7 @@ export function BattleScreen() {
   );
 }
 
-function ResolutionSummary({ view }: { view: BattleView }) {
+function ResolutionSummary({ view, autoAdvance }: { view: BattleView; autoAdvance: boolean }) {
   const cues = combatCues(view);
   return (
     <View testID="question-resolution" style={styles.resolution}>
@@ -129,23 +119,24 @@ function ResolutionSummary({ view }: { view: BattleView }) {
         const damage = cues.filter((cue) => cue.attacker === side).reduce((total, cue) => total + cue.damage, 0);
         if (!result) return null;
         const text = `${side === 'player' ? 'You' : view.opponent.name}: ${outcomeText(result.outcome)}. ${damage} damage dealt.`;
-        return <AppText key={side} accessibilityLiveRegion="polite" accessibilityLabel={text}
-          maxFontSizeMultiplier={1.3} style={styles.result}>
-          {side === 'player' ? 'You' : view.opponent.name}: {outcomeText(result.outcome)}
-          {'\n'}<AppText maxFontSizeMultiplier={1.3} style={styles.damage}>{damage} damage</AppText>
+        return <AppText key={side} accessibilityLiveRegion="polite" accessibilityLabel={text} numberOfLines={1}
+          maxFontSizeMultiplier={1.3} style={[styles.result, side === 'player' && styles.resultPlayer]}>
+          {side === 'player' ? 'You' : 'Rival'}: {damage} damage
         </AppText>;
       })}
+      {autoAdvance ? <AppText variant="caption" tone="secondary" numberOfLines={1} maxFontSizeMultiplier={1.3}
+        accessibilityLabel="Next exchange automatically">Next</AppText> : null}
     </View>
   );
 }
 
 function QuestionStatus({ question }: { question: QuestionView }) {
-  const text = question.status === 'locked' ? 'Answer locked / waiting for opponent'
+  const text = question.status === 'locked' ? 'Locked. Waiting for your rival.'
         : question.remainingMs <= 0 ? "Time's up"
-          : question.opponentLocked ? 'Opponent locked in' : 'Choose your answer';
+          : question.opponentLocked ? 'Your rival has answered.' : 'Choose an answer';
   return (
     <View style={styles.statusRow}>
-      <AppText accessibilityLiveRegion="polite" variant="caption" maxFontSizeMultiplier={1.3}
+      <AppText accessibilityLiveRegion="polite" variant="caption" maxFontSizeMultiplier={1.3} numberOfLines={1}
         tone="secondary" style={styles.statusText}>{text}</AppText>
     </View>
   );
@@ -155,21 +146,19 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   layout: {
     flex: 1, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center',
-    paddingHorizontal: 12, paddingBottom: 6, gap: 6,
+    paddingHorizontal: sidePadding, paddingBottom: 6, gap: 6,
   },
   arena: { flex: 1, flexShrink: 1, flexBasis: '23%', minHeight: 80, zIndex: 0 },
   compactLayout: { gap: 3 },
-  correctAnswer: { padding: 8, gap: 4, backgroundColor: colors.surface, borderLeftWidth: 3, borderLeftColor: colors.success },
-  transition: { flex: 1, justifyContent: 'center', gap: spacing.medium, padding: spacing.medium },
-  status: { minHeight: 24, flexShrink: 0, justifyContent: 'center' },
+  status: { minHeight: 24, flexShrink: 0, justifyContent: 'center', backgroundColor: cutline.panel },
   compactStatus: { minHeight: layout.touchTarget },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  statusText: { flex: 1, textAlign: 'center' },
-  center: { textAlign: 'center' },
-  resolution: { flex: 1, flexDirection: 'row', gap: 8 },
-  result: { flex: 1, fontSize: 12, lineHeight: 16, textAlign: 'center' },
-  damage: { fontSize: 12, lineHeight: 16, color: colors.gold, fontWeight: '600' },
-  error: { color: colors.damage, fontSize: 12, lineHeight: 16 },
+  statusText: { flex: 1, color: cutline.muted, textAlign: 'center' },
+  resolution: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  result: { flex: 1, fontSize: 11, lineHeight: 16, textAlign: 'center', color: cutline.muted },
+  resultPlayer: { color: cutline.white },
+  end: { color: cutline.white, fontSize: 12, lineHeight: 16 },
+  error: { color: cutline.warning, fontSize: 12, lineHeight: 16 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small },
   confirmation: { flex: 1, backgroundColor: colors.background },
   confirmationContent: { flexGrow: 1, justifyContent: 'center', padding: spacing.medium },

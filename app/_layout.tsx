@@ -1,14 +1,17 @@
 import { Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
 import { usePlayerStore } from '../src/store/player-store';
 import { useBattleStore } from '../src/features/battle/store';
-import { colors, volt } from '../src/theme';
+import { RelayMotion } from '../src/components/ui/RelayFeedback';
+import { useMotionPreference } from '../src/hooks/useReducedMotion';
+import { colors } from '../src/theme';
 import { navigationTheme } from '../src/theme/navigation';
+import { BrandLogo } from '../src/components/brand/BrandLogo';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -21,6 +24,12 @@ export default function RootLayout() {
     Bangers: require('../assets/fonts/Bangers-Regular.ttf'),
   });
   const hydratePlayer = usePlayerStore((state) => state.hydrate);
+  const preference = useMotionPreference();
+  const [active, setActive] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => setActive(state === 'active'));
+    return () => subscription.remove();
+  }, []);
   useEffect(() => {
     void hydratePlayer();
   }, [hydratePlayer]);
@@ -35,8 +44,9 @@ export default function RootLayout() {
 
   if (fontError) throw fontError;
   if (!fontsLoaded) {
-    return <View style={{ flex: 1, backgroundColor: volt.color.ink, justifyContent: 'center' }}>
-      <ActivityIndicator accessibilityLabel="Loading Brain Brawlers fonts" color={volt.color.acid} />
+    return <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', gap: 18 }}>
+      <BrandLogo width={184} />
+      <ActivityIndicator accessibilityLabel="Loading Brain Brawlers" color={colors.primary} />
     </View>;
   }
 
@@ -44,13 +54,15 @@ export default function RootLayout() {
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="light" />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'none',
-            contentStyle: { backgroundColor: colors.background },
-          }}
-        />
+        <RelayMotion.Provider value={active && !preference.reduced}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'none',
+              contentStyle: { backgroundColor: colors.background },
+            }}
+          />
+        </RelayMotion.Provider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -46,13 +46,13 @@ export default function ChestForge() {
           onPress: () => setNote('Equip preview only. Nothing was changed.') },
       } : undefined} />
     {controls ? <WorldOverlay title="Chest controls" onClose={() => setControls(false)}>
-      <SceneText>Choose the same four cosmetic chest designs as the Experience Board.</SceneText>
+      <SceneText>Choose a chest to practice opening.</SceneText>
       {families}
       <SceneAction label="Reset study" icon="back" onPress={() => { reset(); setControls(false); }} />
       <SceneAction label="Preview duplicate" icon="shard" onPress={() => {
         setDuplicate(true); setOpened(true); setOpening(false); setRevealed(true); setControls(false);
       }} />
-      <SceneText muted>Example contents only. Family does not change loot odds. Nothing is granted or saved.</SceneText>
+      <SceneText muted>Practice chests do not grant rewards.</SceneText>
     </WorldOverlay> : null}
   </>;
   const content = <>

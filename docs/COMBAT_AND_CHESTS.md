@@ -26,9 +26,17 @@
   opaque/source-colored anchors per Brawler. Body disappears by 650 ms after
   contact, fragments settle by 1 second, with a fading ground shadow. Both losing
   sides, reduced motion and same-event blur/resume retain absence.
-- During resolution, the fight region receives more space and a compact correct
-  answer strip replaces the inactive answer grid. The normal question layout
-  returns for the next exchange. Progression still uses the existing reveal time.
+- The fight camera does not zoom or shake. The current question, four answer
+  targets, stage and fighter framing stay in place from reading through the
+  exchange and a finishing hit. The correct answer is marked in its original
+  slot; the result command takes over the inactive power tray without moving the
+  reading area. Only the actors, impact art and damage lettering move.
+- The Cutline console uses a paper question brief, a thin lime timer, and
+  matte answer and power surfaces. Answer contact lights lime, a submitted
+  answer locks in neutral chalk, and only published correctness adds a
+  mint seal or a coral X.
+  50:50 dims both disabled lanes and marks them in place. The existing reveal
+  window and battle deadlines are unchanged.
 
 The human rig uses painted mesh animation, not a new frame-by-frame or 3D
 animation set. Selection and fight now share one source registry. Rest-pose
@@ -71,10 +79,13 @@ smoke and reveals the actual saved reward in the same stage.
 Identity appears from 2200 ms; actions/receipt from 2650 ms; the canvas releases
 at 3200 ms without another entrance or camera reset.
 
-There is no pre-open vapor. Rear plumes sit behind the lid; tapered front plumes
-are rooted at each source-specific mouth and masked by the repainted front rim.
-The original raster material has internal shade/light and bounded texture
-advection. It is stylized volume, not a fluid simulation. No crystal, loot beam,
+There is no pre-open vapor. A narrow pressure jet rolls into unequal banks and
+small eddies, exposing brighter edges and shaded interiors as it thins. The
+offline bake advects and lights one 3D density field; runtime interpolates its
+near and far depth passes with no growing or sliding cloud sprites. The far
+pass goes behind the lid, the near pass starts at each painting's cavity and
+the original front rim occludes it. The vapor is gone before the final
+receipt settles. No crystal, loot beam,
 new lid geometry or character deformation is involved.
 
 Chest/smoke/seam and actual incoming reward art gate the clock. Family and item

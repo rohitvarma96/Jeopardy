@@ -1,12 +1,14 @@
 import { StyleSheet, View, type ViewProps } from 'react-native';
 
 import { useLiveAnnouncement } from '../../hooks/useLiveAnnouncement';
-import { colors, layout, radii, shadows, spacing } from '../../theme';
+import { colors, layout, radii, spacing } from '../../theme';
 import { AppText } from './AppText';
 
-export function Panel({ style, ...props }: ViewProps) {
+export function Panel({ style, children, ...props }: ViewProps) {
   useLiveAnnouncement(props.accessibilityLabel ?? '', props.accessibilityLiveRegion);
-  return <View {...props} style={[styles.panel, style]} />;
+  return <View {...props} style={[styles.panel, style]}>
+    {children}
+  </View>;
 }
 
 type CardProps = ViewProps & {
@@ -16,7 +18,7 @@ type CardProps = ViewProps & {
 
 export function Card({ title, description, children, style, ...props }: CardProps) {
   return (
-    <Panel {...props} style={[shadows.card, style]}>
+    <Panel {...props} style={style}>
       {title ? <AppText variant="heading">{title}</AppText> : null}
       {description ? <AppText tone="secondary">{description}</AppText> : null}
       {children}

@@ -14,19 +14,21 @@ import { usePlayerStore } from '../../src/store/player-store';
 
 export default function Result() {
   const router = useRouter();
-  const { matchId } = useLocalSearchParams<{ matchId?: string }>();
+  const { matchId, from } = useLocalSearchParams<{ matchId?: string; from?: string }>();
+  const archive = from === 'archive' && !!matchId;
   const battle = useBattleStore((state) => state.battle);
   const player = usePlayerStore();
   const [details, setDetails] = useState(false);
-  const savingBattle = battle?.outcome && (!matchId || matchId === battle.setup.matchId) ? battle : null;
+  const savingBattle = !archive && battle?.outcome && (!matchId || matchId === battle.setup.matchId) ? battle : null;
   useEffect(() => { if (savingBattle) void usePlayerStore.getState().claimMatch(savingBattle); }, [savingBattle]);
   const id = matchId ?? (battle?.outcome ? battle.setup.matchId : player.matches[0]?.matchId);
   const record = player.matches.find((match) => match.matchId === id);
   const won = record?.outcome.winner === 'player';
+  const backToArchive = () => { if (router.canGoBack()) router.back(); else router.replace(routes.career); };
   return <WorldScene title={record ? won ? 'Victory' : 'Defeat' : 'Results'} utilities={false}
     entrance={false}
-    onBack={leaveBattle} backLabel="Leave results" footer={record ? <View style={styles.actions}>
-      <SceneAction label={record.capsule && !record.capsule.opened ? 'Open' : 'Home'}
+    onBack={archive ? backToArchive : leaveBattle} backLabel={archive ? 'Back to duel archive' : 'Leave results'} footer={record ? <View style={styles.actions}>
+      <SceneAction label={record.capsule && !record.capsule.opened ? 'Open chest' : 'Arena'}
         accessibilityLabel={record.capsule && !record.capsule.opened ? 'Open earned chest' : 'Arena home'} icon={record.capsule && !record.capsule.opened ? 'vault' : 'arena'}
         style={styles.primary} onPress={() => record.capsule && !record.capsule.opened
           ? router.push({ pathname: routes.rewards, params: { matchId: record.matchId } }) : leaveBattle()} />
@@ -34,9 +36,10 @@ export default function Result() {
       <SigilButton icon="career" label="Inspect match record" onPress={() => setDetails(true)} />
     </View> : undefined}>
     {!record ? <View style={styles.recovery}>
-      <SceneText>{savingBattle ? 'Securing your result and rewards before another duel.' : matchId ? 'The requested match was not found.' : 'No result yet. Finish a duel first.'}</SceneText>
+      <SceneText>{savingBattle ? 'Saving your duel and rewards…' : matchId ? 'The requested match was not found.' : 'No results yet. Finish a duel first.'}</SceneText>
       {savingBattle ? <SceneAction label="Retry reward grant" icon="career" disabled={player.status !== 'ready'}
-        onPress={async () => { await player.claimMatch(savingBattle); }} /> : <SceneAction label="Arena home" icon="arena" onPress={leaveBattle} />}
+        onPress={async () => { await player.claimMatch(savingBattle); }} /> : <SceneAction
+          label={archive ? 'Duel archive' : 'Arena home'} icon={archive ? 'career' : 'arena'} onPress={archive ? backToArchive : leaveBattle} />}
     </View> : <ResultTableau key={record.matchId} record={record}
       fresh={!matchId && Boolean(battle?.outcome) && battle?.setup.matchId === record.matchId && player.matches[0]?.matchId === record.matchId}
       account={player.matches[0]?.matchId === record.matchId && player.profile.level === record.levelAfter ? player.profile : undefined} />}
@@ -52,7 +55,6 @@ export default function Result() {
         { label: 'Attacks blocked', value: record.fighters.player.stats.attacksBlocked },
       ]} keyExtractor={(item) => item.label} label="Match details" itemHeight={52}
         renderItem={(item) => <SceneText>{item.label}: {item.value}</SceneText>} />
-      <SceneText muted>Damage is the score, not XP or remaining HP. Rewards are saved exactly once.</SceneText>
     </WorldOverlay> : null}
   </WorldScene>;
 }

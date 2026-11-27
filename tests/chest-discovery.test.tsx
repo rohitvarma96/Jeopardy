@@ -53,12 +53,12 @@ test('settlement happens once and repeated taps cannot skip the reference open-s
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
   expect(usePlayerStore.getState().profile.shards).toBe(before + 5);
-  expect(screen.queryByText('+5 SHARDS')).toBeNull();
+  expect(screen.queryByText('+5 shards')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Chest discovery pending', disabled: true }));
   expect(mockSkip).not.toHaveBeenCalled();
   expect(writes.mock.calls.length).toBe(beforeWrites + 1);
   await act(() => mockFinish?.());
-  expect(screen.getByText('+5 SHARDS')).toBeTruthy();
+  expect(screen.getByText('+5 shards')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open reward chest' })).toBeNull();
 });
 
@@ -79,7 +79,7 @@ test('repeated taps during a slow write cannot settle or reveal twice', async ()
     expect(mockSkip).not.toHaveBeenCalled();
   } finally { await act(async () => { release(); await request; }); }
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
-  expect(screen.queryByText('+5 SHARDS')).toBeNull();
+  expect(screen.queryByText('+5 shards')).toBeNull();
 });
 
 test('failed save stays closed and retries the real transaction rather than a success animation', async () => {
@@ -93,7 +93,7 @@ test('failed save stays closed and retries the real transaction rather than a su
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(screen.getByRole('button', { name: 'Chest discovery pending', disabled: true })).toBeTruthy();
   await act(() => mockFinish?.());
-  expect(screen.getByText('+5 SHARDS')).toBeTruthy();
+  expect(screen.getByText('+5 shards')).toBeTruthy();
 });
 
 test('reopening a settled record shows its receipt without an opening or another grant', async () => {
@@ -101,7 +101,7 @@ test('reopening a settled record shows its receipt without an opening or another
   await usePlayerStore.getState().openCapsule(mockId);
   const profile = usePlayerStore.getState().profile;
   await render(<Rewards />);
-  expect(screen.getByText('+5 SHARDS')).toBeTruthy();
+  expect(screen.getByText('+5 shards')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Skip chest opening' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Open reward chest' })).toBeNull();
   expect(usePlayerStore.getState().profile).toEqual(profile);
@@ -118,9 +118,9 @@ test('all four Vault practice chests reveal repeatable samples without granting 
     await fireEvent.press(screen.getByRole('button', { name: 'Preview opening the chest' }));
     expect(screen.getByRole('image', { name: `Open ${CHESTS[family].name}` })).toBeTruthy();
     await act(() => mockFinish?.());
-    expect(screen.getByText('NEW BRAWLER')).toBeTruthy();
+    expect(screen.getByText('New Brawler')).toBeTruthy();
     expect(screen.getByText('NIGHTBLADE')).toBeTruthy();
-    expect(screen.getByText('SAMPLE CONTENTS / NOT A REAL DROP')).toBeTruthy();
+    expect(screen.getByText('Practice only. No rewards.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open again' })).toBeTruthy();
   }
   expect(usePlayerStore.getState()).toBe(before);
@@ -133,9 +133,9 @@ test('the practice duplicate matches the board receipt without adding shards or 
   await render(<ChestForge />);
   await fireEvent.press(screen.getByRole('button', { name: 'Practice chest controls' }));
   await fireEvent.press(screen.getByRole('button', { name: 'Preview duplicate' }));
-  expect(screen.getByText('DUPLICATE BRAWLER')).toBeTruthy();
-  expect(screen.getByText('ALREADY OWNED / CONVERTED')).toBeTruthy();
-  expect(screen.getByText('+15 SHARDS')).toBeTruthy();
+  expect(screen.getByText('Already owned')).toBeTruthy();
+  expect(screen.getByText('Duplicate converted')).toBeTruthy();
+  expect(screen.getByText('+15 shards')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Preview equipping the discovered Brawler' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Open again' }));
   expect(screen.getByRole('image', { name: 'Closed Overdrive Chest' })).toBeTruthy();
@@ -169,8 +169,8 @@ test('a saved power waits through the same presentation before exposing its real
   await render(<Rewards />);
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
-  expect(screen.queryByText('NEW POWER')).toBeNull();
+  expect(screen.queryByText('New power')).toBeNull();
   await act(() => mockFinish?.());
-  expect(screen.getByText('NEW POWER')).toBeTruthy();
+  expect(screen.getByText('New power')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Inspect in Armory' })).toBeTruthy();
 });

@@ -3,7 +3,7 @@ import type { Booster, BoosterId, BoosterLoadout } from '../game/types/booster';
 
 export const DEFAULT_LOADOUT: BoosterLoadout = ['50-50', 'extra-time', 'mind-shield'];
 
-// Generic Ionicons UI glyphs; booster raster artwork is excluded per docs/ASSET_MANIFEST.md.
+// Legacy surfaces use these glyphs; the live device artwork is keyed separately.
 export const BOOSTERS = [
   { id: '50-50', name: '50:50', effect: 'Removes two incorrect options from the current question.', icon: 'options-outline' },
   { id: 'extra-time', name: 'Extra Time', effect: 'Adds five seconds to the current question timer.', icon: 'hourglass-outline' },

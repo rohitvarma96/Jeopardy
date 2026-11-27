@@ -2,6 +2,7 @@ import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { powerDevices } from '../../src/assets/relay-units';
 import { BoosterDock } from '../../src/components/battle/BoosterDock';
 import { DEFAULT_LOADOUT, getBooster } from '../../src/data/boosters';
 import { useBattleStore } from '../../src/features/battle/store';
@@ -42,7 +43,7 @@ function expectUsed(id: BoosterId, armed = false) {
     id === 'extra-time' ? 'Time +5s' : id === 'mind-shield' ? 'Shield' : id === 'double-damage' ? 'Double hit'
       : id === 'streak-saver' ? 'Streak' : '50:50',
   ).props.style).color).toBe(colors.muted);
-  expect(StyleSheet.flatten(screen.getByTestId(`power-icon-${id}`, { includeHiddenElements: true }).props.style).color).toBe(colors.muted);
+  expect(screen.getByTestId(`power-icon-${id}`, { includeHiddenElements: true }).props.source).toBe(powerDevices[id].dormant);
 }
 
 test.each([false, true])('only the three equipped powers appear (condensed: %s)', async (condensed) => {
@@ -58,8 +59,8 @@ test.each([false, true])('only the three equipped powers appear (condensed: %s)'
   for (const id of ['second-chance', 'double-damage', 'streak-saver']) {
     expect(screen.queryByTestId(`booster-${id}`)).toBeNull();
   }
-  expect(StyleSheet.flatten(screen.getByTestId('booster-50-50').props.style).borderColor)
-    .not.toBe(StyleSheet.flatten(screen.getByTestId('booster-extra-time').props.style).borderColor);
+  expect(screen.getByTestId('power-icon-50-50', { includeHiddenElements: true }).props.source)
+    .not.toBe(screen.getByTestId('power-icon-extra-time', { includeHiddenElements: true }).props.source);
 });
 
 test('alternative equipped powers replace the starter powers', async () => {
@@ -84,6 +85,7 @@ test.each<BoosterId>(['50-50', 'extra-time', 'mind-shield', 'double-damage', 'st
   async (id) => {
     const others = DEFAULT_LOADOUT.filter((other) => other !== id);
     await openDock([id, others[0], others[1]]);
+    expect(screen.getByTestId(`power-icon-${id}`, { includeHiddenElements: true }).props.source).toBe(powerDevices[id].mark);
     await fireEvent.press(screen.getByTestId(`booster-${id}`));
     const armed = ['mind-shield', 'double-damage', 'streak-saver'].includes(id);
     expectUsed(id, armed);

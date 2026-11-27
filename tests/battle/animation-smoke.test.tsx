@@ -14,7 +14,7 @@ import * as HumanArt from '../../src/components/fighters/HumanCombatArt';
 import { HealthBar } from '../../src/components/ui';
 import { REVEAL_MS, useBattleStore } from '../../src/features/battle/store';
 import { selectBattleView, step } from '../../src/game/battle';
-import { correctOption, manualBattle, wrongOption } from './continuous-fixtures';
+import { correctOption, manualBattle, withHp, wrongOption } from './continuous-fixtures';
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -94,6 +94,7 @@ test('answer submission and automatic progression preserve the battle clock duri
     </SafeAreaProvider>,
   );
   expect(repeat).toHaveBeenCalled();
+  const frame = screen.getByTestId('battle-arena-region').props.style;
 
   await fireEvent.press(screen.getByRole('button', { name: 'Extra Time booster, ready' }));
   expect(screen.getByText('Extra Time activated')).toBeTruthy();
@@ -106,6 +107,7 @@ test('answer submission and automatic progression preserve the battle clock duri
   await fireEvent.press(screen.getByRole('button', { name: `${option.label}. ${option.text}` }));
   expect(useBattleStore.getState().battle?.turn?.sides.player?.status).toBe('final');
   expect(selectBattleView(useBattleStore.getState().battle!, Date.now()).question?.correctIndex).toBeNull();
+  expect(screen.getByRole('button', { name: `${option.label}. ${option.text}, your answer, locked`, disabled: true })).toBeTruthy();
 
   const waiting = useBattleStore.getState().battle!;
   const result = step(waiting, { type: 'answer', side: 'opponent', optionIndex: wrongOption(waiting, 'opponent'), atMs: Date.now() });
@@ -117,6 +119,9 @@ test('answer submission and automatic progression preserve the battle clock duri
   expect(screen.getByRole('progressbar', { name: `${initial.fighters.opponent.name} health` }).props.accessibilityValue.now)
     .toBe(result.state.fighters.opponent.hp);
   expect(screen.getByTestId(`damage-${combatCues(selectBattleView(result.state, Date.now()))[0].key}`)).toBeTruthy();
+  expect(screen.getByTestId('battle-arena-region').props.style).toEqual(frame);
+  expect(screen.getByRole('button', { name: `${option.label}. ${option.text}, your answer, correct answer`, disabled: true })).toBeTruthy();
+  expect(screen.getAllByTestId(/^answer-\d$/)).toHaveLength(4);
 
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   await act(() => jest.advanceTimersByTime(REVEAL_MS + 100));
@@ -139,6 +144,33 @@ test('answer submission and automatic progression preserve the battle clock duri
   for (const subscription of subscribe.mock.results) {
     if (subscription.type === 'return') expect(subscription.value.remove).toHaveBeenCalled();
   }
+});
+
+test('a knockout keeps the same frame and reveals the right lane without replacing the question', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(0);
+  const initial = withHp(manualBattle(), { player: 1 });
+  useBattleStore.setState({ battle: initial, nowMs: 0 });
+  const app = await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 320, height: 568 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+    <BattleScreen />
+  </SafeAreaProvider>);
+  const frame = screen.getByTestId('battle-arena-region').props.style;
+  const question = selectBattleView(initial, 0).question!;
+  const wrong = question.options[wrongOption(initial, 'player')];
+  const correct = question.options[correctOption(initial, 'player')];
+  await fireEvent.press(screen.getByTestId(`answer-${wrong.index}`));
+  expect(screen.getByRole('button', { name: `${wrong.label}. ${wrong.text}, your answer, locked`, disabled: true })).toBeTruthy();
+  const answered = useBattleStore.getState().battle!;
+  const result = step(answered, { type: 'answer', side: 'opponent', optionIndex: correctOption(answered, 'opponent'), atMs: 1000 });
+  if (!result.ok) throw new Error(result.error.message);
+  expect(result.state.outcome?.reason).toBe('knockout');
+  await act(() => useBattleStore.setState({ battle: result.state, nowMs: 1000 }));
+  expect(screen.getByTestId('battle-arena-region').props.style).toEqual(frame);
+  expect(StyleSheet.flatten(screen.getByTestId('battle-camera').props.style).transform).toBeUndefined();
+  expect(screen.getByRole('button', { name: `${wrong.label}. ${wrong.text}, your answer, wrong`, disabled: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: `${correct.label}. ${correct.text}, correct answer`, disabled: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'View result' })).toBeTruthy();
+  await app.unmount();
 });
 
 test('tick renders do not restart motion; voided attacks never produce cosmetic damage', async () => {

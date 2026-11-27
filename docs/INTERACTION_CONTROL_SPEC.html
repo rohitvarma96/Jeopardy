@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#11141b">
+<title>Relay Response / Control Specification</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #10131a; --shade: #161b24; --line: #465464; --edge: #66778a;
+    --chalk: #f3efe2; --muted: #b1bdd0; --acid: #eefa36; --red: #ff354f;
+    --pink: #ff74a6; --ice: #86efdc; --danger: #ff99ac;
+    --display: "Bahnschrift Condensed", "Arial Narrow", Impact, sans-serif;
+    --mono: "Cascadia Mono", Consolas, monospace;
+    --snap: cubic-bezier(.2,.72,.25,1);
+    --cut: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-width: 0; background: var(--ink); color: var(--chalk); font: 16px/1.5 system-ui,sans-serif; }
+  main, .top { width: min(100% - 48px, 1320px); margin-inline: auto; }
+  h1, h2, h3, p { margin: 0; }
+  h1, h2, h3 { font-family: var(--display); text-transform: uppercase; line-height: .98; letter-spacing: .01em; }
+  h2 { font-size: clamp(2.35rem, 6vw, 4.35rem); }
+  h3 { font-size: clamp(1.55rem, 3.4vw, 2.2rem); }
+  p { max-width: 68ch; }
+  a { color: inherit; text-underline-offset: .25em; }
+  a, button, input, select { -webkit-tap-highlight-color: transparent; }
+  button, input, select { font: inherit; }
+  button { color: inherit; cursor: pointer; touch-action: manipulation; }
+  button[aria-disabled="true"] { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--chalk); outline-offset: 3px; }
+  .mark:focus-visible { outline-color: var(--acid); }
+  button, label, summary { -webkit-user-select: none; user-select: none; }
+  .symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .glyph { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+  .eyebrow, .micro { font: 700 .73rem/1.35 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+  .eyebrow { color: var(--acid); }
+  .micro { color: var(--muted); }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px 28px; min-height: 68px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .mark, .top nav { display: flex; align-items: center; gap: 10px; }
+  .mark { text-decoration: none; }
+  .mark .glyph { color: var(--acid); width: 30px; height: 30px; }
+  .top nav { gap: 6px 22px; flex-wrap: wrap; }
+  .top nav a { display: inline-flex; align-items: center; min-height: 48px; text-decoration-color: transparent; }
+  .top nav a:hover { color: var(--acid); text-decoration-color: currentColor; }
+  .hero {
+    min-height: 322px; display: grid; grid-template-columns: 1.1fr .9fr; align-items: center;
+    padding: clamp(34px, 5vw, 72px) 0 30px; position: relative; isolation: isolate;
+  }
+  .hero::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(ellipse at 75% 48%, #74223772, transparent 62%);
+  }
+  .hero h1 { margin: 12px 0 18px; font-size: clamp(3.9rem, 9.9vw, 8.9rem); letter-spacing: -.025em; }
+  .hero h1 span { color: var(--acid); }
+  .hero p:not(.eyebrow) { color: var(--muted); max-width: 42ch; }
+  .hero-art { width: 100%; height: auto; display: block; }
+  .stripe {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 26px; min-height: 42px;
+    padding: 8px 14px; background: var(--acid); color: var(--ink);
+    border-right: 14px solid var(--red); font: 800 .76rem/1.35 var(--mono); letter-spacing: .09em;
+  }
+  .stripe span:last-child { margin-left: auto; }
+  .section { padding-block: clamp(45px, 7vw, 88px); }
+  .section + .section { border-top: 1px solid var(--line); }
+  .section-head { display: grid; gap: 8px; margin-bottom: 22px; }
+  .section-head > p:last-child { color: var(--muted); }
+  .lab { display: grid; grid-template-columns: minmax(0, 222px) minmax(0, 1fr); gap: 12px; }
+  .lab-side, .console { background: var(--shade); border: 1px solid var(--line); min-width: 0; }
+  .lab-side { display: flex; flex-direction: column; padding: 10px; }
+  .lab-tabs { display: grid; gap: 6px; }
+  .lab-tabs button, .minor, select, .option {
+    background: #18202a; border: 1px solid var(--edge); min-height: 48px; padding: 9px 10px;
+  }
+  .lab-tabs button { display: flex; align-items: center; gap: 10px; text-align: left; font-weight: 750; }
+  .lab-tabs button small { font: .74rem var(--mono); color: var(--muted); }
+  .lab-tabs button[aria-selected="true"] { border-color: var(--acid); color: var(--acid); background: #eefa3612; box-shadow: inset 3px 0 var(--acid); }
+  .lab-tools { display: grid; gap: 6px; padding-top: 12px; margin-top: auto; }
+  .minor { font: 700 .78rem/1.3 var(--mono); }
+  .minor:not([aria-disabled="true"]):active, .option:not([aria-disabled="true"]):active { border-color: var(--chalk); background: #303b48; }
+  .checkline { display: flex; align-items: center; gap: 8px; min-height: 48px; font-size: .84rem; cursor: pointer; }
+  .checkline input { flex: none; accent-color: var(--acid); width: 18px; height: 18px; margin: 0; }
+  .console { --fixture: var(--red); }
+  .console[data-tone="acid"] { --fixture: var(--acid); }
+  .console[data-tone="ice"] { --fixture: var(--ice); }
+  .console[data-tone="pink"] { --fixture: var(--pink); }
+  .console-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; padding: 14px 17px; border-top: 3px solid var(--fixture); }
+  .console-head .eyebrow { color: var(--fixture); }
+  .deck {
+    position: relative; isolation: isolate; min-height: 248px; padding: clamp(12px, 3vw, 30px);
+    display: grid; place-items: center; background: radial-gradient(ellipse at 54% 40%, #303c4a, transparent 69%), #0d1118;
+    border-block: 1px solid var(--line);
+  }
+  .deck::before {
+    content: ""; position: absolute; z-index: -1; inset: 0;
+    background-image: linear-gradient(#a0b9d414 1px, transparent 1px), linear-gradient(90deg,#a0b9d414 1px, transparent 1px);
+    background-size: 28px 28px; mask-image: linear-gradient(#000c, #0002);
+  }
+  .fixture { width: min(100%, 560px); min-width: 0; }
+  .station { display: grid; gap: 12px; width: min(100%, 382px); margin-inline: auto; }
+  .station.wide { width: 100%; }
+  .station.center { justify-items: center; text-align: center; }
+  .station-label { font: .77rem/1.35 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+  .plate { position: relative; min-height: 68px; min-width: 0; width: min(100%, 330px); border: 0; padding: 0; background: none; --plate: var(--red); --fore: var(--ink); }
+  .plate.alt { --plate: var(--acid); }
+  .plate-face {
+    position: relative; overflow: hidden; min-height: inherit; display: flex; align-items: center; justify-content: center;
+    gap: 10px; padding: 10px 17px; clip-path: var(--cut); background: var(--plate); color: var(--fore);
+    font: 800 clamp(1.36rem, 4vw, 2rem)/1 var(--display); text-transform: uppercase;
+    transition: transform 75ms var(--snap), background-color 130ms, color 130ms;
+  }
+  .plate-face::before { content: ""; position: absolute; inset: 5px; border: 1px solid currentColor; opacity: .46; clip-path: var(--cut); pointer-events: none; }
+  .plate-face .glyph { transition: transform 95ms var(--snap); }
+  .plate:not([aria-disabled="true"]):active .plate-face { transform: translateY(3px) scaleY(.96); }
+  .plate:not([aria-disabled="true"]):active .glyph { transform: translateY(2px); }
+  .plate[aria-disabled="true"] { --plate: #394450; --fore: var(--chalk); }
+  .plate[data-state="pending"] .plate-face::after { content: ""; height: 3px; width: 34%; position: absolute; bottom: 0; background: var(--acid); animation: rail 740ms ease-out both; }
+  .plate[data-state="ok"] { --plate: var(--ice); --fore: var(--ink); }
+  .plate[data-state="error"] { --plate: #402833; --fore: var(--danger); }
+  @keyframes rail { from { transform: translateX(-145%); } to { transform: translateX(145%); } }
+  .result-stamp { animation: stamp 185ms var(--snap) both; }
+  @keyframes stamp { from { opacity: .72; transform: translateY(-6px) scale(1.045); } to { opacity: 1; transform: none; } }
+  .scene-cut { animation: slide-cut 180ms var(--snap) both; }
+  @keyframes slide-cut { from { clip-path: polygon(6% 0,100% 0,100% 100%,0 100%,0 20%); opacity: .78; } to { clip-path: polygon(0 0,100% 0,100% 100%,0 100%,0 0); opacity: 1; } }
+  .status-line { min-height: 50px; color: var(--chalk); padding: 10px 17px; border-bottom: 1px solid var(--line); font-size: .9rem; max-width: none; }
+  .status-line::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--fixture); margin-right: 9px; transform: rotate(45deg); }
+  .beats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); list-style: none; padding: 0; margin: 0; }
+  .beats li { min-width: 0; border-top: 3px solid transparent; padding: 9px 12px 12px; color: var(--muted); font-size: .83rem; }
+  .beats li + li { border-left: 1px solid var(--line); }
+  .beats li[data-current="true"] { border-top-color: var(--fixture); background: #768aa410; color: var(--chalk); }
+  .beats strong { display: block; font: 750 .72rem/1.5 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--chalk); }
+  .beats span { display: block; margin-top: 3px; }
+  .knob { display: inline-grid; place-items: center; width: 48px; height: 48px; border: 1px solid var(--edge); background: var(--ink); }
+  .knob .glyph { transition: transform 95ms var(--snap); }
+  .knob:active .glyph { transform: rotate(12deg) scale(.92); }
+  .nav-room { display: flex; align-items: center; gap: 13px; padding: 10px 12px; min-height: 86px; border: 1px solid var(--line); background: #161b24ed; }
+  .nav-room > .glyph { color: var(--pink); width: 37px; height: 37px; }
+  .nav-room h4 { margin: 0; font: 800 clamp(1.45rem,5vw,2rem)/1 var(--display); text-transform: uppercase; }
+  .nav-room .knob { margin-left: auto; flex: none; }
+  .nav-dock { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px; }
+  .dock-sigil, .crest {
+    position: relative; min-width: 0; min-height: 61px; padding: 6px 2px; display: grid; align-content: center; justify-items: center;
+    gap: 3px; border: 1px solid var(--edge); background: var(--shade); font: 700 clamp(.625rem,1.3vw,.78rem)/1.2 var(--mono);
+  }
+  .dock-sigil::before {
+    content: ""; position: absolute; inset: 0 16% auto; height: 4px; background: var(--pink);
+    clip-path: polygon(0 0,100% 0,86% 100%,14% 100%); transform: scaleX(.22); opacity: 0; transition: transform 135ms var(--snap), opacity 100ms;
+  }
+  .dock-sigil[aria-pressed="true"] { color: var(--pink); border-color: var(--pink); background: #412438; }
+  .dock-sigil[aria-pressed="true"]::before { transform: scaleX(1); opacity: 1; }
+  .dock-sigil:active .glyph, .crest:not([aria-disabled="true"]):active .glyph { transform: translateY(2px) scale(.94); }
+  dialog { width: min(425px, calc(100% - 34px)); color: var(--chalk); background: var(--shade); border: 1px solid var(--pink); padding: 15px; }
+  dialog[open] { animation: slide-cut 180ms var(--snap) both; }
+  dialog::backdrop { background: #000b; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .crest-line { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 5px; width: 100%; }
+  .crest { min-height: 72px; }
+  .crest .readout { min-height: 1.2em; }
+  .crest[aria-pressed="true"] { background: #373b1e; border-color: var(--acid); color: var(--acid); }
+  .crest[data-result="banned"] { color: var(--danger); border-color: var(--danger); }
+  .crest[data-result="banned"]::after { content: ""; position: absolute; top: 39%; width: 42px; height: 2px; background: currentColor; rotate: -36deg; animation: slash 160ms var(--snap) both; }
+  @keyframes slash { from { scale: .15 1; opacity: .5; } to { scale: 1; opacity: 1; } }
+  .crest[data-result="picked"] { background: #243a37; color: var(--ice); border-color: var(--ice); }
+  .socket-shell { display: grid; gap: 5px; justify-items: center; }
+  .socket-seat {
+    position: relative; display: grid; place-items: center; width: 108px; height: 78px; border: 1px solid var(--line);
+    background: linear-gradient(140deg,#202f3d,#10151c); color: var(--chalk);
+  }
+  .socket-seat .glyph { width: 36px; height: 36px; }
+  .socket-seat::before, .socket-seat::after {
+    content: ""; position: absolute; inset-block: 12px; width: 12px; border: 2px solid var(--acid); opacity: .65;
+    transition: transform 160ms var(--snap), border-color 120ms;
+  }
+  .socket-seat::before { left: 6px; border-right: 0; }
+  .socket-seat::after { right: 6px; border-left: 0; }
+  .socket-seat[data-state="pending"]::before { transform: translateX(-4px); }
+  .socket-seat[data-state="pending"]::after { transform: translateX(4px); }
+  .socket-seat[data-state="ok"] { border-color: var(--ice); color: var(--ice); }
+  .socket-seat[data-state="ok"]::before, .socket-seat[data-state="ok"]::after { border-color: var(--ice); transform: scaleY(.55); opacity: 1; }
+  .socket-seat[data-state="error"] { border-color: var(--danger); }
+  .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .option { color: var(--chalk); font-size: .85rem; }
+  .option[aria-pressed="true"] { border-color: var(--acid); color: var(--acid); background: #383d1c; }
+  .option[aria-disabled="true"] { color: var(--muted); }
+  .question { font-weight: 800; font-size: clamp(1.1rem,3vw,1.5rem); }
+  .answers { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+  .answer {
+    display: grid; align-content: center; align-items: center; gap: 1px 7px; text-align: left; min-height: 58px;
+    grid-template-columns: auto minmax(0,1fr); grid-template-areas: "letter name" "letter stamp";
+    min-width: 0; background: var(--shade); color: var(--chalk); border: 1px solid var(--edge); padding: 6px;
+  }
+  .answer .letter { grid-area: letter; padding: 3px 6px; background: #323e4d; font: .82rem var(--mono); }
+  .answer .name { grid-area: name; }
+  .answer .readout { grid-area: stamp; min-height: 1.2em; font: 700 .65rem/1.2 var(--mono); text-transform: uppercase; }
+  .answer:not([aria-disabled="true"]):active { border-color: var(--chalk); }
+  .answer[data-result="locked"] { border-color: var(--acid); }
+  .answer[data-result="locked"] .readout { color: var(--acid); }
+  .answer[data-result="correct"] { border-color: var(--ice); color: var(--ice); background: #243a37; }
+  .answer[data-result="wrong"] { border-color: var(--danger); color: var(--danger); background: #402833; }
+  .answer[data-result="removed"] { color: var(--muted); background: #222832; }
+  .powers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .powers button .glyph { width: 19px; height: 19px; }
+  .powers button { display: inline-flex; align-items: center; gap: 6px; }
+  .powers button[data-result="used"] { border-color: var(--ice); color: var(--ice); }
+  .chest-demo { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0,1.15fr); gap: 12px; align-items: center; }
+  .chest-object {
+    display: grid; justify-items: center; gap: 7px; min-height: 126px; padding: 12px 8px;
+    border: 1px solid var(--pink); background: #311e31; font: 700 .79rem/1.3 var(--mono);
+  }
+  .chest-object .glyph { width: min(100%, 78px); height: 71px; color: var(--pink); transition: transform 75ms var(--snap); }
+  .chest-object:not([aria-disabled="true"]):active .glyph { transform: translateY(3px); }
+  .chest-object[data-state="pending"] { border-color: var(--acid); background: #35331e; }
+  .chest-object[data-state="vent"] { border-color: var(--ice); }
+  .chest-object[data-state="vent"] .glyph { animation: stamp 185ms var(--snap) both; color: var(--ice); }
+  .chest-object[data-state="ok"] { border-color: var(--ice); color: var(--ice); }
+  .chest-object[data-state="error"] { border-color: var(--danger); }
+  .receipt { width: 100%; min-height: 114px; border: 1px solid var(--ice); border-left-width: 5px; background: #142521; padding: 10px; color: var(--ice); }
+  .receipt[data-kind="duplicate"] { border-color: var(--muted); color: var(--chalk); background: #262c34; }
+  .receipt strong { display: block; margin: 5px 0; font: 800 1.55rem/.98 var(--display); text-transform: uppercase; }
+  select { max-width: 100%; width: 100%; color: var(--chalk); border-radius: 0; }
+  .principles, .implementation { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+  .rule { padding: 18px; border: 1px solid var(--line); background: var(--shade); }
+  .rule h3 { margin: 6px 0 8px; }
+  .rule p:last-child { color: var(--muted); }
+  .palette { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; margin: 14px 0 18px; padding: 0; }
+  .palette li { padding: 6px 9px; border: 1px solid var(--line); color: var(--chalk); font: .77rem/1.4 var(--mono); }
+  .palette i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; background: var(--swatch); }
+  .constraint { border-left: 3px solid var(--acid); padding: 8px 12px; color: var(--muted); background: #eefa360a; max-width: none; }
+  .routes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; padding: 0; list-style: none; }
+  .routes li { padding: 7px 9px; background: #eefa3612; border: 1px solid #eefa3655; color: var(--acid); font: .78rem var(--mono); }
+  .routes li:not(:last-child)::after { content: " /"; color: var(--muted); }
+  .catalog + .catalog { margin-top: 30px; }
+  .catalog h3 { margin-bottom: 9px; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: .9rem; }
+  thead th { color: var(--acid); background: #222a32; font: 800 .72rem/1.3 var(--mono); text-transform: uppercase; letter-spacing: .075em; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border: 1px solid var(--line); overflow-wrap: anywhere; }
+  th:first-child { width: 19%; }
+  tbody th { font-weight: 780; background: #212934; }
+  td { color: var(--muted); background: var(--shade); }
+  td strong { color: var(--chalk); }
+  .accept { margin: 18px 0 0; padding-left: 22px; color: var(--muted); }
+  .accept li + li { margin-top: 6px; }
+  footer { padding: 18px 0 28px; border-top: 1px solid var(--line); }
+  @media (max-width: 760px) {
+    main, .top { width: min(100% - 28px, 1320px); }
+    .hero { grid-template-columns: 1fr .72fr; min-height: auto; }
+    .hero h1 { font-size: clamp(3.15rem,9.65vw,5.2rem); }
+    .lab { grid-template-columns: minmax(0,1fr); }
+    .lab-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .lab-tabs button { gap: 4px; padding: 7px; font-size: .8rem; }
+    .lab-tools { grid-template-columns: 1fr auto; align-items: center; }
+    .principles, .implementation { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 550px) {
+    .hero { grid-template-columns: minmax(0,1fr); padding-top: 24px; }
+    .hero-art { width: min(89%, 345px); margin: 1px auto -4px; }
+    .top { gap: 0 14px; }
+    .top nav { gap: 5px 14px; }
+    .stripe span:last-child { margin-left: 0; }
+    .beats li { padding-inline: 6px; font-size: .76rem; }
+    .deck { padding: 12px 8px; }
+    .dock-sigil .glyph { width: 23px; height: 23px; }
+    thead { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden; }
+    tbody tr { display: grid; grid-template-columns: minmax(0,1fr); margin-bottom: 8px; }
+    tbody th:first-child { width: auto; }
+    tbody td { border-top: 0; }
+    tbody td::before { content: attr(data-beat); display: block; text-transform: uppercase; color: var(--chalk); font: 750 .69rem/1.4 var(--mono); }
+  }
+  html[data-motion="reduced"] *, html[data-motion="reduced"] *::before, html[data-motion="reduced"] *::after {
+    animation: none !important; transition: none !important; scroll-behavior: auto !important;
+  }
+  html[data-motion="reduced"] button:active .glyph, html[data-motion="reduced"] .plate:active .plate-face { transform: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    button:active .glyph, .plate:active .plate-face { transform: none !important; }
+  }
+  html[data-motion="reduced"] .plate:not([aria-disabled="true"]):active .plate-face { box-shadow: inset 0 0 0 7px #0004; }
+</style>
+</head>
+<body id="top">
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-arena" viewBox="0 0 32 32"><path d="M10 3H22L29 10V22L22 29H10L3 22V10ZM18 7L11 18H17L14 25L22 13H16Z"/></symbol>
+  <symbol id="i-brawlers" viewBox="0 0 32 32"><path d="M12 5L18 8V15L12 20L6 15V8ZM4 28V24L12 21L20 24V28M22 4L27 7V14L23 18M23 21L29 24V28"/></symbol>
+  <symbol id="i-armory" viewBox="0 0 32 32"><path d="M3 10L7 7L11 10V24L7 28L3 24ZM12 5L16 1L20 5V24L16 29L12 24ZM21 10L25 7L29 10V24L25 28L21 24M5 18H9M14 13H18M23 18H27"/></symbol>
+  <symbol id="i-vault" viewBox="0 0 32 32"><path d="M3 13V9L8 4H24L29 9V13M3 13H29V27H3ZM7 13V27M25 13V27M13 11H19V18H13ZM13 7H19"/></symbol>
+  <symbol id="i-vault-open" viewBox="0 0 32 32"><path d="M3 14L7 24H25L29 14ZM3 12L7 4H25L29 12ZM10 27H22M12 18H20M16 10V15"/></symbol>
+  <symbol id="i-career" viewBox="0 0 32 32"><path d="M5 3H27V17L16 29L5 17ZM16 7L18 12L23 13L19 17L20 22L16 19L12 22L13 17L9 13L14 12Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 32 32"><path d="M11 3H21L23 8L28 10V22L23 24L21 29H11L9 24L4 22V10L9 8ZM11 12L16 9L21 12V20L16 23L11 20Z"/></symbol>
+  <symbol id="i-deploy" viewBox="0 0 32 32"><path d="M5 10V24L16 30L27 24V10M8 5L16 1L24 5M18 5L10 17H16L14 25L23 13H17Z"/></symbol>
+  <symbol id="i-equip" viewBox="0 0 32 32"><path d="M16 2L30 16L16 30L2 16ZM9 16L14 21L23 11"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 32 32"><path d="M9 14V8L13 4H19L23 8V14M6 14H26V25L22 29H10L6 25ZM16 19V24"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 32 32"><path d="M10 3H22L29 10V22L22 29H10L3 22V10ZM6 26L26 6"/></symbol>
+  <symbol id="i-pick" viewBox="0 0 32 32"><path d="M12 3H3V12M20 3H29V12M29 20V29H20M12 29H3V20M16 8L24 16L16 24L8 16Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 32 32"><path d="M4 10L10 4H22L28 10V22L22 28H10L4 22ZM9 17H13L16 11L19 21L22 15H25"/></symbol>
+  <symbol id="i-x" viewBox="0 0 32 32"><path d="M7 7L25 25M25 7L7 25M3 11V3H11M21 3H29V11M29 21V29H21M11 29H3V21"/></symbol>
+  <symbol id="i-science" viewBox="0 0 32 32"><path d="M11 3H21M13 3V13L5 25L8 29H24L27 25L19 13V3M9 21H23M12 25H16"/></symbol>
+  <symbol id="i-space" viewBox="0 0 32 32"><path d="M16 8C5 8 5 24 16 24C27 24 27 8 16 8ZM8 7C-6 10 5 31 22 24C39 17 26-4 22 8M3 25L29 7"/></symbol>
+  <symbol id="i-sports" viewBox="0 0 32 32"><path d="M10 3H22L29 10V22L22 29H10L3 22V10M3 16H29M16 3V29M7 6L12 16L7 26M25 6L20 16L25 26"/></symbol>
+  <symbol id="i-tech" viewBox="0 0 32 32"><path d="M7 7H25V25H7ZM12 12H20V20H12M3 10H7M3 16H7M3 22H7M25 10H29M25 16H29M25 22H29M10 3V7M16 3V7M22 3V7M10 25V29M16 25V29M22 25V29"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 32 32"><path d="M4 5L16 2L28 5V16L24 23L16 30L8 23L4 16ZM16 9L22 15L16 23L10 15Z"/></symbol>
+  <symbol id="i-double" viewBox="0 0 32 32"><path d="M13 2L3 18H10L7 29L19 12H12ZM25 2L15 18H22L19 29L31 12H24Z"/></symbol>
+  <symbol id="i-streak" viewBox="0 0 32 32"><path d="M13 19L9 23L3 17V11L11 3H17L23 9L19 13M19 13L23 9L29 15V21L21 29H15L9 23L13 19M11 21L21 11"/></symbol>
+  <symbol id="i-half" viewBox="0 0 32 32"><path d="M3 6H12V13H3ZM20 6H29V13H20ZM3 20H12V27H3ZM20 20H29V27H20M16 2V30"/></symbol>
+  <symbol id="i-time" viewBox="0 0 32 32"><path d="M6 3H26M6 29H26M9 3V10L16 16L23 10V3M9 29V22L16 16L23 22V29"/></symbol>
+  <symbol id="i-shard" viewBox="0 0 32 32"><path d="M13 2L27 10L20 30L4 20ZM13 2L15 15L27 10M15 15L20 30M15 15L4 20"/></symbol>
+</svg>
+<header class="top">
+  <a href="#top" class="mark micro"><svg class="glyph" aria-hidden="true"><use href="#i-arena"/></svg> Brain Brawlers / The Relay</a>
+  <nav class="micro" aria-label="Board sections"><a href="INTERACTION_DESIGN_BOARD.html">Play the exhibition</a><a href="#rules">Motion rules</a><a href="#map">Control map</a><a href="#live-audit">Live audit</a><a href="#handoff">Build order</a></nav>
+</header>
+<main>
+  <div class="hero">
+    <div>
+      <p class="eyebrow">Control reference / Before, during, after</p>
+      <h1>Relay<br><span>Response</span></h1>
+      <p><strong>Control-by-control reference.</strong> The diagrams below isolate the behavior. The <a href="INTERACTION_DESIGN_BOARD.html">playable exhibition</a> shows the revised controls in the game world.</p>
+    </div>
+    <svg class="hero-art" viewBox="0 0 510 300" aria-hidden="true">
+      <defs>
+        <pattern id="blueprint" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M0 20V0H20" fill="none" stroke="#8896a9" stroke-opacity=".24"/></pattern>
+        <pattern id="warning" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><path d="M0 0V11" stroke="#eefa36" stroke-width="4"/></pattern>
+        <linearGradient id="plate-red" x2="1" y2="1"><stop stop-color="#ff6172"/><stop offset="1" stop-color="#aa253e"/></linearGradient>
+      </defs>
+      <path d="M46 20H492V241L460 272H20V48Z" fill="url(#blueprint)" stroke="#50586a"/>
+      <circle cx="276" cy="142" r="109" fill="none" stroke="#a03b59"/><circle cx="276" cy="142" r="88" fill="none" stroke="#db8ba5" stroke-dasharray="3 7"/>
+      <path d="M276 22v238M160 142h232M20 61h74l28 26h42M331 224h63l47 28h51" fill="none" stroke="#667286"/>
+      <path d="M164 126L381 85L414 105L414 139L367 165L151 209L125 190V154Z" fill="#131722" stroke="#bd5269" stroke-width="2"/>
+      <path d="M164 112L381 71L414 91L414 125L367 151L151 195L125 176V140Z" fill="#382435" stroke="#f890a5" stroke-width="2"/>
+      <path d="M166 95L377 55L407 75V107L363 132L151 175L119 156V125Z" fill="url(#plate-red)" stroke="#f3efe2" stroke-width="1.5"/>
+      <path d="M171 103L375 64L396 79V102L362 122L152 165L130 151V130Z" fill="none" stroke="#521c2f" stroke-width="2"/>
+      <path d="M229 126L256 90L280 84L271 101L299 96L273 130L249 136L260 120Z" fill="#171925"/>
+      <path d="M157 205L370 163" stroke="#eefa36" stroke-width="3"/>
+      <path d="M30 235H107V252H30Z" fill="url(#warning)"/>
+      <path d="M439 39H468M454 25V53M40 103H61M50 93V113" fill="none" stroke="#eefa36"/>
+      <text x="34" y="221" fill="#eefa36" font-family="monospace" font-size="11" letter-spacing="1.2">ACTUATOR / 01</text>
+      <text x="392" y="236" fill="#e4c5cf" font-family="monospace" font-size="11">48 PX TARGET</text>
+    </svg>
+  </div>
+  <div class="stripe"><span>01 / COMPRESS</span><span>02 / COMMIT</span><span>03 / CONFIRM</span><span>Read the state. Feel the action.</span></div>
+
+  <section class="section" id="lab" aria-labelledby="lab-heading">
+    <header class="section-head"><p class="eyebrow">01 / R&amp;D console</p><h2 id="lab-heading">Put your thumb on it.</h2><p>Press, release, and watch what changes. These are isolated interaction studies, not game controls. Nothing is saved, spent, or unlocked.</p></header>
+    <noscript><p class="constraint">Enable JavaScript for the playable studies. The motion rules and full control map below are still available.</p></noscript>
+    <div class="lab" id="lab-ui" hidden>
+      <aside class="lab-side" aria-label="Lab controls">
+        <div class="lab-tabs" role="tablist" aria-label="Interaction studies">
+          <button id="tab-command" type="button" role="tab" aria-controls="study" aria-selected="true" data-demo="command"><small>01</small> Duel plate</button>
+          <button id="tab-nav" type="button" role="tab" aria-controls="study" aria-selected="false" tabindex="-1" data-demo="nav"><small>02</small> Nav sigils</button>
+          <button id="tab-draft" type="button" role="tab" aria-controls="study" aria-selected="false" tabindex="-1" data-demo="draft"><small>03</small> Draft stamps</button>
+          <button id="tab-socket" type="button" role="tab" aria-controls="study" aria-selected="false" tabindex="-1" data-demo="socket"><small>04</small> Power socket</button>
+          <button id="tab-answer" type="button" role="tab" aria-controls="study" aria-selected="false" tabindex="-1" data-demo="answer"><small>05</small> Battle input</button>
+          <button id="tab-vault" type="button" role="tab" aria-controls="study" aria-selected="false" tabindex="-1" data-demo="vault"><small>06</small> Vault receipt</button>
+        </div>
+        <div class="lab-tools">
+          <label class="checkline"><input type="checkbox" id="reduce"> <span id="reduce-label">Reduce demo motion</span></label>
+          <button class="minor" type="button" id="reset">Reset study</button>
+        </div>
+      </aside>
+      <div class="console" id="study" role="tabpanel" aria-labelledby="tab-command" tabindex="0">
+        <header class="console-head"><h3 id="lab-title">Duel plate</h3><p class="eyebrow" id="lab-tag">01 / Command</p></header>
+        <div class="deck"><div class="fixture" id="fixture"></div></div>
+        <p class="status-line" id="status" role="status"></p>
+        <ol class="beats" aria-label="Interaction phases">
+          <li><strong>01 / Before</strong><span></span></li>
+          <li><strong>02 / Transition</strong><span></span></li>
+          <li><strong>03 / After</strong><span></span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="rules" aria-labelledby="rules-heading">
+    <header class="section-head"><p class="eyebrow">02 / Rules of motion</p><h2 id="rules-heading">Shape is a verb.</h2><p>Make the ordinary controls feel crisp. Save the larger effects for decisions and earned results; nothing in the reading field competes with the question.</p></header>
+    <div class="principles">
+      <article class="rule"><p class="eyebrow">01 / Touch: next frame</p><h3>Compress</h3><p>Start on pointer-down or key-down. Sink the face 2-3 px over 60-90 ms; keep the target fixed. Cancel on outside release. Focus gets a steady chalk rim; hover only sharpens it and never gates a command.</p></article>
+      <article class="rule"><p class="eyebrow">02 / Select: 110-180 ms</p><h3>Seat</h3><p>Outline becomes an inset notch. Brackets close around the chosen object but the label never jumps. A tab seats its sigil; a gear indexes one tooth; a lock stays shut.</p></article>
+      <article class="rule"><p class="eyebrow">03 / Commit: 160-220 ms</p><h3>Stamp</h3><p>On a real commit, drive a single slash or check into the affected object. The slash bans, the bracket picks, the check receipts. Use a short face swap, not a 180-degree flip that hides meaning.</p></article>
+    </div>
+    <ul class="palette" aria-label="Feedback colors">
+      <li><i style="--swatch:var(--chalk)"></i>Chalk / rest &amp; focus</li>
+      <li><i style="--swatch:var(--acid)"></i>Acid / available or selected</li>
+      <li><i style="--swatch:var(--red)"></i>Signal red / commit</li>
+      <li><i style="--swatch:var(--pink)"></i>Pink notch / active destination</li>
+      <li><i style="--swatch:var(--ice)"></i>Ice + check / confirmed</li>
+      <li><i style="--swatch:var(--danger)"></i>Rose + X / blocked or failed</li>
+    </ul>
+    <p class="constraint"><strong>Do not animate a lie.</strong> Pending is a trace or steady label, never a success color or a made-up percent. Movement says what happened; a distinct mark and text still say it with motion off. Use one dominant cue at a time; no looping glow on routine controls, no whole-screen shake while reading, no strobing.</p>
+  </section>
+
+  <section class="section" id="map" aria-labelledby="map-heading">
+    <header class="section-head"><p class="eyebrow">03 / Full game control map</p><h2 id="map-heading">Every surface. Three beats.</h2><p>These are proposed responses for the current fixed-screen game. The target, label, and data authority stay stable even when a faceplate changes.</p></header>
+    <ol class="routes" aria-label="Duel route"><li>Arena</li><li>Local AI search</li><li>Ban / Pick</li><li>VS</li><li>Battle</li><li>Saved result</li><li>Vault discovery</li></ol>
+    <div class="catalog">
+      <h3 id="shared-heading">A / Shared hardware</h3>
+      <table aria-labelledby="shared-heading">
+        <thead><tr><th scope="col">Component</th><th scope="col">Before</th><th scope="col">Transition</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Action plates</th><td data-beat="Before">Red signal for Duel/Ban/Pick, acid for primary actions, dark outline for Back/secondary. One dominant plate per scene.</td><td data-beat="Transition">Inset press; release validates. When busy, keep dimensions and replace the icon with a short trace and explicit action text.</td><td data-beat="After">Commit stamp, next scene, or typed failure with Retry. Destructive confirmation spells out the consequence; red alone is not a warning.</td></tr>
+          <tr><th scope="row">Utility sigils &amp; badges</th><td data-beat="Before">48 px targets; fixed gear, info, close, chevrons and counters. Chrome can be quiet, not invisible.</td><td data-beat="Transition">Gear indexes about 12&deg;, chevron nudges 2 px in its direction, info/close compress without spinning. Repeat presses do not reopen the same panel.</td><td data-beat="After">Selected/expanded glyph persists only while true. A numbered badge updates once from the actual count; zero removes it, not the route.</td></tr>
+          <tr><th scope="row">World dock / local tabs / pages</th><td data-beat="Before">Five stable icons plus labels; persistent notch for active. Page arrows show the current page and have real endpoints.</td><td data-beat="Transition">Seat the destination notch; use a 140-200 ms edge wipe behind content. Arrows move only the content, and stop at ends; no scroll-dependent navigation.</td><td data-beat="After">Exactly one active destination per group; heading and focus follow the route, prior detail focus/selection restores on Back.</td></tr>
+          <tr><th scope="row">Cards, chips &amp; icon slots</th><td data-beat="Before">Separate eligible, inspected, owned, equipped, locked and disabled; include stable glyph + text. Decorative icon slots are not extra buttons.</td><td data-beat="Transition">Selection notches around the card, not around neighbouring items. Locked entries can show details without implying unlock.</td><td data-beat="After">Persistent selected tick versus a separate equipped seal. Disabled controls explain why; a blocked action never plays a success cue.</td></tr>
+          <tr><th scope="row">Panels &amp; confirmations</th><td data-beat="Before">One inspection layer; use a confirmation only for a consequence such as forfeiting.</td><td data-beat="Transition">Plate edge reveals in 160-200 ms, dim scene and pause decorative actors. Focus title or safe action; trap focus; background inert.</td><td data-beat="After">Back/Esc closes, returns to exact trigger, and restores selection. A confirm outcome is separate from the closing motion.</td></tr>
+          <tr><th scope="row">Values &amp; system notices</th><td data-beat="Before">HP, XP, timer, coins and shards readable with exact values. Status, progress bars, loading and empty states are not click targets.</td><td data-beat="Transition">Numeric truth updates immediately; a short trailing fill may explain the delta. Loading rails are indeterminate unless measured.</td><td data-beat="After">Settle to authoritative value; announce meaningful events once, not every tick. Empty, error and disabled each have different copy and next actions.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="catalog">
+      <h3 id="world-heading">B / The five destinations</h3>
+      <table aria-labelledby="world-heading">
+        <thead><tr><th scope="col">Component</th><th scope="col">Before</th><th scope="col">Transition</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Arena / actor &amp; nameplate</th><td data-beat="Before">Grounded Brawler; prop target or signature sigil where supported. Nameplate is the clear Hangar affordance.</td><td data-beat="Transition">Body acknowledgement, or authored star/bracer response. Tap path equals optional hold; early or outside hold recovers. Other Brawlers retain inspect behavior.</td><td data-beat="After">Actor returns to idle; no buffs, writes or gear change. Nameplate takes you to Brawlers independently.</td></tr>
+          <tr><th scope="row">Arena / readiness &amp; shortcuts</th><td data-beat="Before">AI Duel is the only available mode. Crest links to Career; sockets to Armory; chest badge reflects earned stock.</td><td data-beat="Transition">Mode selector opens inspection; socket or crest lights its target. Duel signals a validated loadout immediately; flawed kit shows Repair.</td><td data-beat="After">Ready pose can carry into search, never delaying it. Back from inspection leaves saved kit intact.</td></tr>
+          <tr><th scope="row">Brawlers / portraits &amp; info</th><td data-beat="Before">Six fixed portraits show owned/locked and equipped separately.</td><td data-beat="Transition">Notch seats on a portrait; stage changes its art with a short cut. Info exposes passive, rarity and how to collect without fake unlock.</td><td data-beat="After">Selection is only a preview. Close details back to the same portrait. Nightblade stays previewable when locked.</td></tr>
+          <tr><th scope="row">Brawlers / Equip</th><td data-beat="Before">Eligible owned portrait offers Equip; locked and already equipped have distinct states.</td><td data-beat="Transition">Press, then Saving while the existing equipped seal stays in place.</td><td data-beat="After">After save, seal moves once and pose settles; on failure keep the old Brawler equipped and the inspected candidate ready to retry.</td></tr>
+          <tr><th scope="row">Armory / socket, power &amp; guide</th><td data-beat="Before">Three numbered slots show installed powers. Show duplicate, locked, legacy incompatible and already fitted reasons.</td><td data-beat="Transition">Seat selection brackets, inspect power/effect; Fit aligns a ghost guide while saving. No required drag-and-drop.</td><td data-beat="After">One device seats after save. If it fails, keep the old three-slot kit and the selected candidate. Guide opens/closes without fitting anything.</td></tr>
+          <tr><th scope="row">Vault / tabs, chest, arrows</th><td data-beat="Before">Earned shows saved count; Practice has four clearly labelled test chests. Direct arrows and index; meaningful no-chest state.</td><td data-beat="Transition">Swap the selected chest on a small base-light cut. Press chest or its command to enter the same ritual; show practice label throughout.</td><td data-beat="After">Back returns to the same family/index where available. Family is cosmetic. Practice never changes the badge or reward ledger.</td></tr>
+          <tr><th scope="row">Career / XP, record, milestones</th><td data-beat="Before">Progress, Record and Milestones stay distinct. Demo rank labelled; records are read-only; paging shows position.</td><td data-beat="Transition">Seat the segment. On genuinely new saved progress, fill toward it once (250-450 ms) and stamp a newly achieved emblem. Open a record on a quiet sheet/cut.</td><td data-beat="After">Settled fill and permanent achievement, no claim or replay on history. Return to the same page, or show an intentional empty record.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="catalog">
+      <h3 id="duel-heading">C / The duel and reward chain</h3>
+      <table aria-labelledby="duel-heading">
+        <thead><tr><th scope="col">Component</th><th scope="col">Before</th><th scope="col">Transition</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Acquisition / cancel / retry</th><td data-beat="Before">Saved player gear and a neutral opponent placeholder. Explicit local AI, no simulated online lobby.</td><td data-beat="Transition">One scan and a steady search label. Cancel stays available; stale replies cannot animate a rival or reserve again.</td><td data-beat="After">Reveal the rival after real acquisition and reservation; failure keeps Retry visible. Cancel returns to Arena and clears transient setup.</td></tr>
+          <tr><th scope="row">Draft / crest, Ban, Pick</th><td data-beat="Before">Identify the current phase and still-eligible crests. Selection only adds a focus notch and enables the action.</td><td data-beat="Transition">Ban stamps a diagonal slash; Pick seats with a check into the mix. Trigger from the accepted draft update, never from merely choosing a crest.</td><td data-beat="After">Both bans remain crossed and labelled, not selectable. After real picks complete the five-category mix, show Enter Arena or usable repair.</td></tr>
+          <tr><th scope="row">VS / assets &amp; Enter</th><td data-beat="Before">Player/rival banners and saved category crests. Readiness comes from real assets and current validated equipment.</td><td data-beat="Transition">Hold pose in a short banner cut behind the readiness text. Do not add a wait; real readiness controls automatic or explicit entry.</td><td data-beat="After">Timer starts only on battle entry. Retry/cancel on failure or changed equipment; no countdown behind a bad load.</td></tr>
+          <tr><th scope="row">Battle / answer, prompt &amp; timer</th><td data-beat="Before">Four labelled options stay the same size. Timer visible; urgency in final seconds uses a steady accent and digits, not flashes.</td><td data-beat="Transition">One accepted answer locks immediately with a neutral notch. No answer hue or tell until published resolution; expiry disables input.</td><td data-beat="After">Check + correct text; X on your wrong choice; show timeout if applicable. 50:50 removes eligibility, not the layout. On next question restore fresh controls.</td></tr>
+          <tr><th scope="row">Battle / three powers</th><td data-beat="Before">Each shows Ready, Wait, Armed or Used; icon identity stays recognizable and label explains timing.</td><td data-beat="Transition">One accepted activation per question, before answering. Place 50:50 strikeouts in tiles; Extra Time adds a visible +5s cue; buffs seat a small armed marker.</td><td data-beat="After">Armed stays until absorbed/consumed; used cannot trigger again this match. Power accents do not imply a ready effect while disabled.</td></tr>
+          <tr><th scope="row">Battle / HUD, impacts, next, forfeit</th><td data-beat="Before">HP, initiative and combo labels; animation lives above the question, not over usable options.</td><td data-beat="Transition">Published hit/block advances HUD, then impact/KO. Exit opens the forfeit warning without pausing the real clock; Keep playing is the safe choice.</td><td data-beat="After">Next exchange from real phase (or existing Continue fallback). KO stays settled; forfeit only from explicit confirmation. Reduced motion keeps the same timing/rules.</td></tr>
+          <tr><th scope="row">Result / stats, Open, Home, Rematch</th><td data-beat="Before">Victory/defeat tableau and current save state; do not claim rewards that are not persisted.</td><td data-beat="Transition">Once saved, print the actual XP/coin receipt. Home/Rematch are not held by the visual; a failed save exposes Retry, not a new match.</td><td data-beat="After">Read-only record and real chest affordance when pending. Replay/history never grants or repeats the celebration. No chest for a forfeit.</td></tr>
+          <tr><th scope="row">Ritual / latch, reward, duplicate</th><td data-beat="Before">Original closed art, no pre-open vapor. Single open target; practice is prominent.</td><td data-beat="Transition">Press acknowledges, then real settlement gates the existing Containment Break. Keep pressure/hold/mouth-rooted release and the 3.2 s timeline. During save failure, stay closed.</td><td data-beat="After">New Brawler: Equip, with its own save. New power: inspect in Armory, no automatic fit. Duplicate: quiet shard receipt. Reopen shows the same settled outcome; Practice can reset only its illustration.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="catalog">
+      <h3 id="system-heading">D / Settings, entry and recovery</h3>
+      <table aria-labelledby="system-heading">
+        <thead><tr><th scope="col">Component</th><th scope="col">Before</th><th scope="col">Transition</th><th scope="col">After</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Settings / name, avatar, Save</th><td data-beat="Before">Name/Avatar/Preferences are paged; contrast on text and cursor. Draft uses separate selection notch; show inline validation.</td><td data-beat="Transition">Text input brings the keyboard without hiding Save/Back; avatar selection changes the preview only. Save locks while persisting.</td><td data-beat="After">Saved text + check only after success. Keep draft and prior saved identity distinct on failure; retry without losing edits.</td></tr>
+          <tr><th scope="row">Settings / preference switches</th><td data-beat="Before">On/Off text plus stable switch thumb. System motion reduction wins; sound option does not imply audio already ships.</td><td data-beat="Transition">Show saving state while keeping authoritative setting. Thumb seats in 80-120 ms after acceptance; no travel when motion is reduced.</td><td data-beat="After">Read back the real preference; failure leaves prior position. Toggle must work via keyboard and screen reader.</td></tr>
+          <tr><th scope="row">Boot, data errors, not found</th><td data-beat="Before">One insignia and real readiness label. No fake 0-100 countdown or assumed empty save.</td><td data-beat="Transition">Keep error/readiness steady; Retry retries the task and does not wipe data or imply a save.</td><td data-beat="After">Arena on valid startup; missing routes or setup recover explicitly. Legacy redirects do not add a new flow.</td></tr>
+          <tr><th scope="row">Design / brand / animation labs</th><td data-beat="Before">Mark these as studies, not gameplay. Keep controls labelled even if they mimic the live icon.</td><td data-beat="Transition">Manual Play, Step, family or pose changes update only a local preview; Reset/Back cancels it. Honor reduction without simulating reward writes.</td><td data-beat="After">Stay repeatable and clear; no account data, game clocks or unlocks change.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="live-audit" aria-labelledby="audit-heading">
+    <header class="section-head"><p class="eyebrow">04 / Live game audit</p><h2 id="audit-heading">Make every surface earn its place.</h2><p>The biggest issue was not lack of shine. A draft decision, a piece of gear and a settings row were all treated as the same bordered panel. Give decisions their own artwork; keep system chrome quiet; reserve spectacle for a real event.</p></header>
+    <div class="principles">
+      <article class="rule"><p class="eyebrow">Shipped / P0</p><h3>Decision objects</h3><p>Eight category crests and six power devices replace the interchangeable glyphs. Selection, ownership, confirmed action and depletion now have different marks, not just different colors.</p></article>
+      <article class="rule"><p class="eyebrow">Next / P1</p><h3>Trust and readability</h3><p>Bring Settings and recovery into the same visual language and check keyboard focus, large text and save failures. Then connect Career's progression to the result and Vault receipts without inventing new rewards.</p></article>
+      <article class="rule"><p class="eyebrow">Preserve</p><h3>Established anchors</h3><p>Keep Arena's live equipped Brawler, the angled five-key dock, actual AI acquisition, fixed answer targets and the approved chest paintings and reveal. Do not trade clarity for more motion.</p></article>
+    </div>
+    <div class="catalog">
+      <h3 id="audit-world">World / shell and five destinations</h3>
+      <table aria-labelledby="audit-world">
+        <thead><tr><th scope="col">Component</th><th scope="col">What the live app showed</th><th scope="col">Decision</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Shell, wordmark, header, currencies &amp; badge</th><td data-beat="Finding">The wordmark and location label orient well, but coin, shard and pending count read as tiny header metadata beside a nearly full-strength backdrop.</td><td data-beat="Decision">Keep the layout and actual counts. P2: use a quieter tonal bed and more legible useful values; no faux currency interactions.</td></tr>
+          <tr><th scope="row">Dock, local tabs, pagination &amp; arrows</th><td data-beat="Finding">The five acid/slate keys make the active destination unmistakable. Vault/Career use much quieter tab changes; Settings and paged lists use generic boxed Previous/Next.</td><td data-beat="Decision">Protect the dock. P2: share endpoint marks and page labels across local controls, not a second copy of the dock.</td></tr>
+          <tr><th scope="row">Arena / live actor, signature &amp; nameplate</th><td data-beat="Finding">The equipped actor is the strongest identity on the screen. The small signature affordance and the Hangar shortcut have different effects, but this is clearer after use than before.</td><td data-beat="Decision">Keep the actual equipped preview, signature timing and nameplate position. P2: distinguish inspect vs. perform with static cue and short contact response, not a tutorial overlay.</td></tr>
+          <tr><th scope="row">Arena / level crest, XP track, mode, Duel &amp; kit</th><td data-beat="Finding">The red Duel plate anchors the screen. The local-only mode opens a full inspection sheet; the three old kit icons looked like generic toolbar buttons. XP and the Vault badge are real local values.</td><td data-beat="Decision">Live: kit now shows the same devices as Armory. Keep Duel and Repair authority. P2: clarify the mode inspector and the level crest's Career link inside their current targets.</td></tr>
+          <tr><th scope="row">Brawlers / portraits, art, info, Equip &amp; locks</th><td data-beat="Finding">Locked Nightblade can be previewed without unlocking her. The tiny lock and equipped marks compete with busy portraits; the stage, not the rail, tells the ownership story.</td><td data-beat="Decision">Keep the six portraits and correctly save-gated Equip seal. P2: stronger corner ownership stamps and a clearer passive hierarchy; do not hide locked artwork or conflate preview with Equip.</td></tr>
+          <tr><th scope="row">Armory / installed sockets, item cards &amp; guide</th><td data-beat="Finding">Every power had a small line glyph, with no slot number on the collection tile. A forced save failure hid the whole workbench behind an alert.</td><td data-beat="Decision">Live: unique devices, bonded slot numbers, Lock/Legacy, and the same guide art. Failed fits now report in the inspector, with the old hardware and candidate still visible for retry.</td></tr>
+          <tr><th scope="row">Vault / earned tab, practice tab, chest, empty &amp; selector</th><td data-beat="Finding">The chest painting is an effective hero; the Earned empty state falls back to an oversized utility glyph. The tabs and index correctly distinguish repeatable test chests from saved ones.</td><td data-beat="Decision">Keep the paintings, practice label, odds and counters. P2: give the empty pedestal an authored silhouette without suggesting a pending reward.</td></tr>
+          <tr><th scope="row">Career / level, stats, progress &amp; mastery</th><td data-beat="Finding">Long gaps and four same-weight stat tiles read as a dashboard, not a career arc.</td><td data-beat="Decision">Live: a character-led dossier, grouped performance strip, real XP circuit and the latest saved XP receipt. Exact stats and demo rank remain honest.</td></tr>
+          <tr><th scope="row">Career / record cards, empty &amp; milestones</th><td data-beat="Finding">Empty records were plain body copy; every milestone borrowed the same star/check.</td><td data-beat="Decision">Live: opponent portrait records, an intentional empty archive and an Honors Bay with four distinct insignia. Back from a record returns to the archive. No fake Claim button.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="catalog">
+      <h3 id="audit-duel">Duel / decision, reading and payoff</h3>
+      <table aria-labelledby="audit-duel">
+        <thead><tr><th scope="col">Component</th><th scope="col">What the live app showed</th><th scope="col">Decision</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Acquisition / player banner, receiver, Cancel &amp; Retry</th><td data-beat="Finding">One steady unknown-signal bay and an equipped Brawler sell the matchup. The local AI caption and real readiness readout matter more than another scan.</td><td data-beat="Decision">Preserve the single sweep and the handoff upon real reservation. P2: make Retry/error read like the same instrument, with no added wait or online pretense.</td></tr>
+          <tr><th scope="row">Draft / grid, status, inspector, Ban/Pick &amp; Enter</th><td data-beat="Finding">Eight alloy panels with thin same-size glyphs looked interchangeable. The slash/seal already meant real commits, but the crests lacked a silhouette and the status text was tiny.</td><td data-beat="Decision">Live: illustrated fields, larger distinct marks, brighter fixed-height readout, a selected bracket and settled ban/pick/mix cues. Preserve the four-column footprints and the actual mix.</td></tr>
+          <tr><th scope="row">VS / rivals, category belt &amp; readiness</th><td data-beat="Finding">The mirrors establish who's fighting; the old little yellow sigils broke recognition between Draft and VS. The wide quiet upper banners leave detail well below the headline.</td><td data-beat="Decision">Live: the belt carries the same five crests. P2: tune the interior banner lighting toward the fighters, not another full-screen wait. Keep readiness and retry behavior.</td></tr>
+          <tr><th scope="row">Battle / HUD, health, initiative, stage &amp; feedback</th><td data-beat="Finding">Resolution enlarged the arena and removed the question. A separate transform shook the entire combat layer on contact.</td><td data-beat="Decision">Live: framing stays put across the exchange. Keep character art and published hit/KO timing; impact stays local to the hit, not the camera.</td></tr>
+          <tr><th scope="row">Battle / prompt, clock, answers, advancing &amp; Forfeit</th><td data-beat="Finding">Decorative borders and a heavy timer competed with the prompt. Multiline strikeouts made disabled choices busy.</td><td data-beat="Decision">Cutline: paper brief, matte lanes, lime contact, neutral lock, mint check and coral X only on a wrong submitted answer. 50:50 dims and marks the cut lanes. Original targets, reveal window and safe exit remain fixed.</td></tr>
+          <tr><th scope="row">Battle / equipped power buttons</th><td data-beat="Finding">The old dock switched to thin system icons, so the same gear had a third visual identity. Ready, Wait and spent already had authoritative rules.</td><td data-beat="Decision">Live: same device silhouettes, with a quieter Wait and a genuinely unlit Used. An armed rail and text describe a remaining effect, not a second use. No legacy power in battle.</td></tr>
+          <tr><th scope="row">Result / tableau, receipt, actions &amp; detail sheet</th><td data-beat="Finding">The saved tableau carries the payoff; Open/Home, Rematch and details compete for space below. Missing history and unsaved results have recovery copy, but no shared receipt language with Career.</td><td data-beat="Decision">P1: one post-match receipt grammar across result, record and Vault; keep XP/coins tied to an actual save and suppress fresh celebration on history. Keep save retry and back behavior.</td></tr>
+          <tr><th scope="row">Reveal / latch, practice controls, reward &amp; duplicate</th><td data-beat="Finding">Containment, hold and reveal are already a distinct ritual. New Brawlers get an equip action, a power leads to Armory, and a duplicate is a shard receipt. Practice is separate.</td><td data-beat="Decision">Protect the original art, clock, and save gates. P2: reuse the new device mark in a future reward receipt pass without touching the reveal renderer or odds.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="catalog">
+      <h3 id="audit-system">Support / controls that should stay quiet</h3>
+      <table aria-labelledby="audit-system">
+        <thead><tr><th scope="col">Component</th><th scope="col">What the live app showed</th><th scope="col">Decision</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Action plates, utility sigils, overlays &amp; generic buttons</th><td data-beat="Finding">The command plates already respond inside their bounds, but info and full-height backdrop sheets can look as commanding as Duel. Settings and fallback screens still use the separate utility-button style.</td><td data-beat="Decision">P1: normalize visible keyboard focus, Escape/Back restoration and danger/safe intent. P2: reduce visual weight of sheets and generic secondary controls, keeping the same fixed boundaries.</td></tr>
+          <tr><th scope="row">Settings / name field, avatar cards, switches, Save &amp; page deck</th><td data-beat="Finding">The fixed pages avoid scrolling and saves are genuine. Plain form controls, three boxed nav buttons and different preference styling make this feel like another app. Sound is explicitly future-only.</td><td data-beat="Decision">P1: bring the form and switch states into the console style, verify IME/keyboard and zoom, and preserve explicit saved/error feedback. Never imply working audio where there is none.</td></tr>
+          <tr><th scope="row">Boot, alerts, disabled/loading, empty &amp; recovery</th><td data-beat="Finding">Font and player data states are explicit. The not-found screen exposes a stale &ldquo;Phase 1 preview&rdquo; badge; storage errors use a generic alert rather than the same language as setup recovery.</td><td data-beat="Decision">P1: consistent error/empty/status chrome and clear retry recovery. Do not treat an unread save as empty data or erase it. Do not add fake loading percentages.</td></tr>
+          <tr><th scope="row">Labs, exhibition, animation tools &amp; legacy entries</th><td data-beat="Finding">Design/brand/animation labs and the exhibition are developer references. The old mode, fighter, loadout, profile and clash entry points are redirects; they are not extra live controls.</td><td data-beat="Decision">Keep them out of the live redesign. Vault's linked practice ritual is live; its simulations must stay repeatable and write nothing.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="constraint"><strong>Evidence:</strong> compared 66 rendered control boxes per viewport at 320 &times; 568, 390 &times; 844 and 1366 &times; 768. Positions, sizes and corner radii matched the baseline in Arena, Armory, Draft, VS and Battle. Verified keyboard selection, real ban and pick commits, a forced fit failure and retry, 50:50 without reflow, and reduced-motion press and practice reveal. Rare loading and error branches and developer lab isolation were reviewed in source. This is not a physical-device, screen-reader, or text-zoom sign-off.</p>
+  </section>
+
+  <section class="section" id="handoff" aria-labelledby="handoff-heading">
+    <header class="section-head"><p class="eyebrow">05 / Build order &amp; acceptance</p><h2 id="handoff-heading">Make it a system.</h2><p>Approve the feel in the lab first. Implement the same semantics once across primitives instead of mounting a new animation engine per icon.</p></header>
+    <div class="implementation">
+      <article class="rule"><p class="eyebrow">Pass 01 / Foundation</p><h3>Press + seat</h3><p>Ship shared command plate, utility sigil, dock, selected-card and focus/disabled rules. Start with Arena, five destinations and modal chrome.</p></article>
+      <article class="rule"><p class="eyebrow">Pass 02 / State</p><h3>Stamp + lock</h3><p>Wire validated Duel, draft, equip and socket states. Verify double presses, async failures and Back. Then add answer and power feedback from existing battle events.</p></article>
+      <article class="rule"><p class="eyebrow">Pass 03 / Payoff</p><h3>Receipt + rest</h3><p>Unify result, Vault and Career receipt cues with the real save events. Tune on phones; prioritize stable input and legibility over extra FX.</p></article>
+    </div>
+    <ul class="accept">
+      <li><strong>Responsiveness:</strong> contact on the next rendered frame, no deliberate wait before action dispatch. Keep 48 px/dp minimum targets for gameplay commands; no target or text reflow between states. Decorative route and stamp cues do not intercept touches.</li>
+      <li><strong>Readability:</strong> readable text contrast and visible focus (4.5:1 normal text, 3:1 meaningful control edge/focus). Verify keyboard Enter/Space, screen reader state names/live notices, safe areas, 320 &times; 568 through desktop, and at least 200% text zoom. Reflow or page dense content rather than clipping it.</li>
+      <li><strong>Bounded motion:</strong> use opacity/transforms for routine micro-motion, not layout shifts or per-control canvases. Stop decorative work on blur/background; keep the actual battle clock independent. No required haptics; optional future light tick on commit only, no haptic spam on nav.</li>
+      <li><strong>Truth:</strong> repeat every commit as success, rejected input, double tap, cancellation and failed save/retry. Verify reduced motion reaches the same states without added delays; never unlock, reroll or double-grant a saved event.</li>
+    </ul>
+  </section>
+  <footer class="micro">Brain Brawlers / Relay interaction direction / Standalone studies and audit of the live game.</footer>
+</main>
+
+<template id="demo-command">
+  <div class="station center">
+    <p class="station-label">Arena / Valid kit / Local AI</p>
+    <button class="plate" type="button" data-action="launch"><span class="plate-face"><svg class="glyph" aria-hidden="true"><use href="#i-deploy"/></svg><span>Duel</span></span></button>
+    <label class="checkline"><input type="checkbox" data-fail> Simulate search failure</label>
+  </div>
+</template>
+<template id="demo-nav">
+  <div class="station wide">
+    <div class="nav-room">
+      <svg class="glyph" aria-hidden="true"><use href="#i-arena"/></svg><div><p class="micro">Destination</p><h4>Arena</h4></div>
+      <button class="knob" type="button" aria-label="Open settings preview" aria-haspopup="dialog"><svg class="glyph" aria-hidden="true"><use href="#i-gear"/></svg></button>
+    </div>
+    <div class="nav-dock" role="group" aria-label="Sample world navigation">
+      <button class="dock-sigil" type="button" aria-pressed="true" data-icon="arena"><svg class="glyph" aria-hidden="true"><use href="#i-arena"/></svg>Arena</button>
+      <button class="dock-sigil" type="button" aria-pressed="false" data-icon="brawlers"><svg class="glyph" aria-hidden="true"><use href="#i-brawlers"/></svg>Brawlers</button>
+      <button class="dock-sigil" type="button" aria-pressed="false" data-icon="armory"><svg class="glyph" aria-hidden="true"><use href="#i-armory"/></svg>Armory</button>
+      <button class="dock-sigil" type="button" aria-pressed="false" data-icon="vault"><svg class="glyph" aria-hidden="true"><use href="#i-vault"/></svg>Vault</button>
+      <button class="dock-sigil" type="button" aria-pressed="false" data-icon="career"><svg class="glyph" aria-hidden="true"><use href="#i-career"/></svg>Career</button>
+    </div>
+    <dialog aria-labelledby="demo-settings-title">
+      <div class="sheet-head"><h3 id="demo-settings-title">Settings preview</h3><button class="knob" type="button" aria-label="Close settings preview" autofocus><svg class="glyph" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+      <p>Utility sigils open an inspection layer, not a new active world tab. Close or press Escape to return to the gear.</p>
+    </dialog>
+  </div>
+</template>
+<template id="demo-draft">
+  <div class="station center">
+    <p class="station-label" data-phase>Ban phase / Crest excerpt</p>
+    <div class="crest-line" role="group" aria-label="Draft crests">
+      <button class="crest" type="button" aria-pressed="false" data-name="Science"><svg class="glyph" aria-hidden="true"><use href="#i-science"/></svg>Science<span class="readout"></span></button>
+      <button class="crest" type="button" aria-pressed="false" data-name="Space"><svg class="glyph" aria-hidden="true"><use href="#i-space"/></svg>Space<span class="readout"></span></button>
+      <button class="crest" type="button" aria-pressed="false" data-name="Sports"><svg class="glyph" aria-hidden="true"><use href="#i-sports"/></svg>Sports<span class="readout"></span></button>
+      <button class="crest" type="button" aria-pressed="false" data-name="Tech"><svg class="glyph" aria-hidden="true"><use href="#i-tech"/></svg>Tech<span class="readout"></span></button>
+    </div>
+    <button class="plate" type="button" data-action="commit" aria-disabled="true"><span class="plate-face"><svg class="glyph" aria-hidden="true"><use href="#i-ban"/></svg><span>Ban</span></span></button>
+  </div>
+</template>
+<template id="demo-socket">
+  <div class="station center">
+    <div class="socket-shell"><div class="socket-seat"><svg class="glyph" aria-hidden="true"><use href="#i-shield"/></svg></div><p class="station-label" data-installed>03 / Installed: Mind Shield</p></div>
+    <div class="choices" role="group" aria-label="Inspect replacement power">
+      <button class="option" type="button" data-icon="double" aria-pressed="false">Double Damage</button>
+      <button class="option" type="button" data-icon="streak" aria-pressed="false">Streak Saver</button>
+    </div>
+    <button class="plate alt" type="button" data-action="fit" aria-disabled="true"><span class="plate-face"><svg class="glyph" aria-hidden="true"><use href="#i-armory"/></svg><span>Fit socket 03</span></span></button>
+    <label class="checkline"><input type="checkbox" data-fail> Simulate failed save</label>
+  </div>
+</template>
+<template id="demo-answer">
+  <div class="station wide">
+    <p class="station-label">Space / Practice frame / No live clock</p><p class="question">Which planet is known as the Red Planet?</p>
+    <div class="answers" role="group" aria-label="Answers">
+      <button class="answer" type="button"><span class="letter">A</span><span class="name">Venus</span><span class="readout"></span></button>
+      <button class="answer" type="button" data-correct><span class="letter">B</span><span class="name">Mars</span><span class="readout"></span></button>
+      <button class="answer" type="button"><span class="letter">C</span><span class="name">Neptune</span><span class="readout"></span></button>
+      <button class="answer" type="button"><span class="letter">D</span><span class="name">Saturn</span><span class="readout"></span></button>
+    </div>
+    <div class="powers" role="group" aria-label="Sample power dock">
+      <button class="option" type="button" data-power="half"><svg class="glyph" aria-hidden="true"><use href="#i-half"/></svg> 50:50 <strong>Ready</strong></button>
+      <button class="option" type="button" data-power="time"><svg class="glyph" aria-hidden="true"><use href="#i-time"/></svg> Time +5s <strong>Ready</strong></button>
+    </div>
+  </div>
+</template>
+<template id="demo-vault">
+  <div class="station wide">
+    <p class="station-label">Practice schematic / No rewards</p>
+    <div class="chest-demo">
+      <button class="chest-object" type="button" data-action="open"><svg class="glyph" aria-hidden="true"><use href="#i-vault"/></svg><span>Open chest</span></button>
+      <div>
+        <div data-controls>
+          <label class="station-label" for="chest-outcome">Receipt fixture</label>
+          <select id="chest-outcome"><option value="brawler">New Brawler</option><option value="power">New power</option><option value="duplicate">Duplicate</option></select>
+          <label class="checkline"><input type="checkbox" data-fail> Simulate failed save</label>
+        </div>
+        <div class="receipt" data-receipt hidden>
+          <svg class="glyph" aria-hidden="true"><use href="#i-equip"/></svg><br>
+          <span class="micro" data-receipt-kind></span><strong data-receipt-result></strong><p data-receipt-next></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+  'use strict';
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const stage = $('#study'), fixture = $('#fixture'), status = $('#status');
+  const motion = $('#reduce'), system = matchMedia('(prefers-reduced-motion: reduce)');
+  const tabs = $$('[data-demo]'), beats = $$('.beats li');
+  const pending = new Set();
+  let selectedStudy = 'command', skipDecoration;
+  const icon = (control, name) => $('use', control).setAttribute('href', '#i-' + name);
+  const disabled = control => control.getAttribute('aria-disabled') === 'true';
+  const gate = (control, value) => control.setAttribute('aria-disabled', String(value));
+  const pressed = (control, value) => control.setAttribute('aria-pressed', String(value));
+  const paint = (control, text, glyph, state = '') => {
+    $('.plate-face > span', control).textContent = text;
+    icon(control, glyph);
+    control.dataset.state = state;
+  };
+  const after = (ms, callback) => {
+    const timer = setTimeout(() => { pending.delete(timer); callback(); }, ms);
+    pending.add(timer);
+    return timer;
+  };
+  const reduced = () => motion.checked || system.matches;
+  function updateMotion() {
+    motion.disabled = system.matches;
+    $('#reduce-label').textContent = system.matches ? 'System: reduced motion' : 'Reduce demo motion';
+    document.documentElement.dataset.motion = reduced() ? 'reduced' : 'full';
+    if (reduced()) skipDecoration?.();
+  }
+  motion.addEventListener('change', updateMotion);
+  system.addEventListener('change', updateMotion);
+  function decoration(ms, callback) {
+    if (reduced()) { callback(); return; }
+    const finish = () => { skipDecoration = undefined; callback(); };
+    const timer = after(ms, finish);
+    skipDecoration = () => { clearTimeout(timer); pending.delete(timer); finish(); };
+  }
+  function phase(index, message) {
+    beats.forEach((beat, i) => {
+      beat.dataset.current = String(i === index);
+      if (i === index) beat.setAttribute('aria-current', 'step');
+      else beat.removeAttribute('aria-current');
+    });
+    status.textContent = message;
+  }
+  const watch = (control, callback) => control.addEventListener('click', () => { if (!disabled(control)) callback(); });
+  const stages = {
+    command: {
+      title: 'Duel plate', tag: '01 / Command', tone: 'red', start: 'Try the command, then reset or simulate a search failure.',
+      beats: ['Signal red, ready kit. Hold briefly to feel the plate travel.', 'On release, keep the target and show real work, not success.', 'Seat an acknowledged rival, or present an explicit retry.'],
+      mount() {
+        const button = $('[data-action="launch"]', fixture), failure = $('[data-fail]', fixture);
+        watch(button, () => {
+          const fail = failure.checked;
+          gate(button, true);
+          paint(button, 'Acquiring', 'search', 'pending');
+          phase(1, 'Acquiring local AI rival. Demo wait; no match is being created.');
+          after(680, () => {
+            gate(button, !fail);
+            paint(button, fail ? 'Retry search' : 'Rival found', fail ? 'x' : 'equip', fail ? 'error' : 'ok');
+            phase(2, fail ? 'Search failed. Clear the failure fixture, then retry.' : 'Rival found. In-game, the draft becomes available on acquisition, not after the decoration.');
+          });
+        });
+      }
+    },
+    nav: {
+      title: 'Seat the sigil', tag: '02 / Navigation', tone: 'pink', start: 'Try a destination. Use the gear to open and close a sample overlay.',
+      beats: ['Outline sigils and clear labels; no hover required.', 'Compress the symbol, seat its tab notch, cut the scene edge.', 'The notch persists. Closing the gear restores focus without changing tabs.'],
+      mount() {
+        const buttons = $$('.dock-sigil', fixture), room = $('.nav-room', fixture);
+        const gear = $('.knob', room), modal = $('dialog', fixture);
+        buttons.forEach(button => watch(button, () => {
+          if (button.getAttribute('aria-pressed') === 'true') return;
+          buttons.forEach(b => pressed(b, b === button));
+          $('h4', room).textContent = button.textContent.trim();
+          icon(room, button.dataset.icon);
+          room.classList.remove('scene-cut');
+          if (!reduced()) { void room.offsetWidth; room.classList.add('scene-cut'); }
+          phase(2, button.textContent.trim() + ' seated. The selected destination remains marked.');
+        }));
+        gear.addEventListener('click', () => { modal.showModal(); phase(1, 'Settings overlay. Destination unchanged.'); });
+        $('.knob', modal).addEventListener('click', () => modal.close());
+        modal.addEventListener('keydown', event => {
+          if (event.key === 'Escape') { event.preventDefault(); modal.close(); }
+        });
+        modal.addEventListener('close', () => {
+          gear.focus();
+          phase(2, 'Overlay closed. Back at the original sigil.');
+        });
+      }
+    },
+    draft: {
+      title: 'Stamp a commitment', tag: '03 / Draft', tone: 'acid', start: 'Select a crest, then Ban. Choose another crest and Pick.',
+      beats: ['Selection is a high-contrast outline, not a vote.', 'The explicit Ban/Pick button authorizes the stamp.', 'Slash or check stays on the crest; banned options no longer accept input.'],
+      mount() {
+        const crests = $$('.crest', fixture), commit = $('[data-action="commit"]', fixture), label = $('[data-phase]', fixture);
+        let choice, picking = false, done = false;
+        crests.forEach(crest => watch(crest, () => {
+          choice = crest;
+          crests.forEach(c => pressed(c, c === choice));
+          gate(commit, false);
+          phase(0, crest.dataset.name + ' inspected. Nothing committed yet.');
+        }));
+        watch(commit, () => {
+          if (!choice || done) return;
+          const picked = picking;
+          const name = choice.dataset.name;
+          choice.dataset.result = picked ? 'picked' : 'banned';
+          const readout = $('.readout', choice);
+          readout.classList.add('result-stamp');
+          readout.textContent = picked ? '\u2713 Picked' : 'Banned';
+          pressed(choice, false);
+          gate(choice, true);
+          choice = undefined;
+          gate(commit, true);
+          if (picked) {
+            done = true;
+            crests.forEach(crest => gate(crest, true));
+            paint(commit, 'Pick recorded', 'equip', 'ok');
+            label.textContent = 'Sample complete / Real mix not created';
+          } else {
+            picking = true;
+            paint(commit, 'Pick', 'pick');
+            label.textContent = 'Pick phase / Crest excerpt';
+          }
+          phase(2, name + (picked ? ' picked. The full game now assembles the real mix.' : ' banned. Pick an eligible crest.'));
+        });
+      }
+    },
+    socket: {
+      title: 'Seat a power', tag: '04 / Armory', tone: 'acid', start: 'Inspect a power, then fit it. Try a failed save and retry.',
+      beats: ['Old device stays seated. A candidate is only inspected.', 'Bracket opens for the write; the old device stays visible.', 'On save, close the clamps on the new device. Failure keeps the old one.'],
+      mount() {
+        const choices = $$('.option', fixture), seat = $('.socket-seat', fixture), fit = $('[data-action="fit"]', fixture), failure = $('[data-fail]', fixture);
+        let choice, installed = 'shield';
+        choices.forEach(button => watch(button, () => {
+          choice = button;
+          choices.forEach(b => pressed(b, b === button));
+          const same = choice.dataset.icon === installed;
+          gate(fit, same);
+          paint(fit, same ? 'Equipped' : 'Fit socket 03', same ? 'equip' : 'armory');
+          seat.dataset.state = '';
+          phase(0, choice.textContent + (same ? ' is already installed.' : ' inspected. Installed power is unchanged.'));
+        }));
+        watch(fit, () => {
+          if (!choice || installed === choice.dataset.icon) return;
+          const fail = failure.checked;
+          gate(fit, true);
+          choices.forEach(button => gate(button, true));
+          seat.dataset.state = 'pending';
+          paint(fit, 'Saving', 'search', 'pending');
+          phase(1, 'Saving socket 03. The installed power stays in place.');
+          after(680, () => {
+            choices.forEach(button => gate(button, false));
+            if (fail) {
+              gate(fit, false);
+              seat.dataset.state = 'error';
+              paint(fit, 'Retry fit', 'x', 'error');
+              phase(2, 'Save failed. The prior device is still installed. Clear the failure fixture to retry.');
+              return;
+            }
+            installed = choice.dataset.icon;
+            icon(seat, installed);
+            seat.dataset.state = 'ok';
+            $('[data-installed]', fixture).textContent = '03 / Installed: ' + choice.textContent;
+            paint(fit, 'Fitted', 'equip', 'ok');
+            phase(2, choice.textContent + ' saved and seated. The other sockets did not change.');
+          });
+        });
+      }
+    },
+    answer: {
+      title: 'Lock, then resolve', tag: '05 / Battle', tone: 'ice', start: 'Choose an answer. You may use one sample power first; reset to try another.',
+      beats: ['Tile letter and content stay legible; powers have explicit readiness.', 'Lock in neutral first. Wait for the published result without revealing correctness.', 'Mark correct and wrong with both labels and glyphs. Keep every option in place.'],
+      mount() {
+        const answers = $$('.answer', fixture), powers = $$('[data-power]', fixture);
+        const mark = (button, state, label) => { button.dataset.result = state; $('.readout', button).textContent = label; };
+        powers.forEach(power => watch(power, () => {
+          powers.forEach(button => {
+            gate(button, true);
+            $('strong', button).textContent = button === power ? 'Used' : 'Wait';
+          });
+          power.dataset.result = 'used';
+          if (power.dataset.power === 'half') {
+            [answers[0], answers[2]].forEach(button => { mark(button, 'removed', 'Removed'); gate(button, true); });
+            phase(0, '50:50 applied. Two options stay visible but cannot be answered.');
+          } else phase(0, 'Extra Time applied: +5s in-game. This study has no active timer.');
+        }));
+        answers.forEach(answer => watch(answer, () => {
+          answers.forEach(button => gate(button, true));
+          powers.forEach(button => {
+            gate(button, true);
+            if (button.dataset.result !== 'used') $('strong', button).textContent = 'Wait';
+          });
+          mark(answer, 'locked', 'Locked');
+          phase(1, 'Answer locked. Awaiting resolution; no correctness signal yet.');
+          after(680, () => {
+            const correct = $('[data-correct]', fixture);
+            const right = correct === answer;
+            mark(correct, 'correct', '\u2713 Correct');
+            $('.readout', correct).classList.add('result-stamp');
+            if (!right) mark(answer, 'wrong', '\u00D7 Wrong');
+            phase(2, right ? 'Correct. Mars is the Red Planet.' : 'Not quite. The published correct answer is Mars.');
+          });
+        }));
+      }
+    },
+    vault: {
+      title: 'Open a receipt', tag: '06 / Vault', tone: 'pink', start: 'Select a receipt fixture and open the latch. Study is shorter than the game cinematic.',
+      beats: ['Original closed intent; readable latch and scope. No pre-open vapor.', 'Only a valid settlement releases the reveal. This schematic uses a shortened hold.', 'New discovery or quiet duplicate receipt. No second grant.'],
+      mount() {
+        const button = $('[data-action="open"]', fixture), select = $('select', fixture), failure = $('[data-fail]', fixture);
+        const label = $('span', button), receipt = $('[data-receipt]', fixture);
+        const examples = {
+          brawler: ['New Brawler', 'Nightblade', 'In-game: Equip is a separate save.', 'brawlers'],
+          power: ['New power', 'Double Damage', 'In-game: inspect in Armory; not auto-fitted.', 'double'],
+          duplicate: ['Duplicate', '+15 shards', 'Sample rare duplicate receipt. No second unlock.', 'shard'],
+        };
+        watch(button, () => {
+          const fail = failure.checked, kind = select.value;
+          gate(button, true);
+          button.dataset.state = 'pending'; label.textContent = 'Securing';
+          phase(1, 'Closed while confirming the reward. No open art or success signal yet.');
+          after(650, () => {
+            if (fail) {
+              gate(button, false);
+              button.dataset.state = 'error'; label.textContent = 'Retry open';
+              phase(2, 'Settlement failed. Chest stays closed and no receipt is shown.');
+              return;
+            }
+            $('[data-controls]', fixture).hidden = true;
+            button.dataset.state = 'vent'; label.textContent = 'Settled';
+            icon(button, 'vault-open');
+            phase(1, 'Settled. In the game, the existing release and reward staging now play.');
+            decoration(750, () => {
+              const [title, result, next, glyph] = examples[kind];
+              button.dataset.state = 'ok'; label.textContent = 'Opened';
+              receipt.dataset.kind = kind;
+              icon(receipt, glyph);
+              $('[data-receipt-kind]', receipt).textContent = title;
+              $('[data-receipt-result]', receipt).textContent = result;
+              $('[data-receipt-next]', receipt).textContent = next;
+              receipt.hidden = false;
+              phase(2, title + ': ' + result + '. Demo only; no data changed.');
+            });
+          });
+        });
+      }
+    },
+  };
+  function openStudy(key, moveFocus = false) {
+    for (const timer of pending) clearTimeout(timer);
+    pending.clear();
+    skipDecoration = undefined;
+    selectedStudy = key;
+    const study = stages[key];
+    for (const tab of tabs) {
+      const active = tab.dataset.demo === key;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      if (active && moveFocus) tab.focus();
+    }
+    stage.setAttribute('aria-labelledby', 'tab-' + key);
+    stage.dataset.tone = study.tone;
+    $('#lab-title').textContent = study.title;
+    $('#lab-tag').textContent = study.tag;
+    beats.forEach((beat, i) => $('span', beat).textContent = study.beats[i]);
+    fixture.replaceChildren($('#demo-' + key).content.cloneNode(true));
+    phase(0, study.start);
+    study.mount();
+  }
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => { if (selectedStudy !== tab.dataset.demo) openStudy(tab.dataset.demo); });
+    tab.addEventListener('keydown', event => {
+      let next;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index + tabs.length - 1) % tabs.length;
+      else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      if (next !== undefined) { event.preventDefault(); openStudy(tabs[next].dataset.demo, true); }
+    });
+  });
+  $('#reset').addEventListener('click', () => openStudy(selectedStudy));
+  updateMotion();
+  openStudy(selectedStudy);
+  $('#lab-ui').hidden = false;
+</script>
+</body>
+</html>

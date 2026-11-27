@@ -1,38 +1,68 @@
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { getCategory } from '../../data/categories';
-import { useBattleStore } from '../../features/battle/store';
 import type { OptionView, QuestionView } from '../../game/battle';
-import { colors, layout, radii } from '../../theme';
-import { AppText, IconSlot, ProgressBar, type IconName } from '../ui';
-import { FeedbackPulse } from './FeedbackPulse';
+import { layout, radii, volt } from '../../theme';
+import { cutline } from '../../theme/cutline';
+import { AppText, ProgressBar } from '../ui';
+import { PressTravel, RelaySeal, RelayStroke } from '../ui/RelayFeedback';
+import { WorldIcon, type WorldIconName } from '../world/WorldIcon';
 
-export function BattleQuestion({ question, compact, motionEnabled }: {
-  question: QuestionView; compact: boolean; motionEnabled: boolean;
+const meterTicks = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const compactPadding = 8;
+const answerGap = 6;
+type OverlineSize = 'tight' | 'regular' | 'roomy' | false;
+
+export function BattleQuestion({ question, compact, contentWidth, motionEnabled, onAnswer, overline = false }: {
+  question: QuestionView; compact: boolean; contentWidth: number; motionEnabled: boolean;
+  onAnswer: (index: number) => void; overline?: OverlineSize;
 }) {
   const canAnswer = question.status === 'answering' && question.remainingMs > 0;
   const seconds = Math.ceil(question.remainingMs / 1000);
   const locked = question.status === 'locked';
   const resolved = question.status === 'resolved';
+  const abandoned = question.status === 'abandoned';
+  const urgent = question.status === 'answering' && seconds <= 3;
+  const difficulty = question.difficulty.charAt(0).toUpperCase() + question.difficulty.slice(1);
+  const solution = resolved ? question.options.find((option) => option.correct === true) : undefined;
+  if (resolved && !solution) throw new Error('Resolved battle question is missing its correct answer.');
   return (
-    <View testID="battle-question" style={[styles.panel, compact ? styles.compactPanel : styles.spaciousPanel]}>
-      <View style={styles.metadata}>
-        <AppText variant="caption" maxFontSizeMultiplier={1.3} tone="accent" style={styles.category}>
-          {getCategory(question.categoryId).name.toUpperCase()} / {question.difficulty.toUpperCase()}
-        </AppText>
-        <AppText testID="question-clock" maxFontSizeMultiplier={1.3}
-          style={[styles.clock, seconds <= 3 && !resolved && styles.urgent]}>
-          {resolved ? 'REVEAL' : `${String(seconds).padStart(2, '0')}s${locked ? ' / LOCKED' : ''}`}
-        </AppText>
+    <View testID="battle-question" style={[styles.panel, compact ? styles.compactPanel : styles.spaciousPanel, overline && styles.overlinePanel]}>
+      <View style={[styles.brief, compact && styles.compactBrief]}>
+        <View pointerEvents="none" aria-hidden style={[styles.briefPaper, compact && styles.compactPaper]}>
+          <View style={styles.printCut} /><View style={styles.printLine} />
+        </View>
+        <View style={styles.metadata}>
+          <View style={styles.crest} pointerEvents="none" aria-hidden>
+            <WorldIcon name={question.categoryId} size={15} color={cutline.white} />
+          </View>
+          <AppText variant="caption" maxFontSizeMultiplier={1.3} style={styles.category}>{getCategory(question.categoryId).name} · {difficulty}</AppText>
+          <AppText testID="question-clock" maxFontSizeMultiplier={1.3}
+            accessibilityLabel={solution ? `Correct answer: ${solution.text}` : undefined}
+            accessibilityLiveRegion={resolved ? 'polite' : undefined}
+            style={[styles.clock, overline && styles.overlineClock, locked && styles.clockLocked,
+              resolved && styles.clockResolved, abandoned && styles.clockInactive, urgent && styles.urgent]}>
+            {resolved ? 'REVEAL' : abandoned ? overline ? 'STANDBY' : 'ENDED' : locked ? 'LOCKED'
+              : seconds <= 0 ? 'TIME UP' : `${String(seconds).padStart(2, '0')}s`}
+          </AppText>
+        </View>
+        <AppText testID="question-prompt" accessibilityRole="header" maxFontSizeMultiplier={1.4}
+          style={[styles.prompt, compact && styles.compactPrompt, overline && styles.overlinePrompt]}>{question.prompt}</AppText>
       </View>
-      <AppText testID="question-prompt" accessibilityRole="header" maxFontSizeMultiplier={1.4}
-        style={[styles.prompt, compact && styles.compactPrompt]}>{question.prompt}</AppText>
-      <ProgressBar label="Seconds remaining" value={seconds} max={Math.ceil(question.totalMs / 1000)}
-        showLabel={false} tone={seconds <= 3 ? 'danger' : 'primary'} />
-      <View testID="battle-answers" style={[styles.options, compact ? styles.grid : styles.spaciousPanel]}>
+      <View style={styles.timer}>
+        <ProgressBar label="Seconds remaining" value={seconds} max={Math.ceil(question.totalMs / 1000)}
+          showLabel={false} appearance="signal" tone={urgent ? 'danger' : 'primary'} />
+        <View pointerEvents="none" aria-hidden style={styles.ticks}>
+          {meterTicks.map((index) => <View key={index} style={styles.tick} />)}
+        </View>
+      </View>
+      <View testID="battle-answers" style={[styles.options, compact
+        ? [styles.grid, { columnGap: contentWidth - compactPadding * 2 < 300 ? '2%' : answerGap }]
+        : styles.spaciousPanel]}>
         {question.options.map((option) => (
           <View key={`${question.key}-${option.index}`} style={compact ? styles.gridSlot : styles.spaciousPanel}>
-            <AnswerOption option={option} compact={compact} motionEnabled={motionEnabled}
+            <AnswerOption option={option} compact={compact} motionEnabled={motionEnabled} onAnswer={onAnswer} overline={overline}
               disabled={!canAnswer || option.removed} />
           </View>
         ))}
@@ -41,66 +71,113 @@ export function BattleQuestion({ question, compact, motionEnabled }: {
   );
 }
 
-function AnswerOption({ option, disabled, motionEnabled, compact }: {
-  option: OptionView; disabled: boolean; motionEnabled: boolean; compact: boolean;
+const answerLights = {
+  ready: { edge: cutline.edge, ink: cutline.white, plate: cutline.panel, flange: cutline.raised, icon: null },
+  cut: { edge: cutline.rule, ink: cutline.muted, plate: cutline.ink, flange: cutline.panel, icon: 'ban' },
+  locked: { edge: cutline.white, ink: cutline.white, plate: '#252722', flange: '#36392F', icon: 'lock' },
+  correct: { edge: '#5D9C69', ink: cutline.confirm, plate: '#16231A', flange: '#283D2D', icon: 'equip' },
+  wrong: { edge: '#B75B62', ink: cutline.warning, plate: '#2B181A', flange: '#492B2C', icon: 'close' },
+  quiet: { edge: cutline.rule, ink: cutline.muted, plate: cutline.panel, flange: '#20211E', icon: null },
+} satisfies Record<string, { edge: string; ink: string; plate: string; flange: string; icon: WorldIconName | null }>;
+
+function AnswerOption({ option, disabled, motionEnabled, compact, onAnswer, overline }: {
+  option: OptionView; disabled: boolean; motionEnabled: boolean; compact: boolean; onAnswer: (index: number) => void; overline: OverlineSize;
 }) {
+  const [focused, setFocused] = useState(false);
   const unavailable = option.removed;
-  const tone = option.correct === true ? 'correct'
-    : option.correct === false && option.selected ? 'wrong' : option.selected ? 'selected' : 'idle';
+  const tone = option.correct === true ? 'correct' : option.correct === false && option.selected ? 'wrong'
+    : unavailable ? 'cut' : option.selected ? 'locked' : disabled ? 'quiet' : 'ready';
+  const light = answerLights[tone];
+  const committed = tone === 'locked' || tone === 'correct' || tone === 'wrong';
   const notes = [
     option.removed ? 'removed by 50:50' : null,
     option.selected ? 'your answer' : null, tone === 'correct' ? 'correct answer' : null,
-    tone === 'wrong' ? 'wrong' : null,
+    tone === 'wrong' ? 'wrong' : tone === 'locked' ? 'locked' : null,
   ].filter((note): note is string => note !== null);
-  const icon: IconName | null = tone === 'correct' ? 'checkmark-circle' : tone === 'wrong' ? 'close-circle'
-    : unavailable ? 'remove-circle-outline' : option.selected ? 'radio-button-on' : null;
   return (
-    <FeedbackPulse eventKey={tone} motionEnabled={motionEnabled} wrong={tone === 'wrong'} interactive
-      style={styles.spaciousPanel}>
-      <Pressable testID={`answer-${option.index}`} accessibilityRole="button"
-        accessibilityLabel={[`${option.label}. ${option.text}`, ...notes].join(', ')}
-        accessibilityState={{ disabled, selected: option.selected }} disabled={disabled}
-        onPress={() => useBattleStore.getState().answer(option.index)}
-        style={({ pressed }) => [styles.option, compact && styles.gridOption, optionTones[tone],
-          unavailable && styles.unavailable, pressed && !disabled && styles.pressed]}>
-        <AppText maxFontSizeMultiplier={1.3} style={styles.letter}>{option.label}</AppText>
-        <AppText maxFontSizeMultiplier={1.4} style={[styles.optionText, unavailable && styles.struck]}>{option.text}</AppText>
-        {icon ? <View style={styles.answerIcon}><IconSlot name={icon} size="small" /></View> : null}
-      </Pressable>
-    </FeedbackPulse>
+    <Pressable testID={`answer-${option.index}`} accessibilityRole="button"
+      accessibilityLabel={[`${option.label}. ${option.text}`, ...notes].join(', ')}
+      accessibilityState={{ disabled, selected: option.selected }} disabled={disabled}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      onPress={() => onAnswer(option.index)}
+      style={({ pressed }) => [styles.option, compact && styles.gridOption, overline && styles.overlineOption,
+        overline === 'roomy' && styles.roomyOption, { borderColor: light.edge },
+        !disabled && (pressed || focused) && { borderColor: pressed ? cutline.lime : cutline.white }]}>
+      {({ pressed }) => {
+        const engaged = pressed && !disabled;
+        const ink = engaged ? cutline.lime : light.ink;
+        const icon = light.icon;
+        return <>
+          <View pointerEvents="none" aria-hidden style={[styles.face, { backgroundColor: engaged ? '#263019' : light.plate }]}>
+            <View style={styles.cornerCut} />
+          </View>
+          <PressTravel pointerEvents="none" aria-hidden pressed={engaged} motionEnabled={motionEnabled}
+            style={[styles.address, { backgroundColor: engaged ? '#394B1E' : light.flange }]}>
+            <View style={[styles.addressPin, { backgroundColor: ink }]} />
+          </PressTravel>
+          <AppText maxFontSizeMultiplier={1.3} style={[styles.letter, { color: ink }]}>{option.label}</AppText>
+          <AppText maxFontSizeMultiplier={1.4}
+            style={[styles.optionText, overline === 'tight' && styles.tightOptionText, unavailable && styles.cutText]}>{option.text}</AppText>
+          {engaged ? <View testID="signal-contact" pointerEvents="none" aria-hidden style={styles.contactBlade} /> : null}
+          {committed ? <RelayStroke key={tone} color={ink} style={styles.resultRail} motionEnabled={motionEnabled} /> : null}
+          {icon ? <View style={styles.answerIcon} pointerEvents="none" aria-hidden>
+            {committed ? <RelaySeal key={tone} motionEnabled={motionEnabled}><WorldIcon name={icon} size={17} color={ink} /></RelaySeal>
+              : <WorldIcon name={icon} size={16} color={ink} />}
+          </View> : null}
+        </>;
+      }}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  panel: { flexShrink: 0, gap: 8, padding: 10, backgroundColor: colors.surface, borderRadius: radii.large },
-  compactPanel: { gap: 4, padding: 8 },
+  panel: { flexShrink: 0, gap: 8, padding: 10, backgroundColor: cutline.ink, borderRadius: radii.large },
+  compactPanel: { gap: 4, padding: compactPadding },
+  overlinePanel: { borderColor: cutline.rule, borderWidth: 1, borderRadius: 0 },
   spaciousPanel: { flexGrow: 1 },
+  brief: { gap: 8 },
+  compactBrief: { gap: 4 },
+  briefPaper: { ...StyleSheet.absoluteFill, top: -10, left: -10, right: -10, bottom: -3, backgroundColor: cutline.glassStrong,
+    borderWidth: 1, borderColor: cutline.glassRule, overflow: 'hidden' },
+  compactPaper: { top: -8, left: -8, right: -8, bottom: -2 },
+  printCut: { position: 'absolute', top: 0, bottom: 0, left: '65%', width: '22%', backgroundColor: '#F6F5ED12', transform: [{ skewX: '-32deg' }] },
+  printLine: { position: 'absolute', top: 0, left: 0, width: '24%', height: 2, backgroundColor: cutline.red },
   metadata: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  category: { flex: 1, fontSize: 11, lineHeight: 16, letterSpacing: 0.5 },
-  clock: { fontSize: 14, lineHeight: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  urgent: { color: colors.damage },
-  prompt: { fontSize: 21, lineHeight: 27, fontWeight: '700' },
+  crest: { position: 'absolute', left: 0, top: '50%', marginTop: -8 },
+  category: { flex: 1, color: cutline.muted, paddingLeft: 21, fontFamily: volt.font.display, fontSize: 14, lineHeight: 16, letterSpacing: .45, textTransform: 'uppercase' },
+  clock: { color: cutline.lime, fontFamily: volt.font.display, fontSize: 16, lineHeight: 18, paddingHorizontal: 5, backgroundColor: cutline.raised,
+    letterSpacing: .6, fontVariant: ['tabular-nums'] },
+  clockLocked: { color: cutline.white, backgroundColor: cutline.raised },
+  overlineClock: { fontSize: 20, lineHeight: 23, letterSpacing: 1.1 },
+  clockResolved: { color: cutline.confirm, backgroundColor: '#15251A' },
+  clockInactive: { color: cutline.muted },
+  urgent: { color: cutline.white, backgroundColor: '#91252D' },
+  prompt: { color: cutline.white, fontSize: 21, lineHeight: 27, fontWeight: '700' },
   compactPrompt: { fontSize: 18, lineHeight: 23 },
-  options: { gap: 6 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%' },
+  overlinePrompt: { fontSize: 20, lineHeight: 24 },
+  timer: { backgroundColor: cutline.ink },
+  ticks: { ...StyleSheet.absoluteFill, flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center' },
+  tick: { width: 2, height: 4, backgroundColor: cutline.ink },
+  options: { rowGap: answerGap },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
   gridSlot: { width: '49%' },
   option: {
     minHeight: layout.touchTarget, flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingVertical: 8, paddingLeft: 10, paddingRight: 28, borderRadius: radii.medium, borderWidth: 1,
-    backgroundColor: colors.background,
+    backgroundColor: cutline.ink,
   },
   gridOption: { minHeight: layout.touchTarget, flexGrow: 1 },
-  letter: { fontSize: 12, lineHeight: 18, color: colors.gold, fontWeight: '700' },
-  optionText: { flex: 1, fontSize: 15, lineHeight: 20 },
-  answerIcon: { position: 'absolute', right: 2, top: 2, transform: [{ scale: 0.75 }] },
-  unavailable: { opacity: 0.55 },
-  struck: { textDecorationLine: 'line-through' },
-  pressed: { backgroundColor: colors.primaryAction },
-});
-
-const optionTones = StyleSheet.create({
-  idle: { borderColor: colors.border },
-  selected: { borderColor: colors.primary, backgroundColor: '#39285E' },
-  correct: { borderColor: colors.success, backgroundColor: '#163C36' },
-  wrong: { borderColor: colors.damage, backgroundColor: '#472638' },
+  overlineOption: { paddingVertical: 6, paddingRight: 20 },
+  roomyOption: { minHeight: 62 },
+  face: { ...StyleSheet.absoluteFill, borderRadius: radii.medium, overflow: 'hidden' },
+  cornerCut: { position: 'absolute', width: 9, height: 9, bottom: -5, right: -5, backgroundColor: cutline.ink, transform: [{ rotate: '45deg' }] },
+  address: { position: 'absolute', left: 4, top: 5, bottom: 5, width: 20 },
+  addressPin: { position: 'absolute', left: 0, top: 1, width: 5, height: 2, transform: [{ skewX: '-22deg' }] },
+  contactBlade: { position: 'absolute', right: 5, top: 5, bottom: 5, width: 3, backgroundColor: cutline.lime, transform: [{ skewX: '-13deg' }] },
+  letter: { fontSize: 12, lineHeight: 18, fontWeight: '700' },
+  optionText: { color: cutline.white, flex: 1, fontSize: 15, lineHeight: 20 },
+  tightOptionText: { fontSize: 14, lineHeight: 18 },
+  answerIcon: { position: 'absolute', right: 5, top: '50%', marginTop: -8.5 },
+  resultRail: { position: 'absolute', bottom: 0, left: 27, right: 5, height: 2 },
+  cutText: { color: cutline.muted },
 });

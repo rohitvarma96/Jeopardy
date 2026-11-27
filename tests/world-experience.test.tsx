@@ -1,14 +1,16 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen, act } from '@testing-library/react-native';
+import { fireEvent, render, screen, act, within } from '@testing-library/react-native';
 import { AccessibilityInfo, AppState } from 'react-native';
 import * as Native from 'react-native';
 
 import Arena from '../app/(tabs)/arena';
+import Settings from '../app/settings';
 import Armory from '../app/(tabs)/armory';
 import Brawlers from '../app/(tabs)/brawlers';
 import Vault from '../app/(tabs)/vault';
 import Career from '../app/(tabs)/career';
+import CategoryDraft from '../app/battle/category-draft';
 import { SceneEntrance } from '../src/components/world/WorldScene';
 import { AppText } from '../src/components/ui';
 import { WorldIcon } from '../src/components/world/WorldIcon';
@@ -28,6 +30,7 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => mockRouter,
     useFocusEffect: (callback: () => void | (() => void)) => useEffect(callback, [callback]),
+    Stack: { Screen: () => null },
   };
 });
 
@@ -86,9 +89,11 @@ test('locked Brawlers can be inspected but not equipped; owned saves remain auth
   await fireEvent.press(screen.getByRole('button', { name: 'Equip Nightblade' }));
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(usePlayerStore.getState().fighterId).toBe('arcane');
+  expect(screen.queryByTestId('brawler-equip-seal')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Equip Nightblade' }));
   expect(usePlayerStore.getState().fighterId).toBe('shadow');
   expect(screen.getByRole('button', { name: 'Equipped', disabled: true })).toBeTruthy();
+  expect(screen.getByTestId('brawler-equip-seal', { includeHiddenElements: true })).toBeTruthy();
 });
 
 test('three-socket Armory prevents duplicates and rolls back a failed replacement', async () => {
@@ -96,16 +101,56 @@ test('three-socket Armory prevents duplicates and rolls back a failed replacemen
   usePlayerStore.setState((state) => ({ collectionIds: [...state.collectionIds, 'booster:double-damage'] }));
   await render(<Armory />);
   await fireEvent.press(screen.getByRole('radio', { name: 'Power socket 2: Extra Time' }));
-  await fireEvent.press(screen.getByRole('radio', { name: '50:50' }));
+  const installed = screen.getByRole('radio', { name: '50:50' });
+  expect(installed.props.accessibilityHint).toContain('Fitted to socket 1.');
+  await fireEvent.press(installed);
   expect(screen.getByRole('button', { name: 'Fit socket 2', disabled: true })).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: 'Double Damage' }));
+  expect(within(screen.getByRole('radio', { name: 'Power socket 2: Extra Time' })).getByText('02 · PREVIEW')).toBeTruthy();
+  expect(usePlayerStore.getState().boosterIds[1]).toBe('extra-time');
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Disk full'));
   await fireEvent.press(screen.getByRole('button', { name: 'Fit socket 2' }));
   expect(usePlayerStore.getState().boosterIds).toEqual(['50-50', 'extra-time', 'mind-shield']);
-  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.getByRole('alert')).toBe(screen.getByText('Changes not saved. Your kit is unchanged.'));
+  expect(screen.getByRole('radio', { name: 'Double Damage', checked: true })).toBeTruthy();
+  expect(within(screen.getByRole('radio', { name: 'Power socket 2: Extra Time' })).getByText('02 · PREVIEW')).toBeTruthy();
+  expect(screen.queryByTestId('power-seated')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Fit socket 2' }));
   expect(usePlayerStore.getState().boosterIds).toEqual(['50-50', 'double-damage', 'mind-shield']);
+  expect(screen.getByTestId('power-seated', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Double Damage' }).props.accessibilityHint).toContain('Fitted to socket 2.');
+});
+
+test('an unowned legacy power explains incompatibility instead of inviting collection', async () => {
+  await usePlayerStore.getState().hydrate();
+  usePlayerStore.setState((state) => ({
+    collectionIds: state.collectionIds.filter((entry) => entry !== 'booster:second-chance'),
+  }));
+  await render(<Armory />);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Second Chance' }));
+  expect(screen.getByText('This legacy power cannot be used in duels.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Fit socket 1', disabled: true })).toBeTruthy();
+});
+
+test('draft stamps follow real ban and pick commits, not the inspected crest', async () => {
+  await usePlayerStore.getState().hydrate();
+  useMatchSetupStore.getState().beginSetup('offline-duel');
+  useMatchSetupStore.getState().matchFound({ ...resolveMockMatch({ modeId: 'offline-duel', seed: 1 }), matchId: 'stamp-test' });
+  await render(<CategoryDraft />);
+  await fireEvent.press(screen.getByRole('radio', { name: 'Science' }));
+  expect(screen.queryByTestId('draft-ban-science')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Confirm ban' }));
+  expect(screen.getByTestId('draft-ban-science')).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Science. BANNED', disabled: true })).toBeTruthy();
+  const candidate = screen.getAllByRole('radio', { disabled: false })[0];
+  await fireEvent.press(candidate);
+  expect(screen.queryByText('PICKED')).toBeNull();
+  await fireEvent.press(screen.getByRole('button', { name: 'Confirm pick' }));
+  const picked = useMatchSetupStore.getState().draft?.playerPick;
+  expect(picked).toBeTruthy();
+  expect(screen.getByTestId(`draft-pick-${picked}`, { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Enter arena' })).toBeTruthy();
 });
 
 test('saved preparation is validated before assembling a ready match, with no new save needed', async () => {
@@ -139,12 +184,12 @@ test('Vault lists only genuinely unopened earned chests', async () => {
   const battle = play(withHp(manualBattle(), { opponent: 1 }), { player: 'correct', opponent: 'wrong' });
   await usePlayerStore.getState().claimMatch(battle);
   await render(<Vault />);
-  expect(screen.getByText('1 unopened chest / saved on this device')).toBeTruthy();
+  expect(screen.getByText('1 unopened chest')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Inspect earned chest' }));
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: routes.rewards, params: { matchId: battle.setup.matchId } });
   await act(async () => { await usePlayerStore.getState().openCapsule(battle.setup.matchId); });
   await fireEvent.press(screen.getByRole('tab', { name: 'Earned chests' }));
-  expect(screen.getByText('0 unopened chests / saved on this device')).toBeTruthy();
+  expect(screen.getByText('0 unopened chests')).toBeTruthy();
 });
 
 test('an empty Vault starts with four repeatable practice chests instead of an empty screen', async () => {
@@ -170,6 +215,50 @@ test('Career and milestones are derived recognition, not fake rewards or rank', 
   expect(screen.getByText('First full duel')).toBeTruthy();
   expect(careerMilestones([], 1)[0].value).toBe(0);
   expect(screen.queryByRole('button', { name: /claim/i })).toBeNull();
+});
+
+test('Career uses a saved duel for its archive, mastery and earned insignia without writing on inspection', async () => {
+  await usePlayerStore.getState().hydrate();
+  const battle = play(withHp(manualBattle({ matchId: 'career-receipt' }), { opponent: 1 }), { player: 'correct', opponent: 'wrong' });
+  const record = await usePlayerStore.getState().claimMatch(battle);
+  if (!record) throw new Error('Expected a saved career fixture.');
+  const saved = usePlayerStore.getState();
+  await render(<Career />);
+  expect(screen.getByText('1 played · 1 won')).toBeTruthy();
+  expect(screen.getByText(`Last duel: +${record.xp} XP`)).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'record' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Victory vs Rival, career-receipt' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith({
+    pathname: routes.result, params: { matchId: 'career-receipt', from: 'archive' },
+  });
+  await fireEvent.press(screen.getByRole('tab', { name: 'milestones' }));
+  expect(screen.getByText('Earned')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Next milestone' }));
+  expect(screen.getByText('First victory')).toBeTruthy();
+  expect(screen.getByText('Earned')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Next milestone' }));
+  expect(screen.getByText('In progress')).toBeTruthy();
+  expect(usePlayerStore.getState()).toBe(saved);
+});
+
+test('settings sections preserve an unsaved name and do not report a failed toggle as selected', async () => {
+  await usePlayerStore.getState().hydrate();
+  await render(<Settings />);
+  const saved = usePlayerStore.getState().profile.username;
+  await fireEvent.changeText(screen.getByLabelText('Player name'), 'Orbit Runner');
+  await fireEvent.press(screen.getByRole('tab', { name: 'Preferences' }));
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Disk full'));
+  await fireEvent.press(screen.getByRole('switch', { name: 'Reduce motion' }));
+  expect(screen.getByRole('switch', { name: 'Reduce motion', checked: false })).toBeTruthy();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('switch', { name: 'Reduce motion' }));
+  expect(screen.getByRole('switch', { name: 'Reduce motion', checked: true })).toBeTruthy();
+  await fireEvent.press(screen.getByRole('tab', { name: 'Name' }));
+  expect(screen.getByLabelText('Player name').props.value).toBe('Orbit Runner');
+  expect(usePlayerStore.getState().profile.username).toBe(saved);
+  await fireEvent.press(screen.getByRole('button', { name: 'Save identity' }));
+  expect(usePlayerStore.getState().profile.username).toBe('Orbit Runner');
 });
 
 test.each([[320, 568, 1], [390, 844, 2], [1440, 900, 1]])('world screens remain fixed at %sx%s / %sx text', async (width, height, fontScale) => {

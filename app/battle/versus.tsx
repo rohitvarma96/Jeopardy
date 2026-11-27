@@ -4,11 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, StyleSheet, View } from 'react-native';
 
 import { humanFighters } from '../../src/assets/human-fighters';
+import { categoryCrests } from '../../src/assets/relay-units';
 import { battleAssets } from '../../src/assets/registry';
 import { AppText } from '../../src/components/ui';
+import { UnitArt } from '../../src/components/ui/RelayUnit';
 import { BrawlerStage } from '../../src/components/world/BrawlerStage';
+import { CutlinePoster } from '../../src/components/world/CutlinePoster';
 import { SceneAction, SceneText, worldColors } from '../../src/components/world/SceneControls';
-import { WorldIcon } from '../../src/components/world/WorldIcon';
 import { WorldScene } from '../../src/components/world/WorldScene';
 import { getCategory } from '../../src/data/categories';
 import { getFighter } from '../../src/data/fighters';
@@ -19,6 +21,7 @@ import { exitPreview } from '../../src/navigation/exitPreview';
 import { routes } from '../../src/navigation/routes';
 import { usePlayerStore } from '../../src/store/player-store';
 import type { MatchSetup } from '../../src/game/types/match';
+import { cutline } from '../../src/theme/cutline';
 
 export default function Versus() {
   const router = useRouter();
@@ -47,7 +50,7 @@ export default function Versus() {
       if (mounted) setLoadedSetup(setup);
     }, (reason: unknown) => {
       console.warn(`VS entrance assets could not load on attempt ${attempt + 1}.`, reason);
-      if (mounted) setError('Arena assets could not load. Retry or return to the lobby.');
+      if (mounted) setError('Could not load the arena. Retry or go back.');
     });
     return () => { mounted = false; };
   }, [setup, attempt]);
@@ -57,7 +60,7 @@ export default function Versus() {
     const player = usePlayerStore.getState();
     const errors = validateMatchSetup(useMatchSetupStore.getState(), setup.boosterIds);
     if (player.status !== 'ready') errors.push('Player data is not ready.');
-    if (player.fighterId !== setup.fighterId || player.boosterIds.some((id, index) => id !== setup.boosterIds[index])) errors.push('Equipment changed. Return to the lobby and redeploy.');
+    if (player.fighterId !== setup.fighterId || player.boosterIds.some((id, index) => id !== setup.boosterIds[index])) errors.push('Your equipment changed. Return to Arena and start a duel again.');
     if (errors.length) { setError(errors.join(' ')); return; }
     try {
       useBattleStore.getState().start(setup);
@@ -80,32 +83,42 @@ export default function Versus() {
     }} />
       : <SceneAction label={assetsReady ? 'Enter duel now' : 'Loading arena'} disabled={!assetsReady || !active} onPress={enter} />}>
     <Stack.Screen options={{ gestureEnabled: false }} />
-    {!setup ? <View style={styles.center}><SceneText>No validated match is ready. Deploy from Arena first.</SceneText>
+    {!setup ? <View style={styles.center}><SceneText>No duel is ready. Start one from Arena.</SceneText>
       <SceneAction label="Arena home" icon="arena" onPress={leave} /></View> : <>
-      <AppText style={styles.title}>KNOWLEDGE IS YOUR WEAPON.</AppText>
+      <AppText accessibilityRole="header" style={styles.title}>Head to head</AppText>
       <View style={styles.banners}>
-        <View style={styles.banner}><BrawlerStage fighterId={setup.fighterId} /><SceneText>{getFighter(setup.fighterId).name}</SceneText><AppText style={styles.label}>YOU</AppText></View>
+        <View style={styles.banner}>
+          <CutlinePoster tone="signal" />
+          <BrawlerStage fighterId={setup.fighterId} />
+          <View style={styles.nameplate}><AppText style={styles.fighter}>{getFighter(setup.fighterId).name}</AppText><AppText style={styles.label}>You</AppText></View>
+        </View>
         <View style={styles.vs}><AppText style={styles.vsText}>VS</AppText></View>
-        <View style={styles.banner}><BrawlerStage fighterId={setup.opponent.fighterId} mirror /><SceneText>{getFighter(setup.opponent.fighterId).name}</SceneText><AppText style={styles.label}>LOCAL AI</AppText></View>
+        <View style={styles.banner}>
+          <CutlinePoster tone="graphite" />
+          <BrawlerStage fighterId={setup.opponent.fighterId} mirror />
+          <View style={styles.nameplate}><AppText style={styles.fighter}>{getFighter(setup.opponent.fighterId).name}</AppText><AppText style={styles.label}>AI rival</AppText></View>
+        </View>
       </View>
       <View style={styles.categories}>{setup.categories.map(({ categoryId }) => <View key={categoryId}
         accessible accessibilityLabel={getCategory(categoryId).name} style={styles.crest}>
-        <WorldIcon name={categoryId} size={24} color={worldColors.acid} />
+        <UnitArt art={categoryCrests[categoryId]} size={24} drawSize={35} />
       </View>)}</View>
       {error ? <AppText accessibilityRole="alert" style={styles.error}>{error}</AppText>
-        : <SceneText muted>{assetsReady ? 'Arena ready. The clock starts on entry.' : 'Loading local stage assets before starting the timer.'}</SceneText>}
+        : <SceneText muted>{assetsReady ? 'Arena ready.' : 'Loading the stage…'}</SceneText>}
     </>}
   </WorldScene>;
 }
 const styles = StyleSheet.create({
-  title: { color: worldColors.paper, fontFamily: 'BarlowCondensed-ExtraBold', fontSize: 28, lineHeight: 30 },
+  title: { color: worldColors.paper, fontFamily: 'BarlowCondensed-ExtraBold', fontSize: 40, lineHeight: 41, textTransform: 'uppercase' },
   banners: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8, paddingVertical: 12 },
-  banner: { flex: 1, minWidth: 0, gap: 5, backgroundColor: '#10131A66', borderBottomWidth: 3, borderBottomColor: worldColors.pink, padding: 6 },
+  banner: { flex: 1, minWidth: 0, gap: 5, backgroundColor: cutline.panel, overflow: 'hidden' },
   vs: { justifyContent: 'center' },
-  vsText: { color: worldColors.acid, fontFamily: 'Bangers', fontSize: 38, transform: [{ rotate: '-8deg' }] },
-  label: { color: worldColors.acid, fontFamily: 'SpaceMono-Regular', fontSize: 9, lineHeight: 15 },
+  vsText: { color: worldColors.acid, fontFamily: 'BarlowCondensed-ExtraBold', fontSize: 32, lineHeight: 36 },
+  nameplate: { padding: 6, backgroundColor: cutline.panel, borderTopWidth: 1, borderColor: cutline.edge },
+  fighter: { color: cutline.white, fontFamily: 'BarlowCondensed-ExtraBold', fontSize: 20, lineHeight: 22 },
+  label: { color: cutline.muted, fontSize: 11, lineHeight: 15 },
   categories: { flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 10 },
-  crest: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#677183', backgroundColor: '#10131ABB' },
+  crest: { width: 42, height: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: cutline.rule, backgroundColor: cutline.panel },
   center: { flex: 1, justifyContent: 'center', gap: 20 },
   error: { color: '#FFB7CF', fontSize: 12, lineHeight: 18 },
 });

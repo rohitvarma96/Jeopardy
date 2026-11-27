@@ -1,4 +1,4 @@
-"""Original painted vapor textures and source-fitted chest seam-light mattes."""
+"""Bake the chest's advected vapor volume and the source-fitted seam-light mattes."""
 
 from pathlib import Path
 
@@ -14,53 +14,111 @@ SEAMS = {
     "sovereign": [(93, 116), (420, 157), (559, 121)],
 }
 
-# Three distinct silhouettes: rear bank, foreground bank and rising vent.
-CONTOURS = [
-    [(12, 218), (39, 164), (74, 177), (81, 101), (135, 117), (151, 65), (203, 89), (245, 32), (284, 65), (322, 42), (373, 88), (414, 78), (426, 122), (483, 135), (496, 192), (475, 256), (433, 245), (396, 299), (345, 276), (309, 331), (249, 315), (216, 348), (158, 307), (107, 327), (80, 288), (28, 274)],
-    [(17, 281), (46, 242), (38, 187), (85, 195), (111, 132), (159, 151), (170, 101), (207, 117), (242, 52), (276, 90), (313, 27), (349, 61), (390, 50), (421, 96), (469, 111), (477, 157), (500, 204), (473, 259), (438, 243), (408, 309), (354, 293), (332, 337), (277, 314), (234, 354), (187, 331), (137, 352), (88, 318), (45, 324)],
-    [(210, 374), (175, 323), (165, 285), (107, 260), (130, 216), (105, 174), (170, 149), (186, 85), (234, 104), (275, 29), (329, 65), (349, 135), (394, 158), (383, 204), (344, 240), (338, 281), (301, 322), (282, 373)],
-]
+WIDTH, HEIGHT, DEPTH = 168, 144, 28
+COLUMNS, FRAMES, FRAME_MS = 6, 36, 42
+SOURCE_Y = .81
 
 
-def noise(rng, size, cells):
-    values = rng.integers(0, 256, (cells[1], cells[0]), dtype=np.uint8)
-    return np.asarray(Image.fromarray(values).resize(size, Image.Resampling.BICUBIC), dtype=np.float32) / 255
+def drift(field, u, v, w):
+    dz, dy, dx = field.shape
+    z, y, x = np.ogrid[:dz, :dy, :dx]
+    px = np.clip(x - u, 0, dx - 1.001)
+    py = np.clip(y - v, 0, dy - 1.001)
+    pz = np.clip(z - w, 0, dz - 1.001)
+    ix, iy, iz = px.astype(np.intp), py.astype(np.intp), pz.astype(np.intp)
+    fx, fy, fz = (px - ix).astype(np.float32), (py - iy).astype(np.float32), (pz - iz).astype(np.float32)
+    layer = []
+    for k in (0, 1):
+        a = field[iz + k, iy, ix] * (1 - fx) + field[iz + k, iy, ix + 1] * fx
+        b = field[iz + k, iy + 1, ix] * (1 - fx) + field[iz + k, iy + 1, ix + 1] * fx
+        layer.append(a * (1 - fy) + b * fy)
+    return layer[0] * (1 - fz) + layer[1] * fz
 
 
-def smoke(index):
-    size = (512, 384)
-    rng = np.random.default_rng(831 + index * 137)
-    mask = Image.new("L", size)
-    ImageDraw.Draw(mask).polygon(CONTOURS[index], fill=255)
-    mask = mask.filter(ImageFilter.GaussianBlur(10 if index < 2 else 6))
-    broad, medium, fine = (noise(rng, size, cells) for cells in [(11, 8), (30, 23), (90, 64)])
-    field = broad * .57 + medium * .32 + fine * .11
-    alpha = np.asarray(mask, dtype=np.float32) / 255
-    alpha *= np.clip((field - .19) * 1.8, 0, 1)
-    alpha = np.clip(alpha * 1.45, 0, 1)
-    y = np.arange(size[1], dtype=np.float32)[:, None] / size[1]
-    x = np.arange(size[0], dtype=np.float32)[None, :] / size[0]
-    neck = .48 - np.clip((y - .6) / .4, 0, 1) * .39
-    alpha *= np.clip((neck - np.abs(x - .49)) * 20, 0, 1)
-    # Cold light grazes the upper banks; deep folds remain charcoal rather
-    # than flat white fog. Low-alpha outskirts retain fine internal breakup.
-    gradient_y, gradient_x = np.gradient(broad)
-    sculpt = np.clip(gradient_x * -11 + gradient_y * -7, -.45, .45)
-    value = np.clip(55 + field * 135 + (1 - y) * 40 + sculpt * 105, 0, 255)
-    rgba = np.empty((size[1], size[0], 4), dtype=np.uint8)
-    rgba[:, :, 0] = value * .91
-    rgba[:, :, 1] = value * .96
-    rgba[:, :, 2] = value
-    rgba[:, :, 3] = alpha * 255
-    return Image.fromarray(rgba)
+def exposed_volume(field, grain, x, y, z):
+    scatter = np.maximum(0, field * (.8 + .46 * grain) - .012)
+    light = np.zeros_like(field)
+    for i in range(1, 10):
+        light += np.roll(scatter, (i // 3, 2 * i, i), axis=(0, 1, 2)) * .39
+    # Top light crosses the density; the smaller cavity light fills the underside.
+    cavity = np.exp(-((x - .5) / .3) ** 2 - ((y - SOURCE_Y) / .28) ** 2 - (z / .45) ** 2)
+    lit = np.clip(.09 + .82 * np.exp(-light * 1.27) + .27 * cavity, 0, 1)
+    passes = []
+    for half in (slice(0, DEPTH // 2), slice(DEPTH // 2, DEPTH)):
+        tau = scatter[half][::-1] * .36
+        prior = np.cumsum(tau, axis=0) - tau
+        weight = (1 - np.exp(-tau)) * np.exp(-prior)
+        alpha = weight.sum(axis=0)
+        luminance = (lit[half][::-1] * weight).sum(axis=0)
+        passes.append((alpha, luminance))
+    (far, shade_far), (near, shade_near) = passes
+    exposure = (shade_far + shade_near) / np.maximum(.001, far + near)
+    return np.stack((far, near, exposure * np.minimum(1, (far + near) * 18)), axis=-1)
+
+
+def vapor_atlas():
+    z, y, x = np.ogrid[:DEPTH, :HEIGHT, :WIDTH]
+    x, y, z = (x / (WIDTH - 1)).astype(np.float32), (y / (HEIGHT - 1)).astype(np.float32), (z / (DEPTH - 1) - .5).astype(np.float32)
+    rng = np.random.default_rng(1423)
+    phase = rng.uniform(0, 6, 9)
+    grain = (.45 * np.sin(x * 62 + y * 49 + z * 11 + phase[0])
+             + .25 * np.sin(x * 111 - y * 84 + z * 53 + phase[1])
+             + .16 * np.sin(x * 148 - y * 154 - z * 51 + phase[2]))
+    field = np.zeros((DEPTH, HEIGHT, WIDTH), dtype=np.float32)
+    atlas = Image.new("RGB", (WIDTH * COLUMNS, HEIGHT * (FRAMES // COLUMNS)))
+    edge = np.clip(x * 22, 0, 1) * np.clip((1 - x) * 22, 0, 1) * np.clip(y * 25, 0, 1) * np.clip((1 - y) * 22, 0, 1)
+    depth_edge = np.clip((.5 - np.abs(z)) * 14, 0, 1)
+    from_source = y - SOURCE_Y
+    dt = FRAME_MS / 2000
+    for frame in range(FRAMES):
+        time = frame * FRAME_MS / 1000
+        if frame > 0:
+            for substep in range(2):
+                t = time - (2 - substep) * dt
+                burst = np.exp(-t * 5.2)
+                spread = np.exp(-(from_source / .255) ** 2) * np.tanh((x - .50) * 10)
+                u = .035 + spread * (.24 + .71 * burst) + .12 * np.sin(y * 21 - z * 12 - t * 5)
+                v = -.23 - (.42 + z * -.41) * burst - .08 * np.sin(x * 16 + z * 6 + t * 3)
+                w = .14 * np.sin(x * 14 - y * 11 + t * 3) - z * .36
+                for cx, cy, strength, radius in [
+                    (.35 - .11 * t, SOURCE_Y - .14 - .20 * t, -6.4, .14),
+                    (.62 + .15 * t, SOURCE_Y - .12 - .27 * t, 6.9, .145),
+                    (.54 + .05 * t, SOURCE_Y - .31 - .23 * t, -4.8, .14),
+                    (.26 - .04 * t, SOURCE_Y - .10 - .25 * t, 8.7, .05),
+                    (.49 + .09 * t, SOURCE_Y - .12 - .37 * t, -9.1, .06),
+                    (.68 + .04 * t, SOURCE_Y - .21 - .28 * t, -8.3, .054),
+                    (.37 + .08 * t, SOURCE_Y - .23 - .33 * t, 8.9, .045),
+                ]:
+                    rx, ry = x - cx - z * .12, y - cy
+                    swirl = strength * np.exp(-(rx**2 + ry**2) / radius**2)
+                    u = u - ry * swirl
+                    v = v + rx * swirl
+                u = u + .071 * np.sin(y * 66 + z * 34 + t * 7 + phase[4]) * np.cos(x * 45 + phase[3])
+                v = v + .067 * np.sin(x * 54 - y * 37 + z * 18 - t * 8 + phase[5])
+                w = w + .1 * np.cos(x * 37 + y * 32 + t * 5 + phase[6])
+                ux, vy, wz = u * dt * WIDTH, v * dt * HEIGHT, w * dt * DEPTH
+                carried = drift(field, ux, vy, wz)
+                recovered = drift(carried, -ux, -vy, -wz)
+                # Counter numerical diffusion without growing spurious density along an edge.
+                field = np.clip(carried + .35 * (field - recovered), 0, carried * 1.4 + .017)
+                field *= (.974 - min(.035, t * .035))
+                for cx, depth, pace, sx in [(.42, -.14, .085, .087), (.57, .15, .16, .08), (.51, -.18, .24, .061)]:
+                    pulse = np.exp(-((t - pace) / .095) ** 2)
+                    plume = np.exp(-((x - cx) / sx) ** 2 - ((from_source + .022) / .066) ** 2 - ((z - depth) / .142) ** 2)
+                    split = .61 + .22 * np.sin(x * 49 + z * 28 + t * 13 + phase[8]) + .13 * np.sin(y * 98 - z * 36 + phase[7])
+                    field += plume * split * pulse * .83
+                field *= edge * depth_edge
+        frame_data = exposed_volume(field, grain, x, y, z)
+        tail = 1 - np.clip((time - 1.02) / .43, 0, 1) ** 1.6
+        frame_data[:, :, :2] *= tail
+        atlas.paste(Image.fromarray(np.round(np.clip(frame_data, 0, 1) * 255).astype(np.uint8)),
+                    (frame % COLUMNS * WIDTH, frame // COLUMNS * HEIGHT))
+    return atlas
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    atlas = Image.new("RGBA", (1536, 384))
-    for index in range(3):
-        atlas.paste(smoke(index), (index * 512, 0))
-    atlas.save(OUT / "vapor-atlas.png", optimize=True)
+    vapor_atlas().save(OUT / "vapor-atlas.png", optimize=True)
     for family, seam in SEAMS.items():
         source = Image.open(ROOT / "assets" / "images" / "chests" / f"{family}-closed.png").convert("RGBA")
         core = Image.new("L", source.size)
@@ -71,7 +129,7 @@ def main():
         layer = Image.new("RGBA", source.size, (242, 246, 255, 0))
         layer.putalpha(Image.fromarray(np.clip(alpha, 0, 255).astype(np.uint8)))
         layer.save(OUT / f"{family}-seam.png", optimize=True)
-    print("Built three original vapor silhouettes in one 1536x384 atlas and four source-alpha seam mattes.")
+    print("Baked 36 frames of advected, self-shadowed vapor and four source-alpha seam mattes.")
 
 
 if __name__ == "__main__":
