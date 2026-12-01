@@ -7,6 +7,7 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 
 import { BrandLogo } from '../src/components/brand/BrandLogo';
 import { beginCareerSession } from '../src/features/progression/celebrations';
+import { useAccountStore } from '../src/store/account-store';
 import { usePlayerStore } from '../src/store/player-store';
 import { useBattleStore } from '../src/features/battle/store';
 import { colors, volt } from '../src/theme';
@@ -29,6 +30,10 @@ export default function RootLayout() {
   useEffect(() => {
     void hydratePlayer();
   }, [hydratePlayer]);
+  // First launch creates this install's guest account; later launches restore it.
+  useEffect(() => {
+    void useAccountStore.getState().connect();
+  }, []);
   useEffect(() => {
     const claim = () => {
       const battle = useBattleStore.getState().battle;

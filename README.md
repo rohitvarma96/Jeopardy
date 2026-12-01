@@ -165,6 +165,16 @@ and [composition proof](docs/qa/phase2-asset-preview.jpg).
 The Phase 2 composition proof and historical native captures show the previous
 artwork, not the current combat renderer.
 
+## Online backend (Cloudflare)
+
+`server/` is the Cloudflare Worker API (Hono + D1). See [server/README.md](server/README.md) and the
+plan in [docs/online/Plan.md](docs/online/Plan.md). Staging runs at
+https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev. On first launch the app
+creates a guest account from an install secret kept in `expo-secure-store`, and restores the same
+guest on later launches. Settings > Account shows it. Practice never depends on the connection.
+`npm start` still opens Expo Go. `npm run start:dev-client` is for EAS development builds
+(`eas build --profile development`), which Phase 5's native sign-in needs.
+
 ## Skia combat
 
 The battle UX now uses a fixed, safe-area-aware duel HUD, separate arena,

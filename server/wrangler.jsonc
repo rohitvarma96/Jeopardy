@@ -1,0 +1,33 @@
+{
+  // Brain Brawlers API (online plan, Phase 4). Local: `npm run dev` (local D1). Secrets go through
+  // `wrangler secret put <NAME> --env <env>`; locally they come from server/.dev.vars (git-ignored).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "brain-brawlers-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-15",
+  "observability": { "enabled": true },
+  "vars": {
+    "ENVIRONMENT": "development",
+    "MIN_APP_VERSION": "1.0.0"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "brain-brawlers-dev", "database_id": "local-dev", "migrations_dir": "migrations" }
+  ],
+  "env": {
+    "staging": {
+      "name": "brain-brawlers-api-staging",
+      "vars": { "ENVIRONMENT": "staging", "MIN_APP_VERSION": "1.0.0" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "brain-brawlers-staging", "database_id": "21b47e4f-b452-450b-8257-95478749d804", "migrations_dir": "migrations" }
+      ]
+    },
+    "production": {
+      "name": "brain-brawlers-api",
+      "vars": { "ENVIRONMENT": "production", "MIN_APP_VERSION": "1.0.0" },
+      // Created at launch (Phase 12): `wrangler d1 create brain-brawlers-production`.
+      "d1_databases": [
+        { "binding": "DB", "database_name": "brain-brawlers-production", "database_id": "PENDING_PRODUCTION_D1_ID", "migrations_dir": "migrations" }
+      ]
+    }
+  }
+}

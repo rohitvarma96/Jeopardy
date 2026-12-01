@@ -8,6 +8,7 @@ import { PagedItems } from '../src/components/ui/PagedItems';
 import { normalizeUsername, PLAYER_AVATARS, usernameError } from '../src/data/player';
 import type { AvatarId, PlayerSettings } from '../src/game/types/player';
 import { routes } from '../src/navigation/routes';
+import { useAccountStore } from '../src/store/account-store';
 import { usePlayerStore } from '../src/store/player-store';
 import { colors, layout, radii, spacing, typography } from '../src/theme';
 
@@ -74,6 +75,7 @@ export default function Settings() {
             </SelectableCard>
           )} />
       </> },
+      { id: 'account', label: 'Account', content: <AccountCard /> },
       { id: 'preferences', label: 'Preferences', content: <>
         <PagedItems items={[
           { key: 'soundEnabled', label: 'Sound effects', description: 'Future audio only. This prototype is silent.' },
@@ -90,6 +92,23 @@ export default function Settings() {
       {notice ? <AppText accessibilityLiveRegion="polite">{notice}</AppText> : null}
     </Screen>
   );
+}
+
+/** The online account behind this install: a guest until linked (Phase 5). */
+function AccountCard() {
+  const account = useAccountStore();
+  const connecting = account.status === 'connecting' || account.status === 'idle';
+  return <Card title="Online account" style={styles.page}>
+    {account.user ? <>
+      <AppText testID="account-username" variant="heading">{account.user.username}</AppText>
+      <AppText tone="secondary">{account.user.isGuest ? 'Guest account on this device' : 'Linked account'}</AppText>
+    </> : null}
+    <AppText testID="account-status" accessibilityLiveRegion="polite" tone={account.status === 'online' ? 'accent' : 'secondary'}>
+      {account.status === 'online' ? 'Connected' : connecting ? 'Connecting...' : account.error}
+    </AppText>
+    {account.status === 'offline' || account.status === 'error'
+      ? <Button label="Retry connection" variant="secondary" onPress={() => void account.connect()} /> : null}
+  </Card>;
 }
 
 function Preference({ label, description, value, disabled, onPress }: {
