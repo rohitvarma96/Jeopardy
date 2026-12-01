@@ -7,14 +7,23 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev" }
+      "env": {
+        "APP_BUNDLE_ID": "com.ideaverse.brainbrawlers",
+        "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev"
+      }
     },
     "preview": {
       "distribution": "internal",
-      "env": { "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev" }
+      "env": {
+        "APP_BUNDLE_ID": "com.ideaverse.brainbrawlers",
+        "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "env": {
+        "APP_BUNDLE_ID": "com.ideaverse.brainbrawlers"
+      }
     }
   }
 }

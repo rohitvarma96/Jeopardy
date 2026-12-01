@@ -13,8 +13,9 @@ otherwise the app starts a guest at once, as in Phase 4.
 
 ## 1. Decide the final app ID
 
-Pick the final iOS bundle ID and Android package (they can be the same, e.g. `com.yourstudio.brainbrawlers`).
-`com.brainbrawl.app` is QA-only. Builds read it from `APP_BUNDLE_ID` (see `app.config.js`).
+Chosen on 2026-12-01: **`com.ideaverse.brainbrawlers`** for both iOS and Android (Apple team
+JWKY66N96W). It is the default in `app.config.js` and is set as `APP_BUNDLE_ID` in every `eas.json`
+profile. `com.brainbrawl.app` was local QA only. It can still change freely until the first store release.
 
 ## 2. Apple (iPhone)
 
