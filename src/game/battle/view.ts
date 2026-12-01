@@ -5,13 +5,14 @@ import type { Difficulty } from '../types/question';
 import { isBoosterUsed } from './boosters';
 import { activationError } from './engine';
 import { baseDamageFor, isOverdrive } from './rules';
-import type {
-  AnswerOutcome,
-  BattleOutcome,
-  BattleState,
-  FighterState,
-  Resolution,
-  Side,
+import {
+  otherSide,
+  type AnswerOutcome,
+  type BattleOutcome,
+  type BattleState,
+  type FighterState,
+  type Resolution,
+  type Side,
 } from './types';
 
 export type OptionView = {
@@ -69,7 +70,10 @@ export type BoosterOptionView = {
 };
 
 export type FighterView = Pick<FighterState, 'name' | 'fighterId' | 'level' | 'hp' | 'combo' | 'bestCombo' | 'stats'> & {
+  /** Perspective side: 'player' is always the viewer, drawn on the left. */
   side: Side;
+  /** The engine seat behind this fighter. */
+  seat: Side;
   maxHp: number;
   boosterIds: readonly BoosterId[];
   usedBoosterIds: BoosterId[];
@@ -102,8 +106,8 @@ const ARMED_BY: Record<keyof FighterState['armed'], BoosterId> = {
   streakSaver: 'streak-saver',
 };
 
-function progressView(state: BattleState, side: Side) {
-  const cursor = state.cursors[side];
+function progressView(state: BattleState, seat: Side) {
+  const cursor = state.cursors[seat];
   return {
     questionNumber: cursor.index + 1,
     answered: cursor.index + (cursor.turn.status === 'final' ? 1 : 0),
@@ -111,14 +115,15 @@ function progressView(state: BattleState, side: Side) {
   };
 }
 
-function fighterView(state: BattleState, side: Side, hidden: readonly BoosterId[]): FighterView {
-  const fighter = state.fighters[side];
+function fighterView(state: BattleState, seat: Side, side: Side, hidden: readonly BoosterId[]): FighterView {
+  const fighter = state.fighters[seat];
   const armed = { ...fighter.armed };
   for (const key of Object.keys(ARMED_BY) as (keyof typeof ARMED_BY)[]) {
     if (hidden.includes(ARMED_BY[key])) armed[key] = false;
   }
   return {
     side,
+    seat,
     name: fighter.name,
     fighterId: fighter.fighterId,
     level: fighter.level,
@@ -130,19 +135,43 @@ function fighterView(state: BattleState, side: Side, hidden: readonly BoosterId[
     boosterIds: [...fighter.boosterIds],
     usedBoosterIds: fighter.boostersUsed.map((use) => use.boosterId).filter((id) => !hidden.includes(id)),
     armed,
-    progress: progressView(state, side),
+    progress: progressView(state, seat),
   };
 }
 
 /**
- * The user's perspective of the battle at `nowMs`. Never includes the correct option before the
- * user's own answer is final, the opponent's choices, its plan, or a booster the opponent used on
- * a question it is still answering.
+ * Maps an engine seat to the viewer's perspective: the viewer is always 'player' (left) and the
+ * rival always 'opponent' (right), whichever seat the viewer holds.
  */
-export function selectBattleView(state: BattleState, nowMs: number): BattleView {
+export function perspectiveSide(seat: Side, me: Side): Side {
+  return seat === me ? 'player' : 'opponent';
+}
+
+function perspectiveEvent(event: Resolution, me: Side): Resolution {
+  return {
+    ...event,
+    side: perspectiveSide(event.side, me),
+    result: { ...event.result },
+    hit: event.hit ? { ...event.hit, attacker: perspectiveSide(event.hit.attacker, me) } : null,
+  };
+}
+
+export function perspectiveOutcome(outcome: BattleOutcome | null, me: Side): BattleOutcome | null {
+  return outcome && { ...outcome, winner: outcome.winner === null ? null : perspectiveSide(outcome.winner, me) };
+}
+
+/**
+ * One seat's perspective of the battle at `nowMs`. The view's `player` is always `me` and its
+ * `opponent` the other seat, so every viewer sees their own Brawler on the left; events, hits and
+ * the outcome are mapped to that perspective. It never includes the correct option before the
+ * viewer's own answer is final, the rival's choices, its plan, or a booster the rival used on a
+ * question it is still answering. It is the per-player filter for local and online play.
+ */
+export function selectBattleView(state: BattleState, nowMs: number, me: Side = 'player'): BattleView {
   const live = state.phase === 'live';
-  const own = state.cursors.player;
-  const rival = state.cursors.opponent.turn;
+  const rivalSeat = otherSide(me);
+  const own = state.cursors[me];
+  const rival = state.cursors[rivalSeat].turn;
   const hiddenOpponent = rival.status === 'answering' && rival.booster ? [rival.booster] : [];
 
   let question: QuestionView | null = null;
@@ -178,7 +207,7 @@ export function selectBattleView(state: BattleState, nowMs: number): BattleView 
     };
   }
 
-  const player = state.fighters.player;
+  const player = state.fighters[me];
   const canAct = question !== null && question.status === 'answering' && question.remainingMs > 0;
 
   return {
@@ -186,11 +215,11 @@ export function selectBattleView(state: BattleState, nowMs: number): BattleView 
     questionCount: state.rules.questionCount,
     questionNumber: own.index + 1,
     categoryId: own.turn.question.categoryId,
-    player: fighterView(state, 'player', []),
-    opponent: fighterView(state, 'opponent', hiddenOpponent),
+    player: fighterView(state, me, 'player', []),
+    opponent: fighterView(state, rivalSeat, 'opponent', hiddenOpponent),
     question,
     waiting: live && own.done,
-    events: state.log.map((event) => ({ ...event, result: { ...event.result }, hit: event.hit ? { ...event.hit } : null })),
+    events: state.log.map((event) => perspectiveEvent(event, me)),
     boosters: player.boosterIds.map((id) => {
       const booster = getBooster(id);
       const armedKey = (Object.keys(ARMED_BY) as (keyof typeof ARMED_BY)[]).find((key) => ARMED_BY[key] === id);
@@ -200,9 +229,9 @@ export function selectBattleView(state: BattleState, nowMs: number): BattleView 
         effect: booster.effect,
         used: isBoosterUsed(player, id),
         armed: armedKey ? player.armed[armedKey] : false,
-        canActivate: canAct && activationError(state, 'player', id) === null,
+        canActivate: canAct && activationError(state, me, id) === null,
       };
     }),
-    outcome: state.outcome,
+    outcome: perspectiveOutcome(state.outcome, me),
   };
 }

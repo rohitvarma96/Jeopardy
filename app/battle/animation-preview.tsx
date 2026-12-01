@@ -23,7 +23,8 @@ export default function AnimationPreview() {
   const [reduced, setReduced] = useState(false);
   const { enabled: motionEnabled, ready: motionReady } = useSceneMotion(reduced);
   const preview = ANIMATION_PREVIEWS[fixture ?? 0];
-  const view = {
+  // Seat fixtures show one real exchange from each seat, so they keep their own Brawlers.
+  const view = preview.seat ? preview.view : {
     ...preview.view,
     player: { ...preview.view.player, fighterId: fighters.player },
     opponent: { ...preview.view.opponent, fighterId: fighters.opponent },

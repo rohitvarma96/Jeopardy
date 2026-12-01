@@ -17,8 +17,10 @@ import {
  * Motion Workbench and the tests all see the same frame for the same time. Coordinates are the
  * Brawler's stage pixels; anything held by the body goes through the body transform first.
  *
- * The opponent is imaginary and always stands on the Brawler's right (see `opponentSpot`): every
- * attack is launched toward it, or takes effect at it.
+ * The opponent is imaginary and stands on the Brawler's right (see `opponentSpot`): every attack is
+ * launched toward it, or takes effect at it. In battle a Brawler can face left instead: the public
+ * draw functions take a `Facing` and then draw inside a scale(-1, 1) about the attacker (see
+ * `beginFacing`). Nothing here draws text, so lettering never reads backwards.
  */
 type Point = { x: number; y: number };
 /** The part of the canvas the player can see, in the Brawler's stage pixels. */
@@ -101,6 +103,30 @@ function aboveGround(canvas: SkCanvas, floor = GROUND) {
   'worklet';
   canvas.save();
   canvas.clipRect(Skia.XYWHRect(-2000, -2000, 5000, floor + 2000), ClipOp.Intersect, true);
+}
+
+/** Which way an attack faces: 1 = the rival stands on the right (home stage, left battle seat), -1 = on the left. */
+export type Facing = 1 | -1;
+
+/**
+ * Starts drawing for an attacker facing `direction`. Facing left, everything until `endFacing` is
+ * drawn inside a scale(-1, 1) about the attacker's own centre line `pivotX` (stage px), and the
+ * returned visible area is mirrored to match, so the rival still stands inside the canvas.
+ * Effects mirror; STRIKE/BLOCK/KO lettering and damage numbers are drawn outside any flip.
+ */
+export function beginFacing(canvas: SkCanvas, direction: Facing, pivotX: number, view: View): View {
+  'worklet';
+  if (direction === 1) return view;
+  canvas.save();
+  canvas.translate(pivotX, 0);
+  canvas.scale(-1, 1);
+  canvas.translate(-pivotX, 0);
+  return { left: 2 * pivotX - view.right, right: 2 * pivotX - view.left, top: view.top };
+}
+
+export function endFacing(canvas: SkCanvas, direction: Facing) {
+  'worklet';
+  if (direction === -1) canvas.restore();
 }
 
 /**
@@ -568,14 +594,16 @@ function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
 }
 
 /** One frame of a home rig's attack, in stage coordinates. Nothing is drawn outside the attack. */
-export function drawHomeRigAttack(canvas: SkCanvas, fighter: HomeRigFighter, pose: HomeRigPose, view: View) {
+export function drawHomeRigAttack(canvas: SkCanvas, fighter: HomeRigFighter, pose: HomeRigPose, view: View, direction: Facing = 1) {
   'worklet';
   const t = pose.attack;
   if (t < 0) return;
-  if (fighter === 'sylva') thornVolley(canvas, t, pose, view);
-  else if (fighter === 'titan') bulwarkSlam(canvas, t, pose, view);
-  else if (fighter === 'ember') solarLance(canvas, t, pose, view);
-  else cryoLock(canvas, t, pose, view);
+  const seen = beginFacing(canvas, direction, HOME_RIG_ART[fighter].stage.width / 2, view);
+  if (fighter === 'sylva') thornVolley(canvas, t, pose, seen);
+  else if (fighter === 'titan') bulwarkSlam(canvas, t, pose, seen);
+  else if (fighter === 'ember') solarLance(canvas, t, pose, seen);
+  else cryoLock(canvas, t, pose, seen);
+  endFacing(canvas, direction);
 }
 
 // ----------------------------------------------------------------------------------------------
@@ -643,7 +671,7 @@ function crescent(canvas: SkCanvas, at: Point, heading: number, radius: number, 
   for (let i = 1; i < edge.length; i++) line(canvas, edge[i - 1], edge[i], 1.6, '#FFFFFF', alpha * Math.sin(i / 8 * Math.PI));
 }
 
-export function drawNightbladeAttack(canvas: SkCanvas, pose: NightbladePose, view: View) {
+function nightbladeAttack(canvas: SkCanvas, pose: NightbladePose, view: View) {
   'worklet';
   const red = '#FF2A4A', hot = '#FFD2CB', white = '#FFFFFF';
   // Both painted crescents glow and breathe.
@@ -747,21 +775,27 @@ export function drawNightbladeAttack(canvas: SkCanvas, pose: NightbladePose, vie
   }
 }
 
+/** One frame of Nightblade's crescents and attack, facing `direction`. */
+export function drawNightbladeAttack(canvas: SkCanvas, pose: NightbladePose, view: View, direction: Facing = 1) {
+  'worklet';
+  const seen = beginFacing(canvas, direction, NIGHTBLADE_ART.stage.width / 2, view);
+  nightbladeAttack(canvas, pose, seen);
+  endFacing(canvas, direction);
+}
+
 // ----------------------------------------------------------------------------------------------
 // Astral Sage — Constellation Strike: once Aayush's constellation has formed, its five stars shoot
 // across and strike the opponent. Coordinates are Sage's 560 x 1000 rig pixels.
 
 const SAGE_STARS = [{ x: 374, y: 168 }, { x: 430, y: 121 }, { x: 504, y: 155 }, { x: 474, y: 211 }, { x: 414, y: 202 }];
-/** Sage's right edge and floor in rig pixels. */
-const SAGE_FIGURE = { right: 500, floor: 1000 };
+/** Sage's right edge, floor and rig width in rig pixels. */
+const SAGE_FIGURE = { right: 500, floor: 1000, width: 560 };
 export const SAGE_STRIKE = { launch: 1760, stagger: 50, flight: 230 } as const;
 /** Where each star lands on the opponent, from their chest, scattered over the upper body. */
 const SAGE_HITS = [{ x: -24, y: -70 }, { x: 22, y: -150 }, { x: 30, y: 10 }, { x: -30, y: 60 }, { x: 4, y: -20 }];
 
-/** One frame of the strike at `t` ms into Sage's signature (-1 outside it). */
-export function drawSageStrike(canvas: SkCanvas, t: number, view: View) {
+function sageStrike(canvas: SkCanvas, t: number, view: View) {
   'worklet';
-  if (t < SAGE_STRIKE.launch) return;
   const violet = '#A78CFF', core = '#F6F0FF', opponent = opponentSpot(SAGE_FIGURE.right, SAGE_FIGURE.floor, view);
   for (let i = 0; i < SAGE_STARS.length; i++) {
     const star = SAGE_STARS[i], l = t - SAGE_STRIKE.launch - i * SAGE_STRIKE.stagger;
@@ -783,4 +817,13 @@ export function drawSageStrike(canvas: SkCanvas, t: number, view: View) {
   }
   const p = span(t, SAGE_STRIKE.launch + 4 * SAGE_STRIKE.stagger + SAGE_STRIKE.flight, 2500);
   if (p > 0 && p < 1) glow(canvas, opponent.x, opponent.chest, 60 + 120 * easeOut(p), violet, .7 * (1 - p));
+}
+
+/** One frame of the strike at `t` ms into Sage's signature (-1 outside it), facing `direction`. */
+export function drawSageStrike(canvas: SkCanvas, t: number, view: View, direction: Facing = 1) {
+  'worklet';
+  if (t < SAGE_STRIKE.launch) return;
+  const seen = beginFacing(canvas, direction, SAGE_FIGURE.width / 2, view);
+  sageStrike(canvas, t, seen);
+  endFacing(canvas, direction);
 }

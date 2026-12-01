@@ -193,6 +193,26 @@ tests/battle/balance.test.ts runs a small slice in Jest.
 - Results show victory, defeat, draw and forfeit, with "Decision on health /
   correct answers / speed" or "Knockout". Career counts draws separately.
 
+### Mirrored perspective (online Phase 3)
+- `selectBattleView(state, nowMs, me)` builds one seat's view. Its `player` is
+  always the viewer (drawn on the left) and its `opponent` the other seat (on
+  the right), whichever engine seat the viewer holds. Each fighter view carries
+  its engine `seat`. Event sides, hit attackers and the winner are mapped to
+  that perspective; question keys, numbers and HP are not. Practice uses
+  `me = 'player'`, which is the identity; online play passes the client's seat.
+- The combat stage already faces each actor toward the rival
+  (`combatGeometry.ts` `direction`, the `scaleX` in `CombatStage.tsx`), so a hit
+  flies left-to-right from the attacker's seat and right-to-left from the
+  target's.
+- The signature effects in src/components/world/attack-fx.ts take a `Facing`
+  (1 or -1). Facing left, they draw inside a scale(-1, 1) about the attacker's
+  centre line, with the visible area mirrored so the rival stays on screen.
+  They draw no text. STRIKE/BLOCK/KO lettering and damage numbers are React
+  Native views outside any flip, so text never reads backwards.
+- Dev check: Combat atelier (`/battle/animation-preview`), Battle fixtures,
+  "Mirror / seat 1 view" and "Mirror / seat 2 view" show one real engine
+  exchange from both seats.
+
 ### Actions, questions and visibility
 - Answers and boosters carry the `questionKey` (`q1`..`q15`) they target. A
   key for a question that already ended returns `stale-question`; the next
