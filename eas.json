@@ -5,6 +5,7 @@
   },
   "build": {
     "development": {
+      "node": "24.13.0",
       "developmentClient": true,
       "distribution": "internal",
       "env": {
@@ -16,6 +17,7 @@
       }
     },
     "preview": {
+      "node": "24.13.0",
       "distribution": "internal",
       "env": {
         "APP_BUNDLE_ID": "com.ideaverse.brainbrawlers",
@@ -26,6 +28,7 @@
       }
     },
     "production": {
+      "node": "24.13.0",
       "autoIncrement": true,
       "env": {
         "APP_BUNDLE_ID": "com.ideaverse.brainbrawlers",
