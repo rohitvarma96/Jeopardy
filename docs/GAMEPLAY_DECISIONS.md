@@ -190,6 +190,13 @@ tests/battle/balance.test.ts runs a small slice in Jest.
   overlap play back to back, at least 180 ms after the previous contact, on one
   continuous clock. A strike queued more than 1.5 s behind its event skips its
   wind-up. HP bars drop on contact. None of this gates input or the battle clock.
+- The combat clock follows wall time from each window's first arrival. It never reads a shared
+  value back right after writing one (Reanimated applies JS writes later, on the UI thread), so
+  every exchange and the KO dissolve play their full length (fixed 2026-12-02).
+- The arena keeps one size for the whole match. Every prompt reserves three lines (the bank's
+  longest is 83 characters), a rejected action's message replaces the status line instead of adding
+  one, and at the end the arena holds its last size while the result panel (with View result)
+  takes the question's place.
 - Results show victory, defeat, draw and forfeit, with "Decision on health /
   correct answers / speed" or "Knockout". Career counts draws separately.
 

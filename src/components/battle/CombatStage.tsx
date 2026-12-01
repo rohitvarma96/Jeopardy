@@ -31,7 +31,12 @@ export { actorPosition, type StageGeometry } from './combatGeometry';
 /**
  * Drives one exchange window. The clock restarts only when `clockKey` changes; when a window grows
  * (a queued strike joins) it keeps running from where it is to the new end. With a wall-clock
- * `startMs`, a fresh clock starts at `now - startMs`, so a late mount never replays old strikes.
+ * `startMs`, the clock always sits at `now - startMs`, so a late mount never replays old strikes.
+ *
+ * Writes to a shared value from JS are asynchronous (scheduled on the UI thread) while reads are
+ * synchronous, so the clock position is worked out here in JS and never read back after a write:
+ * reading it straight after a reset returns the previous window's end, which squeezed every
+ * exchange after the first into a flicker and skipped the KO dissolve.
  */
 export function useCombatClock(presentation: CombatPresentation, motionEnabled: boolean, motionReady = true): CombatClock {
   const elapsed = useSharedValue(0);
@@ -42,12 +47,15 @@ export function useCombatClock(presentation: CombatPresentation, motionEnabled: 
   const context = useRef<{ key: string | null; started: boolean; settled: boolean }>({ key: null, started: false, settled: false });
   useEffect(() => {
     cancelAnimation(elapsed);
-    if (context.current.key !== key) {
-      context.current = { key, started: false, settled: false };
-      elapsed.set(startMs === undefined ? 0 : Math.min(endMs, Math.max(0, Date.now() - startMs)));
-    }
+    const fresh = context.current.key !== key;
+    if (fresh) context.current = { key, started: false, settled: false };
+    // Where the clock should be now: wall time into the window when known; otherwise 0 for a new
+    // window, or the live position for a growing one (nothing was written yet in this run).
+    const wall = startMs === undefined ? null : Math.min(endMs, Math.max(0, Date.now() - startMs));
+    const from = wall ?? (fresh ? 0 : Math.min(endMs, elapsed.get()));
     if (!motionReady) {
       if (context.current.started) { context.current.settled = true; elapsed.set(endMs); }
+      else if (fresh) elapsed.set(from);
     } else if (!motionEnabled) {
       context.current.settled = true;
       elapsed.set(endMs);
@@ -55,8 +63,14 @@ export function useCombatClock(presentation: CombatPresentation, motionEnabled: 
       elapsed.set(endMs);
     } else {
       context.current.started = true;
-      const remaining = Math.max(0, endMs - elapsed.get());
-      elapsed.set(remaining > 0 ? withTiming(endMs, { duration: remaining, easing: Easing.linear }) : endMs);
+      const remaining = endMs - from;
+      if (remaining > 0) {
+        // Both writes run on the UI thread in this order: place the clock, then animate from there.
+        elapsed.set(from);
+        elapsed.set(withTiming(endMs, { duration: remaining, easing: Easing.linear }));
+      } else {
+        elapsed.set(endMs);
+      }
     }
     return () => cancelAnimation(elapsed);
   }, [key, endMs, startMs, elapsed, motionEnabled, motionReady]);

@@ -1,12 +1,13 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { AppState, StyleSheet } from 'react-native';
 import * as ReactNative from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PROMPT_LINES } from '../../src/components/battle/BattleQuestion';
 import { BattleScreen } from '../../src/components/battle/BattleScreen';
 import { useBattleStore } from '../../src/features/battle/store';
-import { manualBattle } from './helpers';
+import { manualBattle, ok } from './helpers';
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -92,4 +93,33 @@ test('50:50 keeps removed answers visible and disables further boosters without 
   expect(screen.getAllByRole('button', { name: /removed by 50:50/ })).toHaveLength(2);
   expect(screen.getByTestId('booster-extra-time').props.accessibilityState.disabled).toBe(true);
   expect(screen.getByTestId('booster-50-50').props.accessibilityLabel).toContain('used');
+});
+
+test('every prompt reserves three lines, so the arena keeps one size from question to question', async () => {
+  await openBattle();
+  const prompt = StyleSheet.flatten(screen.getByTestId('question-prompt').props.style);
+  expect(prompt.minHeight).toBe(prompt.lineHeight * PROMPT_LINES);
+});
+
+test('a rejected action shows in the status row instead of adding a row', async () => {
+  await openBattle();
+  await act(() => useBattleStore.setState({ error: { code: 'booster-window', message: 'Boosters must be used while your question is open.' } }));
+  const status = screen.getByTestId('question-status');
+  expect(status.props.children).toBe('Boosters must be used while your question is open.');
+  expect(status.props.accessibilityRole).toBe('alert');
+  // Shown once, inside the status row: no extra row pushes the arena around.
+  expect(screen.getAllByText('Boosters must be used while your question is open.')).toHaveLength(1);
+  expect(within(screen.getByTestId('battle-status')).getByText('Boosters must be used while your question is open.')).toBeTruthy();
+});
+
+test('at the knockout the arena holds its size and View result sits in the end panel', async () => {
+  await openBattle();
+  await fireEvent(screen.getByTestId('battle-arena-region'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 366, height: 204 } } });
+  const battle = useBattleStore.getState().battle!;
+  await act(() => useBattleStore.setState({ battle: ok(battle, { type: 'forfeit', side: 'opponent', atMs: 1 }), nowMs: 1 }));
+  const arena = StyleSheet.flatten(screen.getByTestId('battle-arena-region').props.style);
+  expect(arena).toMatchObject({ height: 204, flexGrow: 0, flexShrink: 0 });
+  expect(arena.maxHeight).toBeUndefined();
+  expect(screen.getByRole('button', { name: 'View result' })).toBeTruthy();
+  expect(within(screen.getByTestId('battle-status')).queryByRole('button')).toBeNull();
 });

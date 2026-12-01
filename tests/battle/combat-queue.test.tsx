@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { renderHook } from '@testing-library/react-native';
+import { useRef } from 'react';
 import * as Reanimated from 'react-native-reanimated';
 
 import { ANIMATION_PREVIEWS } from '../../src/components/battle/animationPreviews';
@@ -89,7 +90,7 @@ describe('combat event queue', () => {
 });
 
 describe('combat clock', () => {
-  test('a growing window keeps its clock running; a new window restarts it', async () => {
+  test('a growing window keeps its clock on wall time; a new window restarts it', async () => {
     jest.useFakeTimers();
     jest.setSystemTime(0);
     const timing = jest.spyOn(Reanimated, 'withTiming');
@@ -99,12 +100,53 @@ describe('combat clock', () => {
     const hook = await renderHook<ReturnType<typeof useCombatClock>, { presentation: typeof one }>(
       ({ presentation }) => useCombatClock(presentation, true), { initialProps: { presentation: one } });
     expect(lastClockTiming(timing)).toEqual({ to: one.endMs, duration: one.endMs });
+    // 400 ms later the rival's strike joins: the clock carries on from 400 ms to the new end.
+    jest.setSystemTime(400);
     await hook.rerender({ presentation: two });
-    // Continues from where the clock is (the mock completes timings at once) to the new end.
-    expect(lastClockTiming(timing)).toEqual({ to: two.endMs, duration: two.endMs - one.endMs });
+    expect(lastClockTiming(timing)).toEqual({ to: two.endMs, duration: two.endMs - 400 });
+    jest.setSystemTime(60_000);
     const fresh = battlePresentation(strikes(2), false, { 'player-q1': 0, 'opponent-q1': 60_000 });
     await hook.rerender({ presentation: fresh });
     expect(lastClockTiming(timing)).toEqual({ to: fresh.endMs, duration: fresh.endMs });
+  });
+
+  test('every exchange plays in full, although shared-value writes reach the UI thread later', async () => {
+    // Like the native runtime: set() is queued for the UI thread, get() reads what the UI has.
+    const queues: { ui: unknown; queue: unknown[] }[] = [];
+    jest.spyOn(Reanimated, 'useSharedValue').mockImplementation(function useNativeLikeSharedValue(initial: unknown) {
+      const ref = useRef<{ ui: unknown; queue: unknown[] } | null>(null);
+      if (!ref.current) {
+        ref.current = { ui: initial, queue: [] };
+        queues.push(ref.current);
+      }
+      const state = ref.current;
+      const write = (value: unknown) => { state.queue.push(value); };
+      return { get: () => state.ui, set: write, get value() { return state.ui; }, set value(next) { write(next); } } as never;
+    } as never);
+    const uiThreadRuns = () => queues.forEach((state) => {
+      if (state.queue.length) state.ui = state.queue[state.queue.length - 1];
+      state.queue = [];
+    });
+    jest.useFakeTimers();
+    jest.setSystemTime(0);
+    const timing = jest.spyOn(Reanimated, 'withTiming');
+    const first = battlePresentation(strikes(1), false, { 'player-q1': 0 });
+    const hook = await renderHook<ReturnType<typeof useCombatClock>, { presentation: typeof first }>(
+      ({ presentation }) => useCombatClock(presentation, true), { initialProps: { presentation: first } });
+    expect(lastClockTiming(timing)).toEqual({ to: first.endMs, duration: first.endMs });
+    uiThreadRuns(); // The first exchange plays out: the UI clock now sits at its end.
+
+    // Seconds later two strikes land: the new window must play its whole length, not the leftover
+    // between the old end and the new one (which once squeezed it into a flicker or skipped it).
+    jest.setSystemTime(5_000);
+    const second = battlePresentation(strikes(3), false, { 'player-q1': 0, 'opponent-q1': 5_000, 'player-q2': 5_000 });
+    expect(second.clockKey).not.toBe(first.clockKey);
+    expect(second.endMs).toBeGreaterThan(first.endMs);
+    const clockCalls = () => timing.mock.calls.filter((call) => (call[1] as { duration?: number } | undefined)?.duration !== BATTLE_IDLE_PERIOD_MS).length;
+    const before = clockCalls();
+    await hook.rerender({ presentation: second });
+    expect(clockCalls()).toBe(before + 1);
+    expect(lastClockTiming(timing)).toEqual({ to: second.endMs, duration: second.endMs });
   });
 
   test('a late mount picks the window up at wall time instead of replaying it', async () => {

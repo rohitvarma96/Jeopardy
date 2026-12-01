@@ -52,6 +52,7 @@ export function BattleScreen() {
   const error = useBattleStore((state) => state.error);
   const arrivals = useBattleStore((state) => state.arrivals);
   const [confirming, setConfirming] = useState(false);
+  const [arenaHeight, setArenaHeight] = useState<number | null>(null);
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const usableHeight = window.height - insets.top - insets.bottom;
@@ -79,6 +80,11 @@ export function BattleScreen() {
   );
 
   const question = view.question;
+  // The arena keeps one size for the whole match; at the end it holds that size so the KO plays
+  // in the same frame instead of jumping as the question card gives way to the result panel.
+  const arenaStyle = view.outcome && arenaHeight !== null
+    ? { height: arenaHeight, flexGrow: 0, flexShrink: 0 }
+    : { maxHeight: Math.max(110, usableHeight * 0.32) };
   const compact = usableHeight < 700 || window.fontScale > 1.15 || (question?.prompt.length ?? 0) > 115;
   const names = { player: 'You', opponent: view.opponent.name };
 
@@ -92,7 +98,8 @@ export function BattleScreen() {
             else { leaveBattle(); router.replace(routes.arena); }
           }} />
         {/* One stable layout: the exchange plays in the arena above the question, which stays put and reveals in place. */}
-        <View testID="battle-arena-region" style={[styles.arena, { maxHeight: Math.max(110, usableHeight * 0.32) }]}>
+        <View testID="battle-arena-region" style={[styles.arena, arenaStyle]}
+          onLayout={(event) => { if (!view.outcome) setArenaHeight(event.nativeEvent.layout.height); }}>
           <BattleScene view={view} arrivals={arrivals} motionEnabled={motionEnabled} motionReady={motionReady} fill />
         </View>
         {question ? <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : (
@@ -103,14 +110,14 @@ export function BattleScreen() {
             <AppText style={styles.center} tone="secondary">
               {view.outcome ? endText(view.outcome, names) : null}
             </AppText>
+            {view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} /> : null}
           </View>
         )}
+        {/* One fixed-height row: status, or a rejected action's message in its place. */}
         <View testID="battle-status" style={[styles.status, compact && styles.compactStatus]}>
-          {view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} />
-            : question ? <QuestionStatus view={view} question={question} /> : null}
+          {question ? <QuestionStatus view={view} question={question} error={error?.message ?? null} /> : null}
           <ResolutionAnnouncement view={view} />
         </View>
-        {error ? <AppText accessibilityRole="alert" style={styles.error}>{error.message}</AppText> : null}
         <BoosterDock view={view} motionEnabled={motionEnabled} condensed={usableHeight < 620 || window.fontScale > 1.15} />
       </View>
       {confirming && playing ? (
@@ -149,14 +156,15 @@ function ResolutionAnnouncement({ view }: { view: BattleView }) {
   </View>;
 }
 
-function QuestionStatus({ view, question }: { view: BattleView; question: QuestionView }) {
-  const text = view.waiting ? `Waiting for rival · ${progressLabel(view.opponent, view.questionCount)}`
+function QuestionStatus({ view, question, error }: { view: BattleView; question: QuestionView; error: string | null }) {
+  const text = error ?? (view.waiting ? `Waiting for rival · ${progressLabel(view.opponent, view.questionCount)}`
     : question.status === 'answered' ? 'Answer locked'
-      : question.remainingMs <= 0 ? "Time's up" : 'Choose your answer';
+      : question.remainingMs <= 0 ? "Time's up" : 'Choose your answer');
   return (
     <View style={styles.statusRow}>
-      <AppText testID="question-status" accessibilityLiveRegion="polite" variant="caption" maxFontSizeMultiplier={1.3}
-        tone="secondary" style={styles.statusText}>{text}</AppText>
+      <AppText testID="question-status" accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
+        variant="caption" maxFontSizeMultiplier={1.3} numberOfLines={1}
+        tone="secondary" style={[styles.statusText, error !== null && styles.error]}>{text}</AppText>
     </View>
   );
 }

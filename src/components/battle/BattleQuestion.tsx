@@ -16,6 +16,11 @@ import { FeedbackPulse } from './FeedbackPulse';
 export const ANSWER_FLASH_MS = 350;
 /** The next question slides in over this long. */
 export const QUESTION_SLIDE_MS = 180;
+/**
+ * Every prompt reserves this many lines, so the card (and the arena above it) keep one size from
+ * question to question instead of rescaling the Brawlers whenever a prompt wraps differently.
+ */
+export const PROMPT_LINES = 3;
 
 export function BattleQuestion({ question, compact, motionEnabled }: {
   question: QuestionView; compact: boolean; motionEnabled: boolean;
@@ -108,8 +113,8 @@ const styles = StyleSheet.create({
   category: { flex: 1, fontSize: 11, lineHeight: 16, letterSpacing: 0.5 },
   clock: { fontSize: 14, lineHeight: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
   urgent: { color: colors.damage },
-  prompt: { fontSize: 21, lineHeight: 27, fontWeight: '700' },
-  compactPrompt: { fontSize: 18, lineHeight: 23 },
+  prompt: { fontSize: 21, lineHeight: 27, minHeight: 27 * PROMPT_LINES, fontWeight: '700' },
+  compactPrompt: { fontSize: 18, lineHeight: 23, minHeight: 23 * PROMPT_LINES },
   options: { gap: 6 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '2%' },
   gridSlot: { width: '49%' },
