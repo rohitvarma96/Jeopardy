@@ -40,14 +40,13 @@ export function battlePresentation(view: BattleView, outcomeOnly = false): Comba
       else commands[cue.target].push({ action: 'knockback', atMs: cue.contactMs });
     }
   }
-  if (view.outcome?.reason === 'knockout') {
+  if (view.outcome?.reason === 'knockout' && view.outcome.winner) {
     const loser = otherSide(view.outcome.winner);
     if (defeats[loser] === undefined) defeats[loser] = outcomeOnly ? -KO_END_MS : 0;
   }
   for (const side of SIDES) commands[side].sort((a, b) => a.atMs - b.atMs);
-  // A reveal shares its question's key, so the phase must be part of the presentation key: the
-  // stage only redraws (and the clock only restarts) when this key changes.
-  const moment = view.reveal ? `reveal-${view.reveal.key}` : `ask-${view.question?.key ?? view.questionNumber}`;
+  // The stage only redraws (and the clock only restarts) when this key changes: on every new event.
+  const moment = `events-${view.events.length}`;
   return {
     key: `${moment}-${view.outcome?.atMs ?? 'active'}-${outcomeOnly}`,
     fighters, commands, cues, defeats, endMs: duration(commands, cues, defeats), finished: view.outcome !== null,

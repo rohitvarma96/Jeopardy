@@ -33,6 +33,8 @@ export function defensivePassiveReduction(rules: BattleRules, fighterId: Fighter
 
 export type AttackInput = {
   rules: BattleRules;
+  /** Tier base for the attacker's own question number (see `baseDamageFor`). */
+  baseDamage: number;
   elapsedMs: number;
   timeMs: number;
   attacker: { fighterId: FighterId; passiveUsed: boolean; doubleDamageArmed: boolean };
@@ -52,12 +54,12 @@ export type AttackBreakdown = {
 };
 
 /**
- * One attack event: raw = base (x Double Damage) + speed + attacker passive; then Mind Shield
+ * One attack event: raw = tier base (x Double Damage) + speed + attacker passive; then Mind Shield
  * blocks it entirely, else Bulwark, then HP (never below 0).
  */
-export function calculateAttack({ rules, elapsedMs, timeMs, attacker, defender }: AttackInput): AttackBreakdown {
+export function calculateAttack({ rules, baseDamage, elapsedMs, timeMs, attacker, defender }: AttackInput): AttackBreakdown {
   const doubled = attacker.doubleDamageArmed;
-  const base = doubled ? rules.baseDamage * rules.doubleDamageMultiplier : rules.baseDamage;
+  const base = doubled ? baseDamage * rules.doubleDamageMultiplier : baseDamage;
   const speed = speedBonus(elapsedMs, timeMs, rules.speedBonusMax);
   const passiveBonus = offensivePassiveBonus(rules, attacker.fighterId, attacker.passiveUsed, elapsedMs, timeMs);
   const raw = base + speed + passiveBonus;

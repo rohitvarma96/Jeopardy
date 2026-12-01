@@ -25,8 +25,13 @@ export type BattleSetup = {
 };
 
 export type AnswerOutcome = 'correct' | 'wrong' | 'timeout';
-/** HP-lead and sudden-death reasons remain readable in previously saved match history. */
-export type EndReason = 'knockout' | 'hp-lead' | 'sudden-death' | 'forfeit';
+/**
+ * How a match ended. `decision` and `draw` are reached when nobody is knocked out by the last
+ * question. HP-lead and sudden-death reasons remain readable in previously saved match history.
+ */
+export type EndReason = 'knockout' | 'decision' | 'draw' | 'forfeit' | 'hp-lead' | 'sudden-death';
+/** Tiebreak ladder step that settled a decision: higher HP, then more correct, then faster correct. */
+export type Tiebreak = 'hp' | 'correct' | 'speed';
 
 export type Attempt = { optionIndex: number; atMs: number; correct: boolean };
 
@@ -35,8 +40,13 @@ export type AiStep =
   | { atMs: number; type: 'booster'; boosterId: BoosterId }
   | { atMs: number; type: 'answer'; optionIndex: number };
 
+/** One side's attempt at one question. Each side opens, answers and times out on its own clock. */
 export type SideTurn = {
+  key: string;
   question: PreparedQuestion;
+  openedAtMs: number;
+  /** Base timer; also the speed-bonus window. Extra Time only moves `deadlineMs`. */
+  timeMs: number;
   deadlineMs: number;
   status: 'answering' | 'final';
   removed: number[];
@@ -48,15 +58,29 @@ export type SideTurn = {
   aiCursor: number;
 };
 
-export type QuestionTurn = {
-  key: string;
-  openedAtMs: number;
-  /** Base timer; also the speed-bonus window. Extra Time only moves a side's deadline. */
-  timeMs: number;
-  sides: Record<Side, SideTurn>;
+/** A side's own-pace position in the shared question order. */
+export type SideCursor = {
+  /** Zero-based index of `turn` in the shared question order. */
+  index: number;
+  /** The side's open question, or the one it just finished while its next question is pending. */
+  turn: SideTurn;
+  /** When the side's next question opens: set once `turn` is final and more questions remain. */
+  opensAtMs: number | null;
+  /** Final on the last question; the side waits for the rival. */
+  done: boolean;
 };
 
 export type BoosterUse = { boosterId: BoosterId; questionKey: string; atMs: number };
+
+export type FighterStats = {
+  correct: number;
+  wrong: number;
+  timeouts: number;
+  damageDealt: number;
+  attacksBlocked: number;
+  /** Summed time from opening to answer over correct answers; the last tiebreak before a draw. */
+  correctTimeMs: number;
+};
 
 export type FighterState = Combatant & {
   hp: number;
@@ -65,11 +89,12 @@ export type FighterState = Combatant & {
   boostersUsed: BoosterUse[];
   armed: { doubleDamage: boolean; mindShield: boolean; streakSaver: boolean };
   passiveUsed: boolean;
-  stats: { correct: number; wrong: number; timeouts: number; damageDealt: number; attacksBlocked: number };
+  stats: FighterStats;
 };
 
 export type Hit = {
   attacker: Side;
+  /** Tier base for the attacker's question, doubled when Double Damage was armed. */
   base: number;
   doubled: boolean;
   speedBonus: number;
@@ -78,8 +103,6 @@ export type Hit = {
   blocked: boolean;
   bulwarkReduction: number;
   damage: number;
-  /** The match had already ended earlier in the same resolution. */
-  void: boolean;
   targetHp: number;
 };
 
@@ -90,14 +113,23 @@ export type SideResult = {
   boosterId: BoosterId | null;
 };
 
+/** One side finishing one question: its result and, for a correct answer, the attack it made. */
 export type Resolution = {
   key: string;
+  side: Side;
   atMs: number;
-  results: Partial<Record<Side, SideResult>>;
-  hits: Hit[];
+  result: SideResult;
+  hit: Hit | null;
 };
 
-export type BattleOutcome = { winner: Side; reason: EndReason; atMs: number };
+export type BattleOutcome = {
+  /** `null` only for a draw. */
+  winner: Side | null;
+  reason: EndReason;
+  atMs: number;
+  /** For a decision: the tiebreak step that separated the players. */
+  decidedBy?: Tiebreak;
+};
 
 /** Ordered pool; question n uses pool[n % length] with a fresh option shuffle. */
 export type MatchQuestions = readonly Question[];
@@ -108,28 +140,27 @@ export type BattleState = {
   /** 'ai' runs the deterministic mock opponent; 'manual' accepts actions for both sides. */
   control: 'ai' | 'manual';
   questions: MatchQuestions;
-  firstInitiative: Side;
   startedAtMs: number;
   nowMs: number;
-  questionIndex: number;
-  phase: 'open' | 'resolved' | 'finished';
-  turn: QuestionTurn | null;
+  phase: 'live' | 'finished';
+  cursors: Record<Side, SideCursor>;
   fighters: Record<Side, FighterState>;
+  /** Per-side events in the order they happened. */
   log: Resolution[];
   outcome: BattleOutcome | null;
 };
 
 export type BattleAction =
-  | { type: 'answer'; side: Side; optionIndex: number; atMs: number }
-  | { type: 'activateBooster'; side: Side; boosterId: BoosterId; atMs: number }
+  | { type: 'answer'; side: Side; questionKey: string; optionIndex: number; atMs: number }
+  | { type: 'activateBooster'; side: Side; questionKey: string; boosterId: BoosterId; atMs: number }
   | { type: 'tick'; atMs: number }
-  | { type: 'advance'; atMs: number }
   | { type: 'forfeit'; side: Side; atMs: number };
 
 export type BattleErrorCode =
   | 'invalid-time'
   | 'match-finished'
   | 'no-open-question'
+  | 'stale-question'
   | 'opponent-is-ai'
   | 'already-answered'
   | 'invalid-option'
@@ -138,8 +169,7 @@ export type BattleErrorCode =
   | 'booster-unavailable'
   | 'booster-used'
   | 'booster-limit'
-  | 'booster-window'
-  | 'not-resolved';
+  | 'booster-window';
 
 export type BattleError = { code: BattleErrorCode; message: string };
 

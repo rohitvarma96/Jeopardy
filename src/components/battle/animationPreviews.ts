@@ -1,51 +1,50 @@
-import type { BattleView, Hit, Side } from '../../game/battle';
+import type { BattleView, Hit, Resolution, Side } from '../../game/battle';
 
 const fighter = (side: Side): BattleView['player'] => ({
   side, fighterId: side === 'player' ? 'arcane' : 'shadow', name: side === 'player' ? 'You' : 'Nightblade',
   level: 3, hp: 100, maxHp: 100, combo: 0, bestCombo: 0,
-  stats: { correct: 0, wrong: 0, timeouts: 0, damageDealt: 0, attacksBlocked: 0 },
+  stats: { correct: 0, wrong: 0, timeouts: 0, damageDealt: 0, attacksBlocked: 0, correctTimeMs: 0 },
   boosterIds: ['50-50', 'extra-time', 'mind-shield'], usedBoosterIds: [],
   armed: { doubleDamage: false, mindShield: false, streakSaver: false },
+  progress: { questionNumber: 1, answered: 0, done: false },
 });
 
 const base: BattleView = {
-  phase: 'open', questionNumber: 1, categoryId: 'science',
-  initiative: 'player', player: fighter('player'), opponent: fighter('opponent'),
+  phase: 'live', questionCount: 15, questionNumber: 1, categoryId: 'science',
+  player: fighter('player'), opponent: fighter('opponent'),
   question: {
-    key: 'preview', categoryId: 'science', difficulty: 'easy',
+    key: 'preview', number: 1, categoryId: 'science', difficulty: 'easy',
     prompt: 'Animation preview only', options: [], timeMs: 12000, totalMs: 12000, remainingMs: 12000,
-    status: 'answering', outcome: null, correctIndex: null, boosterUsed: null, opponentLocked: false,
+    status: 'answering', outcome: null, correctIndex: null, boosterUsed: null, baseDamage: 10, overdrive: false,
   },
-  reveal: null, boosters: [], outcome: null,
+  waiting: false, events: [], boosters: [], outcome: null,
 };
 
 const hit: Hit = {
   attacker: 'player', base: 10, doubled: false, speedBonus: 2, passiveBonus: 0, raw: 12,
-  blocked: false, bulwarkReduction: 0, damage: 12, void: false, targetHp: 88,
+  blocked: false, bulwarkReduction: 0, damage: 12, targetHp: 88,
 };
-const combat: BattleView = {
-  ...base, phase: 'resolved', opponent: { ...base.opponent, hp: 88 },
-  reveal: {
-    key: 'preview-hit',
-    results: {
-      player: { outcome: 'correct', comboAfter: 3, comboSaved: false, boosterId: null },
-      opponent: { outcome: 'wrong', comboAfter: 0, comboSaved: false, boosterId: null },
-    },
-    hits: [hit],
-  },
+const strike = (key: string, overrides: Partial<Hit> = {}, comboAfter = 3): Resolution => {
+  const attacker = overrides.attacker ?? 'player';
+  return {
+    key, side: attacker, atMs: 1000,
+    result: { outcome: 'correct', comboAfter, comboSaved: false, boosterId: null },
+    hit: { ...hit, ...overrides, attacker },
+  };
 };
+
+const combat: BattleView = { ...base, opponent: { ...base.opponent, hp: 88 }, events: [strike('preview-hit')] };
 const shield: BattleView = {
-  ...combat, opponent: base.opponent,
-  reveal: { ...combat.reveal!, key: 'preview-shield', hits: [{ ...hit, blocked: true, damage: 0, targetHp: 100 }] },
+  ...base, events: [strike('preview-shield', { blocked: true, damage: 0, targetHp: 100 })],
 };
 const victory: BattleView = {
-  ...combat, phase: 'finished', opponent: { ...base.opponent, hp: 0 },
-  reveal: { ...combat.reveal!, key: 'preview-finisher', hits: [{ ...hit, damage: 12, targetHp: 0 }] },
+  ...base, phase: 'finished', question: null, opponent: { ...base.opponent, hp: 0 },
+  events: [strike('preview-finisher', { damage: 12, targetHp: 0 })],
   outcome: { winner: 'player', reason: 'knockout', atMs: 1 },
 };
 const defeat: BattleView = {
-  ...combat, phase: 'finished', player: { ...base.player, hp: 0 }, opponent: base.opponent,
-  reveal: { ...combat.reveal!, key: 'preview-defeat', hits: [{ ...hit, attacker: 'opponent', targetHp: 0 }] },
+  ...base, phase: 'finished', question: null, player: { ...base.player, hp: 0 },
+  events: [strike('preview-defeat', { attacker: 'opponent', targetHp: 0 })],
   outcome: { winner: 'opponent', reason: 'knockout', atMs: 2 },
 };
 
@@ -53,12 +52,13 @@ const defeat: BattleView = {
 export const ANIMATION_PREVIEWS: { label: string; view: BattleView }[] = [
   { label: 'Entrance / idle', view: base },
   { label: 'Attack / hit / answers / combo', view: combat },
-  { label: 'Two-way exchange', view: { ...combat, reveal: {
-    ...combat.reveal!, key: 'preview-exchange', hits: [hit, { ...hit, attacker: 'opponent' }],
-  } } },
+  { label: 'Two-way exchange', view: {
+    ...combat, player: { ...base.player, hp: 88 },
+    events: [strike('preview-exchange'), strike('preview-exchange', { attacker: 'opponent' })],
+  } },
   { label: 'Shield impact', view: shield },
   { label: 'Booster activation', view: { ...base, question: { ...base.question!, boosterUsed: 'extra-time' } } },
-  { label: 'Next question', view: { ...base, questionNumber: 2, question: { ...base.question!, key: 'preview-next' } } },
+  { label: 'Next question', view: { ...base, questionNumber: 2, question: { ...base.question!, key: 'preview-next', number: 2 } } },
   { label: 'Finisher / victory', view: victory },
   { label: 'Finisher / defeat', view: defeat },
 ];

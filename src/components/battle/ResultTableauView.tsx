@@ -21,7 +21,7 @@ export function ResultTableauView({ record, account, progress, levelUp = false }
 }) {
   const forfeit = record.outcome.reason === 'forfeit', won = record.outcome.winner === 'player';
   const [size, setSize] = useState({ width: 300, height: 240 });
-  const fighter = getFighter(record.fighters[record.outcome.winner].fighterId);
+  const fighter = getFighter(record.fighters[record.outcome.winner ?? 'player'].fighterId);
   const artHeight = Math.max(1, Math.min(size.height - 8, size.width * 1.4));
   const wordSize = Math.max(26, Math.min(82, size.width * .24, size.height * .3));
   const wordTop = Math.max(12, size.height - artHeight + artHeight * .29);

@@ -28,7 +28,7 @@ const store = () => useBattleStore.getState();
  */
 function useLandedHp(view: BattleView | null, resolutionAtMs: number | null, motionEnabled: boolean) {
   const [now, setNow] = useState(() => Date.now());
-  const pending = view?.reveal && resolutionAtMs !== null && motionEnabled
+  const pending = view && resolutionAtMs !== null && motionEnabled
     ? combatCues(view).filter((cue) => cue.damage > 0)
       .map((cue) => ({ target: cue.target, damage: cue.damage, landsAt: resolutionAtMs + cue.contactMs }))
     : [];
@@ -49,7 +49,6 @@ export function BattleScreen() {
   const battle = useBattleStore((state) => state.battle);
   const nowMs = useBattleStore((state) => state.nowMs);
   const error = useBattleStore((state) => state.error);
-  const revealUntilMs = useBattleStore((state) => state.revealUntilMs);
   const [confirming, setConfirming] = useState(false);
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -58,7 +57,7 @@ export function BattleScreen() {
   const playing = battle !== null && battle.phase !== 'finished';
   const view = useMemo(() => (battle ? selectBattleView(battle, nowMs) : null), [battle, nowMs]);
   const resolution = battle?.log[battle.log.length - 1];
-  const landedHp = useLandedHp(view, view?.reveal && resolution?.key === view.reveal.key ? resolution.atMs : null, motionEnabled);
+  const landedHp = useLandedHp(view, resolution?.hit ? resolution.atMs : null, motionEnabled);
   useBattleClock(playing);
 
   useFocusEffect(useCallback(() => {
@@ -78,10 +77,9 @@ export function BattleScreen() {
     </Screen>
   );
 
-  const question = view.question?.status === 'abandoned' ? null : view.question;
+  const question = view.question;
   const compact = usableHeight < 700 || window.fontScale > 1.15 || (question?.prompt.length ?? 0) > 115;
   const names = { player: 'You', opponent: view.opponent.name };
-  const autoAdvance = view.phase === 'resolved' && revealUntilMs !== null;
 
   return (
     <SafeAreaView testID="battle-safe-area" edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
@@ -108,14 +106,8 @@ export function BattleScreen() {
         )}
         <View testID="battle-status" style={[styles.status, compact && styles.compactStatus]}>
           {view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} />
-            : view.phase === 'resolved' ? autoAdvance
-              ? <View style={[styles.statusRow, styles.nextRow]}>
-                <ResolutionAnnouncement view={view} />
-                <AppText variant="caption" tone="secondary" maxFontSizeMultiplier={1.3}
-                  accessibilityLabel="Next exchange automatically">NEXT</AppText>
-              </View>
-              : <Button label="Continue" onPress={() => store().continue()} />
-              : question ? <QuestionStatus question={question} /> : null}
+            : question ? <QuestionStatus question={question} /> : null}
+          <ResolutionAnnouncement view={view} />
         </View>
         {error ? <AppText accessibilityRole="alert" style={styles.error}>{error.message}</AppText> : null}
         <BoosterDock view={view} motionEnabled={motionEnabled} condensed={usableHeight < 620 || window.fontScale > 1.15} />
@@ -147,8 +139,9 @@ export function BattleScreen() {
  */
 function ResolutionAnnouncement({ view }: { view: BattleView }) {
   const cues = combatCues(view);
+  const latest = view.events[view.events.length - 1];
   const text = SIDES.flatMap((side) => {
-    const result = view.reveal?.results[side];
+    const result = latest?.side === side ? latest.result : undefined;
     if (!result) return [];
     const damage = cues.filter((cue) => cue.attacker === side).reduce((total, cue) => total + cue.damage, 0);
     return [`${side === 'player' ? 'You' : view.opponent.name}: ${outcomeText(result.outcome)}. ${damage} damage dealt.`];
@@ -159,9 +152,8 @@ function ResolutionAnnouncement({ view }: { view: BattleView }) {
 }
 
 function QuestionStatus({ question }: { question: QuestionView }) {
-  const text = question.status === 'locked' ? 'Answer locked / waiting for opponent'
-        : question.remainingMs <= 0 ? "Time's up"
-          : question.opponentLocked ? 'Opponent locked in' : 'Choose your answer';
+  const text = question.status === 'answered' ? 'Answer locked'
+        : question.remainingMs <= 0 ? "Time's up" : 'Choose your answer';
   return (
     <View style={styles.statusRow}>
       <AppText accessibilityLiveRegion="polite" variant="caption" maxFontSizeMultiplier={1.3}

@@ -85,113 +85,123 @@ XP, 1250 coins, 40 shards). Username/rank and missions remain demo content.
 Earned progression, currencies, inventory and match history are now persisted.
 Missions do not track progress or grant anything in Phase 6.
 
-## Continuous combat (CTX-04, CTX-05, ARC-05)
+## Own-pace combat (CTX-04, CTX-05, ARC-05; engine v2)
+
+Replaces the shared-question loop. Approved in docs/online/Plan.md (Phase 1).
 
 ### Match flow and endings
-- Both players start at 100 HP. Display one shared question, collect independent
-  final answers or timeouts, resolve both results and attacks, reveal, then
-  advance both players to the next shared question.
-- Both players receive the exact same prompt and option order. Answering locks
-  only that player's answer; it does not stop or change the opponent's timer.
-- Matches end only by knockout or forfeit. There is no question limit, HP-lead
-  finish, sudden-death stage, round, round bonus, clash turn or round damage cap.
-  Legacy HP-lead/sudden-death results remain readable in saved match history.
-- One answer per player per question. Second Chance is disabled, as approved
-  for the continuous loop; there are no retry prompts or AI retries.
+- Both players start at 100 HP and get the same 15 questions in the same order,
+  with the same option order (`questionCount: 15`). Each moves at their own
+  pace: answering (or timing out) resolves that player's question alone and at
+  once, then their next question opens `nextQuestionDelayMs` (400 ms) later.
+  Nothing waits for the rival.
+- A correct answer attacks immediately. A knockout ends the match on the spot;
+  any later answer from the rival is rejected (`match-finished`), so it never
+  lands.
+- A player who finishes question 15 waits while the arena stays live. The rival
+  keeps answering and can still hit them.
+- If nobody is knocked out once both players are final on question 15, the
+  tiebreak ladder decides (`reason: 'decision'`, with `decidedBy`): higher HP,
+  then more correct answers, then less summed correct-answer time
+  (`stats.correctTimeMs`, opening to answer). Level on all three is a draw
+  (`winner: null`, `reason: 'draw'`).
+- Forfeit is unchanged. Legacy HP-lead/sudden-death results remain readable in
+  saved match history.
+- One answer per player per question. Second Chance stays disabled.
 
 ### Timers and speed bonus
-- Each player has an independent 12 s deadline (`questionTimeMs`). Extra Time
-  extends only the activating player's deadline by 5 s. An answer must arrive
-  strictly before the private deadline; at or after it is a timeout.
-- A question resolves exactly once, after both players have answered or timed
-  out. Until then, neither answer correctness nor damage is revealed.
-- Speed bonus = `max - floor(elapsed * (max + 1) / 12 s)`, clamped to 0..max.
-  Max is 3: <3 s = 3, <6 s = 2, <9 s = 1, else 0. The base 12 s window is
-  unchanged by Extra Time.
+- Each player's question has its own 12 s timer from when it opened for them.
+  Extra Time extends only the activating player's deadline by 5 s. An answer
+  must arrive strictly before the deadline; at or after it is a timeout.
+- Speed bonus = `max - floor(elapsed * (max + 1) / 12 s)` from the player's own
+  question opening, clamped to 0..max. Max is 3: <3 s = 3, <6 s = 2, <9 s = 1,
+  else 0. Extra Time does not change the 12 s bonus window.
 
-### Damage and initiative
-- Every correct answer creates an attack. Raw damage = base (10; Double Damage
-  x2 on base only) + speed bonus + eligible attacker passive.
+### Damage and escalation
+- Raw damage = tier base (Double Damage x2 on base only) + speed bonus +
+  eligible attacker passive. The attacker's own question number picks the tier:
+  questions 1-5 base 10, 6-10 base 12, 11-15 base 15 (`damageTiers`). Question
+  11 onward is "overdrive".
 - Mind Shield blocks the whole attack and is consumed; otherwise Titan Bulwark
   reduces the first unblocked hit by 3. Damage cannot reduce HP below zero.
   Double Damage and offensive passives are spent even on a shielded attack.
-- Wrong answers and timeouts cause no attack and no additional HP penalty.
-- Both correct answers can attack. Faster answers hit first; exact ties use
-  initiative, seeded for question 1 (odd seed = player) and alternating each
-  question. A knockout voids any later attack in the same resolution.
+- Wrong answers and timeouts cause no attack and no HP penalty.
+- There is no initiative any more: attacks are ordered by when they happen.
+  Two answers at the same millisecond resolve in the order they reach the
+  engine.
+
+### Balance
+`npm run simulate` plays 10,000 AI-vs-AI matches through the real engine (both
+seats use the mock-opponent planner). With the tiers above, on 2026-12-01:
+KO 99.7%, decision 0.3%, draw 0.0%, average 10.1 questions and about 60 s per
+match. A match reaches overdrive (question 11) in 35-37% of matches between
+level 1-5 bots and 62% between two level-1 bots. Targets: KO >= 75%, draws < 1%.
+tests/battle/balance.test.ts runs a small slice in Jest.
 
 ### Boosters
 - Exactly 3 distinct available boosters per player, each once per match, at most
-  one activation per player per question. Activate before answering and before
-  the player's deadline; no activation during reveal.
+  one activation per player per question, only while that player's own question
+  is open and unanswered.
 - 50:50 removes two incorrect options for its activating player only.
 - Extra Time adds 5 s to the activating player's current deadline.
 - Double Damage stays armed until the next correct-answer attack and doubles
-  its base damage, not speed or passive bonuses.
+  its tier base, not speed or passive bonuses.
 - Mind Shield stays armed until it blocks the next incoming attack.
 - Streak Saver stays armed until a wrong answer or timeout would reset combo.
 - Second Chance remains in collection/storage for compatibility but cannot be
-  equipped or activated in a new battle. The battle dock omits it and all
-  unequipped powers, showing only the three equipped compatible boosters.
-  Activating a power immediately greys out its card for the rest of the match,
-  including while its effect remains armed.
-  Saved loadouts containing it show an error until the player replaces it.
-- Opponent booster use is revealed only when the shared question resolves.
+  equipped or activated in a new battle. Saved loadouts containing it show an
+  error until the player replaces it.
+- A rival's booster stays hidden while it is still answering that question and
+  is revealed with that question's result.
 
 ### Combo and passives
 - A correct answer adds 1 to combo; a wrong answer or timeout resets it unless
-  Streak Saver is armed. Current and best combo remain tracked and displayed,
-  with no damage multiplier.
+  Streak Saver is armed. Current and best combo are tracked, with no damage
+  multiplier.
 - Arcane and Sylva: first correct answer +3. Shadow: first correct answer in
   the first half of the base timer (<6 s) +3. Titan: first unblocked incoming
   hit -3. Each passive triggers once per match.
-- Sylva's former clash-only passive now uses first correct answer, matching
-  Arcane, as approved for the simplified flow.
 
 ### Deterministic opponent
-- Accuracy, response-time distributions and difficulty/level scaling are
-  unchanged. Each question's plan is fixed at opening from the match seed,
-  question key and public state, never from the player's answer.
+- Each of its questions is planned when that question opens for it, from the
+  match seed, question key and public state (its HP, combo, unused boosters),
+  never from the player's answer.
 - Knows the answer with p = 0.85/0.65/0.45 (easy/medium/hard) + 0.05 per level
   above 3, clamped to 0.05-0.95; otherwise guesses among visible options.
   Response is 2-7 s when knowing (0.25 s faster per level above 3, minimum
   0.5 s) or 5-15 s when guessing, with timeouts possible.
-- Booster priority remains shield, double damage, extra time, 50:50, streak
-  saver. Timing gates now use question counts: shield at HP <= 60 or question
-  13 onward; Double Damage when knowing, from question 5. This preserves the
-  old opponent-question-count thresholds without round state.
-- Second Chance is replaced by Mind Shield for RuneScholar and Extra Time for
-  IronAegis. Other fixed loadouts are unchanged; no opponent retries.
+- Booster priority: shield, double damage, extra time, 50:50, streak saver.
+  Shield at HP <= 60 or question 13 onward; Double Damage when knowing, from
+  question 5.
 
-### Questions, timing and visibility
-- The existing local bank has 8 questions per category (3 easy, 3 medium, 2
-  hard), with 4 options. All questions in the five selected categories form
-  one seeded shuffle. No banned or unused category enters the sequence.
-- The entire selected pool is exhausted before repeating. Repeated questions
-  are new shared slots with freshly seeded option order and fresh timers.
-- The engine remains pure and timestamp-driven. The UI ticks every 250 ms;
-  timers run through backgrounding and catch up once on resume.
-- Each reveal lasts 2.2 s, then both players advance together. The next timer
-  starts on advancement, so background catch-up does not skip question slots.
-- The HUD shows the question number and current category. The arena, animations,
-  answer reveal, HP, combos and ability dock retain their existing presentation.
-  The former clash URL redirects to the arena; it is not an active journey step.
-- The user's view never exposes the correct option before resolution, the
-  opponent's chosen options, its plan or unrevealed booster use.
-- Forfeit confirmation, Android Back handling, results, persisted damage scores,
-  XP, coins, capsules and history remain unchanged.
+### Actions, questions and visibility
+- Answers and boosters carry the `questionKey` (`q1`..`q15`) they target. A
+  key for a question that already ended returns `stale-question`; the next
+  question's key before it opens returns `no-open-question`. A late answer can
+  therefore never land on the following question.
+- The engine is pure and timestamp-driven. `nextEventAt(state)` gives the next
+  deadline, opponent step or question opening, for scheduling ticks (and,
+  later, Durable Object alarms).
+- The local bank has 8 questions per category (3 easy, 3 medium, 2 hard), with
+  4 options. All questions in the five drafted categories form one seeded
+  shuffle; the first 15 are played. No banned or unused category enters.
+- The user's view never exposes the correct option before the user's own answer
+  (or timeout) is final, the rival's chosen options, its plan, or a booster the
+  rival used on a question it is still answering. The rival's progress
+  (question number, finished count) and every published result and attack are
+  public.
 
 ## Phase 6 progression and rewards (PH-09, CTX-07, CTX-08)
 
 Approved by the user before implementation:
 
-- Win: 100 XP and 50 coins. Loss: 50 XP and 25 coins. Add 5 XP per correct
-  player answer. Forfeit: 0 XP, 0 coins, no capsule, but keep the match history.
+- Win: 100 XP and 50 coins. Draw: 75 XP and 35 coins (engine v2). Loss: 50 XP
+  and 25 coins. Add 5 XP per correct player answer. Forfeit: 0 XP, 0 coins, no capsule, but keep the match history.
 - XP is within the current level; level `L` costs `100 * (L + 1)` XP. Carry
   surplus across one or multiple levels. Preserve the existing starting profile.
 - Final player/opponent score means damage dealt (the existing battle stat),
   not HP or XP; match outcome remains the engine's decision.
-- One capsule per non-forfeit match. Duplicate common/rare/epic collectibles
+- One capsule per non-forfeit match, draws included. Duplicate common/rare/epic collectibles
   convert to 5/15/40 shards, with no duplicate inventory entry.
 - Start with Arcane and the default three boosters (50:50, Extra Time,
   Mind Shield). Lock unowned fighters/boosters in selection and at validation.

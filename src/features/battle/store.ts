@@ -4,20 +4,11 @@ import { usePlayerStore } from '../../store/player-store';
 import { createBattle, step, type BattleAction, type BattleError, type BattleSetup, type BattleState } from '../../game/battle';
 import type { BoosterId } from '../../game/types/booster';
 import type { MatchSetup } from '../../game/types/match';
-import { attackHoldMs } from '../../game/battle/timing';
-
-/**
- * How long a result stays on screen before play continues (unless the user taps Continue).
- * Exchanges with an attack add the pre-attack hold from ./timing on top.
- */
-export const REVEAL_MS = 2200;
 
 type BattleStoreState = {
   battle: BattleState | null;
   /** Monotonic time of the last processed action; the view is computed at this time. */
   nowMs: number;
-  revealKey: string | null;
-  revealUntilMs: number | null;
   error: BattleError | null;
 };
 
@@ -26,7 +17,6 @@ type BattleStoreActions = {
   answer: (optionIndex: number) => void;
   activateBooster: (boosterId: BoosterId) => void;
   tick: () => void;
-  continue: () => void;
   forfeit: () => void;
   reset: () => void;
 };
@@ -46,28 +36,21 @@ export function toBattleSetup(setup: MatchSetup): BattleSetup {
   };
 }
 
-const initialState: BattleStoreState = { battle: null, nowMs: 0, revealKey: null, revealUntilMs: null, error: null };
+const initialState: BattleStoreState = { battle: null, nowMs: 0, error: null };
 
 /** Live battle session. Transient: never persisted, so an app restart abandons the match. */
 export const useBattleStore = create<BattleStoreState & BattleStoreActions>()((set, get) => {
-  const dispatch = (make: (atMs: number) => BattleAction) => {
-    const { battle, revealKey, error } = get();
+  const dispatch = (make: (atMs: number, battle: BattleState) => BattleAction) => {
+    const { battle, error } = get();
     if (!battle) return;
     const atMs = Math.max(Date.now(), battle.nowMs);
-    const action = make(atMs);
+    const action = make(atMs, battle);
     const result = step(battle, action);
     const next = result.state;
-    const lastKey = next.log[next.log.length - 1]?.key ?? null;
-    const reveal =
-      next.phase === 'resolved'
-        ? lastKey === revealKey
-          ? {}
-          : { revealKey: lastKey, revealUntilMs: atMs + REVEAL_MS + attackHoldMs(next.log[next.log.length - 1]) }
-        : { revealUntilMs: null };
-    // A rejected action's message stays until the user acts again or play moves on.
-    const unchanged = next.phase === battle.phase && next.turn?.key === battle.turn?.key;
+    // A rejected action's message stays until the user acts again or their question changes.
+    const unchanged = next.phase === battle.phase && next.cursors.player.turn.key === battle.cursors.player.turn.key;
     const nextError = !result.ok ? result.error : action.type === 'tick' && unchanged ? error : null;
-    set({ battle: next, nowMs: atMs, error: nextError, ...reveal });
+    set({ battle: next, nowMs: atMs, error: nextError });
   };
 
   return {
@@ -80,19 +63,13 @@ export const useBattleStore = create<BattleStoreState & BattleStoreActions>()((s
       const atMs = Date.now();
       set({ ...initialState, battle: createBattle(toBattleSetup(setup), atMs), nowMs: atMs });
     },
-    answer: (optionIndex) => dispatch((atMs) => ({ type: 'answer', side: 'player', optionIndex, atMs })),
-    activateBooster: (boosterId) =>
-      dispatch((atMs) => ({ type: 'activateBooster', side: 'player', boosterId, atMs })),
-    tick: () => {
-      dispatch((atMs) => ({ type: 'tick', atMs }));
-      const { battle, nowMs, revealUntilMs } = get();
-      if (battle?.phase === 'resolved' && revealUntilMs !== null && nowMs >= revealUntilMs) {
-        dispatch((atMs) => ({ type: 'advance', atMs }));
-      }
-    },
-    continue: () => {
-      if (get().battle?.phase === 'resolved') dispatch((atMs) => ({ type: 'advance', atMs }));
-    },
+    answer: (optionIndex) => dispatch((atMs, battle) => ({
+      type: 'answer', side: 'player', questionKey: battle.cursors.player.turn.key, optionIndex, atMs,
+    })),
+    activateBooster: (boosterId) => dispatch((atMs, battle) => ({
+      type: 'activateBooster', side: 'player', questionKey: battle.cursors.player.turn.key, boosterId, atMs,
+    })),
+    tick: () => dispatch((atMs) => ({ type: 'tick', atMs })),
     forfeit: () => dispatch((atMs) => ({ type: 'forfeit', side: 'player', atMs })),
     reset: () => set(initialState),
   };

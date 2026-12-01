@@ -15,11 +15,13 @@ import {
 import type { BoosterId } from '../../src/game/types/booster';
 
 export const NO_PASSIVES: BattleRules = { ...BATTLE_RULES, passivesEnabled: false };
+/** Flat damage: no passives and no speed bonus, so hits depend only on the tier and boosters. */
+export const FLAT: BattleRules = { ...NO_PASSIVES, speedBonusMax: 0 };
 
 export const PLAYER: Combatant = {
   name: 'You',
   fighterId: 'arcane',
-  boosterIds: ['50-50', 'extra-time', 'second-chance'],
+  boosterIds: ['50-50', 'extra-time', 'mind-shield'],
   level: 3,
 };
 
@@ -36,8 +38,7 @@ export function makeSetup(overrides: Partial<BattleSetup> = {}): BattleSetup {
     seed: 1,
     player: PLAYER,
     opponent: OPPONENT,
-    rounds: ['science', 'sports', 'history', 'space', 'music'],
-    suddenDeathCategoryId: 'geography',
+    categoryIds: ['science', 'sports', 'history', 'space', 'music'],
     ...overrides,
   };
 }
@@ -64,87 +65,79 @@ export const last = <T>(items: readonly T[]): T => {
   return items[items.length - 1];
 };
 
-export function sideTurn(state: BattleState, side: Side): SideTurn {
-  const turn = state.turn?.sides[side];
-  if (!turn) throw new Error(`${side} has no turn`);
-  return turn;
-}
-
-export const correctOption = (state: BattleState, side: Side) => sideTurn(state, side).question.correctIndex;
+export const turnOf = (state: BattleState, side: Side): SideTurn => state.cursors[side].turn;
+export const keyOf = (state: BattleState, side: Side) => turnOf(state, side).key;
+export const correctOption = (state: BattleState, side: Side) => turnOf(state, side).question.correctIndex;
 
 /** First incorrect option that `side` can still select. */
 export function wrongOption(state: BattleState, side: Side): number {
-  const turn = sideTurn(state, side);
-  return turn.question.options.findIndex(
-    (_, index) => index !== turn.question.correctIndex && !turn.removed.includes(index) && turn.eliminated !== index,
-  );
+  const turn = turnOf(state, side);
+  return turn.question.options.findIndex((_, index) => index !== turn.question.correctIndex && !turn.removed.includes(index));
 }
 
-export const openedAt = (state: BattleState) => {
-  if (!state.turn) throw new Error('No open question');
-  return state.turn.openedAtMs;
-};
-
-export const answer = (state: BattleState, side: Side, correct: boolean, elapsedMs: number) =>
-  ok(state, {
-    type: 'answer',
-    side,
-    optionIndex: correct ? correctOption(state, side) : wrongOption(state, side),
-    atMs: openedAt(state) + elapsedMs,
-  });
-
-export const activate = (state: BattleState, side: Side, boosterId: BoosterId, elapsedMs = 0) =>
-  ok(state, { type: 'activateBooster', side, boosterId, atMs: Math.max(state.nowMs, openedAt(state) + elapsedMs) });
-
-export const advance = (state: BattleState, atMs = state.nowMs) => ok(state, { type: 'advance', atMs });
+/** Ticks to the side's pending question opening, if it has one. */
+export function openNext(state: BattleState, side: Side): BattleState {
+  const at = state.cursors[side].opensAtMs;
+  return at === null || state.phase !== 'live' ? state : ok(state, { type: 'tick', atMs: Math.max(state.nowMs, at) });
+}
 
 export type Move = 'correct' | 'wrong' | 'timeout';
 
 /**
- * Plays the open question: each listed side answers `elapsed` ms after it opened (default 1 s);
- * unlisted sides time out. Second Chance offers are declined. Returns the resolved state.
+ * Plays `side`'s open question (opening it first if it is pending): an answer `elapsedMs` after it
+ * opened, or a timeout at its deadline.
  */
-export function play(
+export function move(state: BattleState, side: Side, kind: Move, elapsedMs = 1_000): BattleState {
+  const open = openNext(state, side);
+  const turn = turnOf(open, side);
+  if (kind === 'timeout') return ok(open, { type: 'tick', atMs: Math.max(open.nowMs, turn.deadlineMs) });
+  return ok(open, {
+    type: 'answer',
+    side,
+    questionKey: turn.key,
+    optionIndex: kind === 'correct' ? correctOption(open, side) : wrongOption(open, side),
+    atMs: Math.max(open.nowMs, turn.openedAtMs + elapsedMs),
+  });
+}
+
+/** Plays several of `side`'s questions in a row, each answered `elapsedMs` after it opens. */
+export function moves(state: BattleState, side: Side, kinds: readonly Move[], elapsedMs = 1_000): BattleState {
+  return kinds.reduce((next, kind) => move(next, side, kind, elapsedMs), state);
+}
+
+/** Alternates the two sides question by question, so both stay close in time. */
+export function playBoth(
   state: BattleState,
-  moves: Partial<Record<Side, Move>>,
+  plan: Record<Side, readonly Move[]>,
   elapsed: Partial<Record<Side, number>> = {},
 ): BattleState {
-  const start = openedAt(state);
-  const sides = SIDES.filter((side) => state.turn?.sides[side] && state.turn.sides[side]?.status !== 'final');
-  const timed = sides
-    .filter((side) => (moves[side] ?? 'timeout') !== 'timeout')
-    .map((side) => ({ side, atMs: Math.max(state.nowMs, start + (elapsed[side] ?? 1_000)) }))
-    .sort((a, b) => a.atMs - b.atMs);
   let next = state;
-  for (const { side, atMs } of timed) {
-    const optionIndex = moves[side] === 'correct' ? correctOption(next, side) : wrongOption(next, side);
-    next = ok(next, { type: 'answer', side, optionIndex, atMs });
-    if (next.phase === 'open' && next.turn?.sides[side]?.status === 'awaiting-retry') {
-      next = ok(next, { type: 'declineRetry', side, atMs });
+  const length = Math.max(plan.player.length, plan.opponent.length);
+  for (let index = 0; index < length && next.phase === 'live'; index++) {
+    // The side due to answer first goes first, so time never runs backwards between the two.
+    const due = (side: Side) => openTime(next, side) + (elapsed[side] ?? 1_000);
+    const order = [...SIDES].sort((a, b) => due(a) - due(b));
+    for (const side of order) {
+      const kind = plan[side][index];
+      if (kind && next.phase === 'live') next = move(next, side, kind, elapsed[side] ?? 1_000);
     }
   }
-  if (next.phase === 'open') {
-    const deadline = Math.max(...SIDES.flatMap((side) => (next.turn?.sides[side] ? [sideTurn(next, side).deadlineMs] : [])));
-    next = ok(next, { type: 'tick', atMs: Math.max(next.nowMs, deadline) });
-  }
   return next;
 }
 
-/** Plays every question as a double timeout (and advances) until `done` holds. */
-export function timeoutUntil(state: BattleState, done: (state: BattleState) => boolean): BattleState {
-  let next = state;
-  for (let guard = 0; !done(next); guard++) {
-    if (guard > 200 || next.phase === 'finished') throw new Error('Stage was not reached');
-    next = next.phase === 'open' ? play(next, {}) : advance(next);
-  }
-  return next;
+function openTime(state: BattleState, side: Side) {
+  const cursor = state.cursors[side];
+  return cursor.opensAtMs ?? cursor.turn.openedAtMs;
 }
 
-export const isOpen = (kind: BattleState['stage']['kind'], round?: number, turn?: 0 | 1) => (state: BattleState) =>
-  state.phase === 'open' &&
-  state.stage.kind === kind &&
-  (round === undefined || ('round' in state.stage && state.stage.round === round)) &&
-  (turn === undefined || ('turn' in state.stage && state.stage.turn === turn));
+export const activate = (state: BattleState, side: Side, boosterId: BoosterId, elapsedMs = 0) => {
+  const open = openNext(state, side);
+  const turn = turnOf(open, side);
+  return ok(open, {
+    type: 'activateBooster', side, boosterId, questionKey: turn.key,
+    atMs: Math.max(open.nowMs, turn.openedAtMs + elapsedMs),
+  });
+};
 
 /** Test-only copy with adjusted health, to reach end-game situations quickly. */
 export function withHp(state: BattleState, hp: Partial<Record<Side, number>>): BattleState {
@@ -153,7 +146,7 @@ export function withHp(state: BattleState, hp: Partial<Record<Side, number>>): B
     const value = hp[side];
     if (value !== undefined) copy.fighters[side].hp = value;
   }
-  return copy;
+  return { ...copy, rules: state.rules, setup: state.setup, questions: state.questions };
 }
 
 export function deepFreeze<T>(value: T, seen = new Set<unknown>()): T {

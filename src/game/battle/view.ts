@@ -3,15 +3,15 @@ import type { BoosterId } from '../types/booster';
 import type { CategoryId } from '../types/match';
 import type { Difficulty } from '../types/question';
 import { isBoosterUsed } from './boosters';
-import { activationError, initiativeFor } from './engine';
+import { activationError } from './engine';
+import { baseDamageFor, isOverdrive } from './rules';
 import type {
   AnswerOutcome,
   BattleOutcome,
   BattleState,
   FighterState,
-  Hit,
+  Resolution,
   Side,
-  SideResult,
 } from './types';
 
 export type OptionView = {
@@ -20,12 +20,14 @@ export type OptionView = {
   text: string;
   removed: boolean;
   selected: boolean;
-  /** Known only after the question resolves. */
+  /** Known only once this side's answer (or timeout) is final. */
   correct: boolean | null;
 };
 
 export type QuestionView = {
   key: string;
+  /** 1-based position in the shared question order. */
+  number: number;
   categoryId: CategoryId;
   difficulty: Difficulty;
   prompt: string;
@@ -34,12 +36,27 @@ export type QuestionView = {
   /** The user's own window, including their Extra Time. */
   totalMs: number;
   remainingMs: number;
-  /** 'locked' = answered and waiting for the reveal; the outcome stays hidden until then. */
-  status: 'answering' | 'locked' | 'resolved' | 'abandoned';
+  /**
+   * 'answered' = the user's answer (or timeout) is final. The outcome and the correct option show
+   * until the next question opens.
+   */
+  status: 'answering' | 'answered';
   outcome: AnswerOutcome | null;
   correctIndex: number | null;
   boosterUsed: BoosterId | null;
-  opponentLocked: boolean;
+  /** Tier base damage of a correct answer here, before Double Damage, speed and passives. */
+  baseDamage: number;
+  /** The final damage tier (question 11 onward with the default rules). */
+  overdrive: boolean;
+};
+
+export type ProgressView = {
+  /** 1-based number of the question the side is on, or last finished. */
+  questionNumber: number;
+  /** Questions the side has finished. */
+  answered: number;
+  /** Final on the last question. */
+  done: boolean;
 };
 
 export type BoosterOptionView = {
@@ -57,23 +74,23 @@ export type FighterView = Pick<FighterState, 'name' | 'fighterId' | 'level' | 'h
   boosterIds: readonly BoosterId[];
   usedBoosterIds: BoosterId[];
   armed: FighterState['armed'];
-};
-
-export type RevealView = {
-  key: string;
-  results: Partial<Record<Side, SideResult>>;
-  hits: Hit[];
+  progress: ProgressView;
 };
 
 export type BattleView = {
   phase: BattleState['phase'];
+  questionCount: number;
+  /** The user's own question number. */
   questionNumber: number;
   categoryId: CategoryId | null;
-  initiative: Side;
   player: FighterView;
   opponent: FighterView;
+  /** The user's question; `null` once the match is over. */
   question: QuestionView | null;
-  reveal: RevealView | null;
+  /** The user finished the last question while the rival is still answering. */
+  waiting: boolean;
+  /** Every published per-side result and attack, oldest first. */
+  events: Resolution[];
   boosters: BoosterOptionView[];
   outcome: BattleOutcome | null;
 };
@@ -84,6 +101,15 @@ const ARMED_BY: Record<keyof FighterState['armed'], BoosterId> = {
   mindShield: 'mind-shield',
   streakSaver: 'streak-saver',
 };
+
+function progressView(state: BattleState, side: Side) {
+  const cursor = state.cursors[side];
+  return {
+    questionNumber: cursor.index + 1,
+    answered: cursor.index + (cursor.turn.status === 'final' ? 1 : 0),
+    done: cursor.done,
+  };
+}
 
 function fighterView(state: BattleState, side: Side, hidden: readonly BoosterId[]): FighterView {
   const fighter = state.fighters[side];
@@ -104,75 +130,67 @@ function fighterView(state: BattleState, side: Side, hidden: readonly BoosterId[
     boosterIds: [...fighter.boosterIds],
     usedBoosterIds: fighter.boostersUsed.map((use) => use.boosterId).filter((id) => !hidden.includes(id)),
     armed,
+    progress: progressView(state, side),
   };
 }
 
 /**
- * The user's perspective of the battle at `nowMs`. Never includes the correct option before
- * the reveal, the opponent's choices, its plan or its unrevealed boosters.
+ * The user's perspective of the battle at `nowMs`. Never includes the correct option before the
+ * user's own answer is final, the opponent's choices, its plan, or a booster the opponent used on
+ * a question it is still answering.
  */
 export function selectBattleView(state: BattleState, nowMs: number): BattleView {
-  const { turn } = state;
-  const last = state.log[state.log.length - 1];
-  const revealKey = turn?.key;
-  const resolution = state.phase !== 'open' && last && last.key === revealKey ? last : null;
-  const unresolved = state.phase === 'open' ? turn?.key : undefined;
-  const hiddenOpponent = state.fighters.opponent.boostersUsed
-    .filter((use) => use.questionKey === unresolved)
-    .map((use) => use.boosterId);
+  const live = state.phase === 'live';
+  const own = state.cursors.player;
+  const rival = state.cursors.opponent.turn;
+  const hiddenOpponent = rival.status === 'answering' && rival.booster ? [rival.booster] : [];
 
   let question: QuestionView | null = null;
-  const own = turn?.sides.player;
-  if (turn && own) {
-    const result = resolution?.results.player;
-    const selected = own.attempts[own.attempts.length - 1]?.optionIndex ?? null;
-    const correctIndex = resolution ? own.question.correctIndex : null;
-    const opponent = turn.sides.opponent;
+  if (live) {
+    const turn = own.turn;
+    const final = turn.status === 'final';
+    const selected = turn.attempts[turn.attempts.length - 1]?.optionIndex ?? null;
+    const correctIndex = final ? turn.question.correctIndex : null;
+    const number = own.index + 1;
     question = {
       key: turn.key,
-      categoryId: own.question.categoryId,
-      difficulty: own.question.difficulty,
-      prompt: own.question.prompt,
-      options: own.question.options.map((text, index) => ({
+      number,
+      categoryId: turn.question.categoryId,
+      difficulty: turn.question.difficulty,
+      prompt: turn.question.prompt,
+      options: turn.question.options.map((text, index) => ({
         index,
         label: LABELS[index] ?? String(index + 1),
         text,
-        removed: own.removed.includes(index),
+        removed: turn.removed.includes(index),
         selected: selected === index,
         correct: correctIndex === null ? null : index === correctIndex,
       })),
       timeMs: turn.timeMs,
-      totalMs: own.deadlineMs - turn.openedAtMs,
-      remainingMs: state.phase === 'open' ? Math.max(0, own.deadlineMs - nowMs) : 0,
-      status: resolution
-        ? 'resolved'
-        : state.phase !== 'open'
-          ? 'abandoned'
-          : own.status === 'final'
-            ? 'locked'
-            : own.status,
-      outcome: result?.outcome ?? null,
+      totalMs: turn.deadlineMs - turn.openedAtMs,
+      remainingMs: final ? 0 : Math.max(0, turn.deadlineMs - nowMs),
+      status: final ? 'answered' : 'answering',
+      outcome: turn.outcome,
       correctIndex,
-      boosterUsed: own.booster,
-      opponentLocked: opponent.status === 'final',
+      boosterUsed: turn.booster,
+      baseDamage: baseDamageFor(state.rules, number),
+      overdrive: isOverdrive(state.rules, number),
     };
   }
 
   const player = state.fighters.player;
-  const canAct = state.phase === 'open' && question !== null && question.remainingMs > 0;
-  const questionNumber = state.questionIndex + 1;
+  const canAct = question !== null && question.status === 'answering' && question.remainingMs > 0;
 
   return {
     phase: state.phase,
-    questionNumber,
-    categoryId: own?.question.categoryId ?? null,
-    initiative: initiativeFor(state, questionNumber),
+    questionCount: state.rules.questionCount,
+    questionNumber: own.index + 1,
+    categoryId: own.turn.question.categoryId,
     player: fighterView(state, 'player', []),
     opponent: fighterView(state, 'opponent', hiddenOpponent),
     question,
-    reveal: resolution
-      ? { key: resolution.key, results: resolution.results, hits: resolution.hits }
-      : null,
+    waiting: live && own.done,
+    events: state.log.map((event) => ({ ...event, result: { ...event.result }, hit: event.hit ? { ...event.hit } : null })),
     boosters: player.boosterIds.map((id) => {
       const booster = getBooster(id);
       const armedKey = (Object.keys(ARMED_BY) as (keyof typeof ARMED_BY)[]).find((key) => ARMED_BY[key] === id);

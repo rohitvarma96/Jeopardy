@@ -19,25 +19,27 @@ export function ok(state: BattleState, action: BattleAction) {
 }
 
 export function correctOption(state: BattleState, side: Side) {
-  if (!state.turn) throw new Error('Expected an open question.');
-  return state.turn.sides[side].question.correctIndex;
+  return state.cursors[side].turn.question.correctIndex;
 }
 
 export function wrongOption(state: BattleState, side: Side) {
-  if (!state.turn) throw new Error('Expected an open question.');
-  const turn = state.turn.sides[side];
+  const turn = state.cursors[side].turn;
   return turn.question.options.findIndex((_, index) => index !== turn.question.correctIndex && !turn.removed.includes(index));
 }
 
+/** The side answers its open question at `atMs` (default: 1 s after it opened). */
+export function answer(state: BattleState, side: Side, kind: 'correct' | 'wrong', atMs?: number) {
+  const turn = state.cursors[side].turn;
+  return ok(state, {
+    type: 'answer', side, questionKey: turn.key, atMs: Math.max(state.nowMs, atMs ?? turn.openedAtMs + 1000),
+    optionIndex: kind === 'correct' ? correctOption(state, side) : wrongOption(state, side),
+  });
+}
+
+/** Both sides answer their current question 1 s after it opened, player first. */
 export function play(state: BattleState, moves: Record<Side, 'correct' | 'wrong'>) {
-  if (!state.turn) throw new Error('Expected an open question.');
   let next = state;
-  for (const side of SIDES) {
-    next = ok(next, {
-      type: 'answer', side, atMs: state.turn.openedAtMs + 1000,
-      optionIndex: moves[side] === 'correct' ? correctOption(next, side) : wrongOption(next, side),
-    });
-  }
+  for (const side of SIDES) if (next.phase === 'live') next = answer(next, side, moves[side]);
   return next;
 }
 

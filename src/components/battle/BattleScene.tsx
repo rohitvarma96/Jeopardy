@@ -115,9 +115,10 @@ function DamageLabel({ cue, clock, geometry, motionEnabled }: {
 }
 
 function FighterFeedback({ view, side, motionEnabled, elapsed }: { view: BattleView; side: Side; motionEnabled: boolean; elapsed?: CombatClock['elapsed'] }) {
-  const result = view.reveal?.results[side];
+  const latest = [...view.events].reverse().find((event) => event.side === side);
+  const result = latest?.result;
   const boosterId = side === 'player' ? view.question?.boosterUsed : result?.boosterId;
-  const key = side === 'player' ? view.question?.key : view.reveal?.key;
+  const key = side === 'player' ? view.question?.key : latest?.key;
   // No right/wrong wording here: the strike (or its absence) shows how each side did.
   const lines = [
     boosterId ? `${getBooster(boosterId).name} activated` : null,

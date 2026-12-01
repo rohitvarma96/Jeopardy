@@ -24,15 +24,13 @@ export const isBoosterUsed = (fighter: FighterState, boosterId: BoosterId) =>
 export const unusedBoosters = (fighter: FighterState): BoosterId[] =>
   fighter.boosterIds.filter((id) => isBattleBoosterId(id) && !isBoosterUsed(fighter, id));
 
-/** Activation window, once-per-match and one-per-question rules (CTX-05). */
+/** Activation window, once-per-match and one-per-question rules (CTX-05), on the side's own question. */
 export function boosterActivationError(state: BattleState, side: Side, boosterId: BoosterId): BattleError | null {
   if (state.phase === 'finished') return { code: 'match-finished', message: 'The match is over.' };
-  const turn = state.phase === 'open' ? state.turn : null;
-  if (!turn) return { code: 'no-open-question', message: 'Boosters can only be used while a question is open.' };
   if (!isBattleBoosterId(boosterId)) {
     return { code: 'booster-unavailable', message: 'Second Chance is disabled. Every answer is final.' };
   }
-  const sideTurn = turn.sides[side];
+  const turn = state.cursors[side].turn;
   const fighter = state.fighters[side];
   if (!fighter.boosterIds.includes(boosterId)) {
     return { code: 'booster-not-equipped', message: 'That booster is not in the loadout.' };
@@ -40,11 +38,11 @@ export function boosterActivationError(state: BattleState, side: Side, boosterId
   if (isBoosterUsed(fighter, boosterId)) {
     return { code: 'booster-used', message: 'Each booster can be used once per match.' };
   }
-  if (sideTurn.booster !== null) {
-    return { code: 'booster-limit', message: 'Only one booster can be used per question.' };
+  if (turn.status !== 'answering') {
+    return { code: 'booster-window', message: 'Boosters must be used while your question is open, before answering.' };
   }
-  if (sideTurn.status !== 'answering') {
-    return { code: 'booster-window', message: 'Boosters must be used before answering.' };
+  if (turn.booster !== null) {
+    return { code: 'booster-limit', message: 'Only one booster can be used per question.' };
   }
   return null;
 }
@@ -52,17 +50,16 @@ export function boosterActivationError(state: BattleState, side: Side, boosterId
 /** Applies a booster that already passed `boosterActivationError`. Mutates the working state. */
 export function applyBooster(state: BattleState, side: Side, boosterId: BoosterId, atMs: number) {
   if (!isBattleBoosterId(boosterId)) throw new Error('Second Chance is disabled. Every answer is final.');
-  const turn = state.turn;
-  const sideTurn = turn?.sides[side];
-  if (!turn || !sideTurn) throw new Error('No open question for this booster.');
+  const turn = state.cursors[side].turn;
+  if (turn.status !== 'answering') throw new Error('No open question for this booster.');
   const fighter = state.fighters[side];
 
   switch (boosterId) {
     case '50-50':
-      sideTurn.removed = fiftyFiftyRemoval(state.setup.seed, turn.key, side, sideTurn.question, state.rules.fiftyFiftyRemoves);
+      turn.removed = fiftyFiftyRemoval(state.setup.seed, turn.key, side, turn.question, state.rules.fiftyFiftyRemoves);
       break;
     case 'extra-time':
-      sideTurn.deadlineMs += state.rules.extraTimeMs;
+      turn.deadlineMs += state.rules.extraTimeMs;
       break;
     case 'double-damage':
       fighter.armed.doubleDamage = true;
@@ -74,6 +71,6 @@ export function applyBooster(state: BattleState, side: Side, boosterId: BoosterI
       fighter.armed.streakSaver = true;
       break;
   }
-  sideTurn.booster = boosterId;
+  turn.booster = boosterId;
   fighter.boostersUsed.push({ boosterId, questionKey: turn.key, atMs });
 }

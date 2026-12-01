@@ -31,13 +31,24 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && typeof value === 'number' && value >= 0;
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 
+const WINNING_REASONS = ['knockout', 'decision', 'forfeit', 'hp-lead', 'sudden-death'];
+const TIEBREAKS = ['hp', 'correct', 'speed'];
+
+/** A draw has no winner; every other ending has one. Only a decision names its tiebreak. */
+function validOutcome(outcome: Record<string, unknown>): boolean {
+  if (!count(outcome.atMs)) return false;
+  if (outcome.reason === 'draw') return outcome.winner === null && outcome.decidedBy === undefined;
+  if (!['player', 'opponent'].includes(String(outcome.winner)) || !WINNING_REASONS.includes(String(outcome.reason))) return false;
+  return outcome.reason === 'decision'
+    ? TIEBREAKS.includes(String(outcome.decidedBy))
+    : outcome.decidedBy === undefined;
+}
+
 function validMatch(value: unknown): value is RewardRecord {
   if (!isRecord(value) || !text(value.matchId) || !count(value.seed) || !count(value.endedAtMs) ||
     !count(value.startingHp) || value.startingHp === 0 || !count(value.xp) || !count(value.coins) ||
     !count(value.levelBefore) || value.levelBefore === 0 || !count(value.levelAfter) || value.levelAfter === 0 ||
-    !isRecord(value.outcome) || !['player', 'opponent'].includes(String(value.outcome.winner)) ||
-    !['knockout', 'hp-lead', 'sudden-death', 'forfeit'].includes(String(value.outcome.reason)) || !count(value.outcome.atMs) ||
-    !isRecord(value.fighters)) return false;
+    !isRecord(value.outcome) || !validOutcome(value.outcome) || !isRecord(value.fighters)) return false;
   for (const side of ['player', 'opponent']) {
     const fighter = value.fighters[side];
     if (!isRecord(fighter) || !text(fighter.name) || !isFighterId(fighter.fighterId) || !count(fighter.hp) ||
@@ -45,6 +56,7 @@ function validMatch(value: unknown): value is RewardRecord {
       !Array.isArray(fighter.boostersUsed) || !fighter.boostersUsed.every(isBoosterId) || !isRecord(fighter.stats)) return false;
     const stats = fighter.stats;
     if (!['correct', 'wrong', 'timeouts', 'damageDealt', 'attacksBlocked'].every((key) => count(stats[key])) ||
+      (stats.correctTimeMs !== undefined && !count(stats.correctTimeMs)) ||
       fighter.score !== stats.damageDealt) return false;
   }
   if (value.capsule === null) return value.outcome.reason === 'forfeit' && value.xp === 0 && value.coins === 0;

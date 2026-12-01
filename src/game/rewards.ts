@@ -1,17 +1,19 @@
 import { COLLECTIBLES, getCollectible, type CollectibleId, type Rarity } from '../data/collectibles';
-import type { BattleState, BattleOutcome, FighterState, Side } from './battle/types';
+import type { BattleState, BattleOutcome, FighterState, FighterStats, Side } from './battle/types';
 import { createRng, hashSeed } from './random';
 import type { BoosterId } from './types/booster';
 import type { FighterId } from './types/fighter';
 import type { PlayerProfile } from './types/player';
 
 export const REWARD_RULES = {
-  winXp: 100, lossXp: 50, correctXp: 5, winCoins: 50, lossCoins: 25,
+  winXp: 100, drawXp: 75, lossXp: 50, correctXp: 5, winCoins: 50, drawCoins: 35, lossCoins: 25,
   shards: { common: 5, rare: 15, epic: 40 },
   commonChance: 0.7, rareChance: 0.25,
 } as const;
 
 export type Capsule = { collectibleId: CollectibleId; opened: boolean; duplicate: boolean; shards: number };
+/** Matches saved before own-pace battles have no correct-answer time. */
+export type SavedStats = Omit<FighterStats, 'correctTimeMs'> & { correctTimeMs?: number };
 export type MatchSummary = {
   matchId: string;
   seed: number;
@@ -20,7 +22,7 @@ export type MatchSummary = {
   startingHp: number;
   fighters: Record<Side, {
     name: string; fighterId: FighterId; hp: number; score: number;
-    stats: FighterState['stats']; bestCombo: number; boostersUsed: BoosterId[];
+    stats: SavedStats; bestCombo: number; boostersUsed: BoosterId[];
   }>;
 };
 export type RewardRecord = MatchSummary & {
@@ -73,9 +75,10 @@ export function summarizeMatch(battle: BattleState): MatchSummary {
 
 export function grantMatch(profile: PlayerProfile, match: MatchSummary): { profile: PlayerProfile; record: RewardRecord } {
   const forfeit = match.outcome.reason === 'forfeit';
-  const won = match.outcome.winner === 'player';
-  const xp = forfeit ? 0 : (won ? REWARD_RULES.winXp : REWARD_RULES.lossXp) + match.fighters.player.stats.correct * REWARD_RULES.correctXp;
-  const coins = forfeit ? 0 : won ? REWARD_RULES.winCoins : REWARD_RULES.lossCoins;
+  const result = match.outcome.winner === null ? 'draw' : match.outcome.winner === 'player' ? 'win' : 'loss';
+  const xp = forfeit ? 0 : (result === 'win' ? REWARD_RULES.winXp : result === 'draw' ? REWARD_RULES.drawXp : REWARD_RULES.lossXp)
+    + match.fighters.player.stats.correct * REWARD_RULES.correctXp;
+  const coins = forfeit ? 0 : result === 'win' ? REWARD_RULES.winCoins : result === 'draw' ? REWARD_RULES.drawCoins : REWARD_RULES.lossCoins;
   const next = addXp(profile, xp);
   if (!Number.isSafeInteger(next.coins + coins)) throw new RangeError('Coin balance is outside the supported range.');
   return {

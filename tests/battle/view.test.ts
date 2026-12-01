@@ -3,172 +3,125 @@ import { describe, expect, test } from '@jest/globals';
 import { selectBattleView, type BattleState } from '../../src/game/battle';
 import {
   activate,
-  advance,
-  answer,
   correctOption,
-  isOpen,
   manualBattle,
+  move,
+  moves,
   ok,
-  OPPONENT,
-  openedAt,
-  play,
-  timeoutUntil,
+  openNext,
+  turnOf,
 } from './helpers';
 
 const view = (state: BattleState, atMs = state.nowMs) => selectBattleView(state, atMs);
 const activatable = (state: BattleState, atMs = state.nowMs) =>
   Object.fromEntries(view(state, atMs).boosters.map((booster) => [booster.id, booster.canActivate]));
-const NONE = { '50-50': false, 'extra-time': false, 'second-chance': false };
 
 describe('battle view: hidden information', () => {
-  test('the correct option and the outcome stay hidden until the question resolves', () => {
+  test("the correct option stays hidden until the user's own answer is final", () => {
     let state = manualBattle();
     const fresh = view(state);
     expect(fresh.question).toMatchObject({
-      key: 'r1-q1',
-      kind: 'standard',
-      status: 'answering',
-      correctIndex: null,
-      outcome: null,
-      timeMs: 12_000,
-      totalMs: 12_000,
-      remainingMs: 12_000,
-      opponentLocked: false,
+      key: 'q1', number: 1, status: 'answering', correctIndex: null, outcome: null,
+      timeMs: 12_000, totalMs: 12_000, remainingMs: 12_000, baseDamage: 10, overdrive: false,
     });
     expect(fresh.question!.options.every((option) => option.correct === null)).toBe(true);
+    expect(fresh.questionCount).toBe(15);
 
-    state = answer(state, 'player', true, 1_000);
-    const locked = view(state);
-    expect(locked.question).toMatchObject({ status: 'locked', correctIndex: null, outcome: null, remainingMs: 11_000 });
-    expect(locked.question!.options.filter((option) => option.selected)).toHaveLength(1);
-    expect(locked.question!.options.every((option) => option.correct === null)).toBe(true);
-    expect(locked.player).toMatchObject({ combo: 0, stats: { correct: 0 } });
-    expect(locked.reveal).toBeNull();
+    // The rival answering first reveals nothing about the user's question.
+    state = move(state, 'opponent', 'correct', 800);
+    expect(view(state).question!.correctIndex).toBeNull();
 
-    state = play(state, { opponent: 'wrong' }, { opponent: 2_000 });
-    const resolved = view(state);
+    state = move(state, 'player', 'correct', 1_000);
+    const answered = view(state);
     const correct = correctOption(state, 'player');
-    expect(resolved.question).toMatchObject({ status: 'resolved', correctIndex: correct, outcome: 'correct', remainingMs: 0 });
-    expect(resolved.question!.options.map((option) => option.correct)).toEqual([0, 1, 2, 3].map((index) => index === correct));
-    expect(resolved.reveal?.results).toMatchObject({ player: { outcome: 'correct' }, opponent: { outcome: 'wrong' } });
-    expect(resolved.player.stats.correct).toBe(1);
+    expect(answered.question).toMatchObject({ status: 'answered', correctIndex: correct, outcome: 'correct', remainingMs: 0 });
+    expect(answered.question!.options.map((option) => option.correct)).toEqual([0, 1, 2, 3].map((index) => index === correct));
+    expect(answered.question!.options.filter((option) => option.selected)).toHaveLength(1);
+
+    const next = view(openNext(state, 'player'));
+    expect(next.question).toMatchObject({ key: 'q2', number: 2, status: 'answering', correctIndex: null, outcome: null });
+    expect(next.question!.options.some((option) => option.selected || option.correct !== null)).toBe(false);
   });
 
-  test("the opponent's choice and boosters stay hidden until the reveal; only its lock-in shows", () => {
+  test("the rival's choice never reaches the view, and its booster stays hidden until its question is over", () => {
     let state = activate(manualBattle(), 'opponent', 'mind-shield', 500);
-    state = answer(state, 'opponent', false, 1_000);
     const before = view(state);
-    expect(before.question?.opponentLocked).toBe(true);
-    expect(before.question!.options.some((option) => option.selected)).toBe(false);
     expect(before.opponent.usedBoosterIds).toEqual([]);
     expect(before.opponent.armed.mindShield).toBe(false);
-    expect(before.opponent.stats).toEqual({ correct: 0, wrong: 0, timeouts: 0, damageDealt: 0, attacksBlocked: 0 });
 
-    state = play(state, { player: 'wrong' });
+    state = move(state, 'opponent', 'wrong', 1_000);
     const after = view(state);
     expect(after.opponent.usedBoosterIds).toEqual(['mind-shield']);
     expect(after.opponent.armed.mindShield).toBe(true);
-    expect(after.opponent.stats.wrong).toBe(1);
-    expect(after.reveal?.results.opponent).toMatchObject({ outcome: 'wrong', boosterId: 'mind-shield' });
+    expect(after.events).toEqual([expect.objectContaining({ side: 'opponent', result: expect.objectContaining({ outcome: 'wrong', boosterId: 'mind-shield' }) })]);
+    expect(JSON.stringify(after.events)).not.toMatch(/optionIndex|attempts|aiSteps/);
+    expect(after.question!.options.some((option) => option.selected)).toBe(false);
   });
 
-  test("the opponent's clash question, timer extension and boosters never reach the view", () => {
-    const opponent = { ...OPPONENT, boosterIds: ['extra-time', 'mind-shield', 'double-damage'] as const };
-    let state = timeoutUntil(manualBattle({ seed: 2, opponent }), isOpen('clash', 1, 0));
-    const hidden = state.turn!.sides.opponent!.question;
-    expect(state.turn!.sides.player).toBeUndefined();
-    state = activate(state, 'opponent', 'extra-time', 1_000);
-    const start = openedAt(state);
-
-    const during = view(state, start + 11_000);
-    expect(during.question).toBeNull();
-    expect(during.opponentTurn).toEqual({ remainingMs: 1_000, timeMs: 12_000 });
-    expect(during.opponent.usedBoosterIds).toEqual([]);
-    expect(during.boosters.every((booster) => !booster.canActivate)).toBe(true);
-    const json = JSON.stringify(during);
-    expect(json).not.toContain(hidden.prompt);
-    expect(json).not.toContain(hidden.id);
-
-    // Extra Time keeps the turn open past the base timer without revealing why.
-    state = ok(state, { type: 'tick', atMs: start + 13_000 });
-    expect(state.phase).toBe('open');
-    expect(view(state).opponentTurn).toEqual({ remainingMs: 0, timeMs: 12_000 });
-
-    state = answer(state, 'opponent', true, 14_000);
-    const after = view(state);
-    expect(after.opponentTurn).toBeNull();
-    expect(after.question).toBeNull();
-    expect(after.reveal?.results.opponent).toMatchObject({ outcome: 'correct', boosterId: 'extra-time' });
-    expect(after.opponent.usedBoosterIds).toEqual(['extra-time']);
+  test('extra time only changes the user window; the remaining time counts down from it', () => {
+    const state = activate(manualBattle(), 'player', 'extra-time', 1_000);
+    expect(view(state, 3_000).question).toMatchObject({ timeMs: 12_000, totalMs: 17_000, remainingMs: 14_000 });
   });
 });
 
-describe('battle view: timers and boosters', () => {
-  test('own Extra Time extends the total and remaining time, not the base timer', () => {
-    const state = activate(manualBattle(), 'player', 'extra-time', 2_000);
-    expect(view(state, 2_000).question).toMatchObject({
-      timeMs: 12_000,
-      totalMs: 17_000,
-      remainingMs: 15_000,
-      boosterUsed: 'extra-time',
-    });
-    expect(view(state).boosters.find((booster) => booster.id === 'extra-time')).toMatchObject({ used: true, canActivate: false });
+describe('battle view: own-pace progress', () => {
+  test('both sides show their own question number and how many they have finished', () => {
+    let state = moves(manualBattle(), 'player', ['wrong', 'wrong', 'wrong'], 500);
+    state = openNext(state, 'player');
+    const current = view(state);
+    expect(current.questionNumber).toBe(4);
+    expect(current.player.progress).toEqual({ questionNumber: 4, answered: 3, done: false });
+    expect(current.opponent.progress).toEqual({ questionNumber: 1, answered: 0, done: false });
+    expect(current.waiting).toBe(false);
   });
 
-  test('boosters are offered only while the user can still act on an open question', () => {
-    const state = manualBattle();
-    expect(activatable(state)).toEqual({ '50-50': true, 'extra-time': true, 'second-chance': false });
-    expect(activatable(state, 12_000)).toEqual(NONE);
-
-    const fifty = activate(state, 'player', '50-50', 500);
-    expect(activatable(fifty)).toEqual(NONE);
-    expect(view(fifty).question!.options.filter((option) => option.removed)).toHaveLength(2);
-
-    const offered = answer(state, 'player', false, 1_000);
-    expect(view(offered).question?.status).toBe('awaiting-retry');
-    expect(activatable(offered)).toEqual({ '50-50': false, 'extra-time': false, 'second-chance': true });
-
-    const retrying = activate(offered, 'player', 'second-chance', 1_000);
-    expect(view(retrying).question).toMatchObject({ status: 'retrying', boosterUsed: 'second-chance' });
-    expect(view(retrying).question!.options.filter((option) => option.eliminated)).toHaveLength(1);
-    expect(activatable(retrying)).toEqual(NONE);
-
-    expect(activatable(answer(state, 'player', true, 1_000))).toEqual(NONE);
-    expect(activatable(play(state, {}))).toEqual(NONE);
+  test('every published result and attack is in the event feed, oldest first', () => {
+    let state = move(manualBattle(), 'player', 'correct', 1_000);
+    state = move(state, 'opponent', 'correct', 2_000);
+    const events = view(state).events;
+    expect(events.map((event) => [event.side, event.key, event.hit?.damage])).toEqual([['player', 'q1', 13], ['opponent', 'q1', 13]]);
+    expect(view(state).player.hp).toBe(87);
   });
 
-  test('a forfeited question is abandoned and the outcome is exposed', () => {
-    const state = ok(manualBattle(), { type: 'forfeit', side: 'player', atMs: 3_000 });
+  test('after question 15 the user waits while the rival plays on', () => {
+    const state = moves(manualBattle(), 'player', Array.from({ length: 15 }, () => 'wrong' as const), 300);
+    const waiting = view(state);
+    expect(waiting.waiting).toBe(true);
+    expect(waiting.player.progress).toEqual({ questionNumber: 15, answered: 15, done: true });
+    expect(waiting.question).toMatchObject({ key: 'q15', status: 'answered' });
+    expect(waiting.boosters.every((booster) => !booster.canActivate)).toBe(true);
+  });
+
+  test('question 11 shows the overdrive tier', () => {
+    const state = openNext(moves(manualBattle(), 'player', Array.from({ length: 10 }, () => 'wrong' as const), 300), 'player');
+    expect(view(state).question).toMatchObject({ number: 11, baseDamage: 15, overdrive: true });
+  });
+
+  test('a finished match has no question, only the outcome', () => {
+    const state = ok(manualBattle(), { type: 'forfeit', side: 'player', atMs: 100 });
     const finished = view(state);
-    expect(finished.phase).toBe('finished');
-    expect(finished.outcome).toEqual({ winner: 'opponent', reason: 'forfeit', atMs: 3_000 });
-    expect(finished.question).toMatchObject({ status: 'abandoned', correctIndex: null, remainingMs: 0 });
-    expect(finished.reveal).toBeNull();
-    expect(activatable(state)).toEqual(NONE);
+    expect(finished.question).toBeNull();
+    expect(finished.outcome).toEqual({ winner: 'opponent', reason: 'forfeit', atMs: 100 });
+    expect(finished.boosters.every((booster) => !booster.canActivate)).toBe(true);
   });
 });
 
-describe('battle view: stages', () => {
-  test('the round-bonus stage shows the tally and bonuses, with no question', () => {
-    let state = manualBattle();
-    for (let index = 0; index < 3; index++) state = advance(play(state, { player: 'correct', opponent: 'wrong' }));
-    const bonus = view(state);
-    expect(bonus.stage).toEqual({ kind: 'round-bonus', round: 1 });
-    expect(bonus.question).toBeNull();
-    expect(bonus.opponentTurn).toBeNull();
-    expect(bonus.roundCorrect).toEqual({ player: 3, opponent: 0 });
-    // 3 x 13 = 39 already dealt, so only 1 of the 10 bonus points fits under the round cap.
-    expect(bonus.reveal?.bonuses).toEqual([
-      expect.objectContaining({ side: 'player', roundWinner: true, perfect: true, amount: 10, capReduction: 9, damage: 1 }),
-    ]);
-    expect(activatable(state)).toEqual(NONE);
+describe('battle view: boosters', () => {
+  test('boosters can be used only while the user is answering and time remains', () => {
+    const state = manualBattle();
+    expect(activatable(state)).toEqual({ '50-50': true, 'extra-time': true, 'mind-shield': true });
+    expect(activatable(state, 12_000)).toEqual({ '50-50': false, 'extra-time': false, 'mind-shield': false });
+    const used = activate(state, 'player', '50-50', 100);
+    expect(view(used).boosters.find((booster) => booster.id === '50-50')).toMatchObject({ used: true, canActivate: false });
+    expect(activatable(used)['extra-time']).toBe(false);
+    const answered = move(state, 'player', 'wrong');
+    expect(Object.values(activatable(answered)).some(Boolean)).toBe(false);
+    expect(Object.values(activatable(openNext(answered, 'player'))).every(Boolean)).toBe(true);
   });
 
-  test('the view names the category, round and initiative holder, including in sudden death', () => {
-    expect(view(manualBattle({ seed: 1 }))).toMatchObject({ round: 1, categoryId: 'science', initiative: 'player' });
-    expect(view(manualBattle({ seed: 2 }))).toMatchObject({ round: 1, initiative: 'opponent' });
-    const suddenDeath = timeoutUntil(manualBattle(), isOpen('sudden-death'));
-    expect(view(suddenDeath)).toMatchObject({ round: 6, categoryId: 'geography', initiative: 'opponent' });
-    expect(view(suddenDeath).question?.kind).toBe('sudden-death');
+  test('an armed shield shows as armed for the user', () => {
+    const state = activate(manualBattle(), 'player', 'mind-shield', 100);
+    expect(view(state).boosters.find((booster) => booster.id === 'mind-shield')).toMatchObject({ used: true, armed: true });
+    expect(turnOf(state, 'player').booster).toBe('mind-shield');
   });
 });

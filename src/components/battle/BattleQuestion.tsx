@@ -12,8 +12,8 @@ export function BattleQuestion({ question, compact, motionEnabled }: {
 }) {
   const canAnswer = question.status === 'answering' && question.remainingMs > 0;
   const seconds = Math.ceil(question.remainingMs / 1000);
-  const locked = question.status === 'locked';
-  const resolved = question.status === 'resolved';
+  const locked = false;
+  const resolved = question.status === 'answered';
   return (
     <View testID="battle-question" style={[styles.panel, compact ? styles.compactPanel : styles.spaciousPanel]}>
       <View style={styles.metadata}>

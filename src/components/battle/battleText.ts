@@ -15,7 +15,6 @@ export function outcomeText(outcome: AnswerOutcome) {
 export function hitText(hit: Hit, names: Names): string {
   const attacker = subject(hit.attacker, names);
   const defender = object(hit.attacker === 'player' ? 'opponent' : 'player', names);
-  if (hit.void) return `${attacker} also answered correctly, but the match had already ended.`;
   const parts = [`${hit.base} base${hit.doubled ? ' (Double Damage)' : ''}`, `${hit.speedBonus} speed`];
   if (hit.passiveBonus > 0) parts.push(`${hit.passiveBonus} passive`);
   if (hit.blocked) {
@@ -30,11 +29,23 @@ export function boosterRevealText(side: Side, boosterId: BoosterId, names: Names
   return side === 'player' ? `You used ${name}.` : `${names.opponent} used ${name}.`;
 }
 
+const TIEBREAK_TEXT = {
+  hp: 'more health',
+  correct: 'more correct answers',
+  speed: 'faster correct answers',
+} as const;
+
 export function endText(outcome: BattleOutcome, names: Names): string {
   const won = outcome.winner === 'player';
   switch (outcome.reason) {
     case 'knockout':
       return won ? `Knockout! ${names.opponent} is out of health.` : 'Knockout. You ran out of health.';
+    case 'decision': {
+      const by = TIEBREAK_TEXT[outcome.decidedBy ?? 'hp'];
+      return won ? `Nobody was knocked out. You won on ${by}.` : `Nobody was knocked out. ${names.opponent} won on ${by}.`;
+    }
+    case 'draw':
+      return 'A draw: level on health, correct answers and speed.';
     case 'hp-lead':
       return won
         ? 'You finished with more health.'

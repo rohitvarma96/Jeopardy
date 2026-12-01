@@ -55,6 +55,43 @@ test.each([
   expect(grant.record.capsule === null).toBe(forfeit);
 });
 
+/** Both sides time out all 15 questions: level on HP, correct answers and time. */
+const drawn = (matchId = 'drawn') => ok(manualBattle({ matchId }), { type: 'tick', atMs: 15 * 12_400 });
+
+test('a draw grants 75 XP and 35 coins plus correct answers, and still earns a capsule', () => {
+  const battle = drawn();
+  expect(battle.outcome).toMatchObject({ winner: null, reason: 'draw' });
+  const summary = summarizeMatch(battle);
+  summary.fighters.player.stats.correct = 4;
+  const grant = grantMatch(DEMO_PLAYER, summary);
+  expect(grant.record).toMatchObject({ xp: 95, coins: 35 });
+  expect(grant.record.capsule).not.toBeNull();
+  const decision = grantMatch(DEMO_PLAYER, { ...summary, outcome: { winner: 'player', reason: 'decision', decidedBy: 'hp', atMs: 1 } });
+  expect(decision.record).toMatchObject({ xp: 120, coins: 50 });
+});
+
+test('saved draws and decisions validate; an impossible ending fails closed', async () => {
+  await usePlayerStore.getState().hydrate();
+  const record = await usePlayerStore.getState().claimMatch(drawn());
+  expect(record?.outcome).toMatchObject({ winner: null, reason: 'draw' });
+  expect(record?.fighters.player.stats.correctTimeMs).toBe(0);
+  const raw = (await AsyncStorage.getItem(PLAYER_DATA_KEY))!;
+  expect(parsePlayerData(raw).matches[0].outcome.reason).toBe('draw');
+  const tamper = (outcome: object) => {
+    const data = JSON.parse(raw);
+    data.matches[0].outcome = outcome;
+    return JSON.stringify(data);
+  };
+  expect(parsePlayerData(tamper({ winner: 'opponent', reason: 'decision', decidedBy: 'speed', atMs: 5 })).matches[0].outcome.decidedBy).toBe('speed');
+  for (const outcome of [
+    { winner: 'player', reason: 'draw', atMs: 5 },
+    { winner: null, reason: 'knockout', atMs: 5 },
+    { winner: 'player', reason: 'decision', atMs: 5 },
+    { winner: 'player', reason: 'decision', decidedBy: 'luck', atMs: 5 },
+    { winner: 'player', reason: 'knockout', decidedBy: 'hp', atMs: 5 },
+  ]) expect(() => parsePlayerData(tamper(outcome))).toThrow('malformed');
+});
+
 test('XP thresholds preserve the remainder and support more than one level-up', () => {
   expect(xpForLevel(3)).toBe(400);
   expect(addXp(DEMO_PLAYER, 160)).toMatchObject({ level: 4, xp: 0, xpForNextLevel: 500 });

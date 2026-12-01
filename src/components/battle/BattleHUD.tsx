@@ -26,9 +26,9 @@ export function BattleHUD({ view, hp, motionEnabled, onExit, compact }: {
         </Pressable>
       </View>
       <View style={styles.duel}>
-        <FighterHealth fighter={view.player} shownHp={hp?.player ?? view.player.hp} initiative={view.initiative === 'player'} motionEnabled={motionEnabled} compact={compact} />
+        <FighterHealth fighter={view.player} shownHp={hp?.player ?? view.player.hp} initiative={false} motionEnabled={motionEnabled} compact={compact} />
         <AppText variant="caption" tone="accent" maxFontSizeMultiplier={1.3} style={styles.vs}>VS</AppText>
-        <FighterHealth fighter={view.opponent} shownHp={hp?.opponent ?? view.opponent.hp} initiative={view.initiative === 'opponent'} motionEnabled={motionEnabled} compact={compact} />
+        <FighterHealth fighter={view.opponent} shownHp={hp?.opponent ?? view.opponent.hp} initiative={false} motionEnabled={motionEnabled} compact={compact} />
       </View>
     </View>
   );
