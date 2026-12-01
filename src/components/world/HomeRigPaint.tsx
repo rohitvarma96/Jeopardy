@@ -1,12 +1,13 @@
 import {
-  Atlas, BlurMask, Circle, FilterMode, Group, MipmapMode, Oval, RoundedRect, Skia, type SkData, type SkImage,
+  Atlas, BlurMask, Circle, FilterMode, Group, MipmapMode, Oval, Picture, RoundedRect, Skia, createPicture, type SkData, type SkImage,
 } from '@shopify/react-native-skia';
 import { Platform } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
 
+import { drawHomeRigAttack, type View } from './attack-fx';
 import {
-  HOME_RIG_ART, HOME_RIG_SPECS, apply, homeRigLayout, homeRigSprites, homeRigTransforms,
+  HOME_RIG_ART, HOME_RIG_SPECS, apply, homeRigBody, homeRigLayout, homeRigSprites, homeRigTransforms,
   type HomeRigFighter, type HomeRigPose,
 } from './home-rig';
 
@@ -105,23 +106,42 @@ function Spark({ frame, angle, color }: {
   return <Circle cx={cx} cy={cy} r={1.8} color={color}><BlurMask blur={1.5} style="normal" /></Circle>;
 }
 
+/** The attack (bolts, rubble, fireballs, ice), drawn in stage space from the attack clock. */
+function Attack({ fighter, pose, view }: { fighter: HomeRigFighter; pose: PoseValue; view: View }) {
+  const { stage: { width, height } } = HOME_RIG_ART[fighter];
+  const picture = useDerivedValue(() => createPicture(canvas => drawHomeRigAttack(canvas, fighter, pose.get(), view),
+    Skia.XYWHRect(-width * 2, -height, width * 5, height * 2.5)));
+  return <Picture picture={picture} />;
+}
+
 /** Shared by the game and Motion Workbench: one atlas draw for every painted part, then light. */
 export function HomeRigPaint({ fighter, width, height, image, pose, effects = true }: {
   fighter: HomeRigFighter; width: number; height: number; image: SkImage; pose: PoseValue; effects?: boolean;
 }) {
   const { stage } = HOME_RIG_ART[fighter];
   const layout = homeRigLayout(fighter, width, height);
+  const grounded = HOME_RIG_SPECS[fighter].fx.burst.attach === 'stage';
   const frame = useDerivedValue(() => homeRigSprites(fighter, pose.get()));
   const sprites = useDerivedValue(() => frame.get().map(sprite => sprite.rect));
   const transforms = useDerivedValue(() => frame.get().map(({ a, b, x, y }) => Skia.RSXform(a, b, x, y)));
+  // Lean, hop and squash move the whole painting about the feet, so no joint ever opens.
+  const body = useDerivedValue(() => homeRigBody(fighter, pose.get()).transform);
+  // The contact shadow tightens and fades while the feet leave the floor.
+  const shadow = useDerivedValue(() => .67 * Math.max(.3, 1 + pose.get().lift / 30));
   return <Group transform={[{ translateX: layout.left }, { translateY: layout.top }, { scale: layout.scale }]}>
-    <Oval x={stage.width * .2} y={stage.height - 7} width={stage.width * .6} height={5} color="#050811" opacity={.67}>
+    <Oval x={stage.width * .2} y={stage.height - 7} width={stage.width * .6} height={5} color="#050811" opacity={shadow}>
       <BlurMask blur={3} style="normal" />
     </Oval>
-    <Atlas image={image} sprites={sprites} transforms={transforms} sampling={sampling} />
-    {effects ? <>
-      <PropLight fighter={fighter} pose={pose} />
-      <Burst fighter={fighter} pose={pose} />
-    </> : null}
+    {effects && grounded ? <Burst fighter={fighter} pose={pose} /> : null}
+    <Group origin={{ x: stage.width / 2, y: stage.height }} transform={body}>
+      <Atlas image={image} sprites={sprites} transforms={transforms} sampling={sampling} />
+      {effects ? <>
+        <PropLight fighter={fighter} pose={pose} />
+        {grounded ? null : <Burst fighter={fighter} pose={pose} />}
+      </> : null}
+    </Group>
+    {effects ? <Attack fighter={fighter} pose={pose} view={{
+      left: -layout.left / layout.scale, right: (width - layout.left) / layout.scale, top: -layout.top / layout.scale,
+    }} /> : null}
   </Group>;
 }

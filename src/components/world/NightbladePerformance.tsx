@@ -14,7 +14,7 @@ import type { BrawlerPerformanceHandle } from './BrawlerStage';
 import {
   NightbladePaint, decodeNightbladeAtlas, nightbladeAtlasSource, nightbladeRestSource, releaseNightbladeAtlas,
 } from './NightbladePaint';
-import { SigilButton, worldColors } from './SceneControls';
+import { AttackButton, SigilButton, worldColors } from './SceneControls';
 import {
   NIGHTBLADE_ART, NIGHTBLADE_DURATIONS, nightbladeInput, nightbladeLayout, nightbladePose,
   type NightbladeClip, type NightbladeInput,
@@ -91,7 +91,7 @@ function NightbladeControls({ layout, disabled = false, animate, markerStyle, on
     const next = onInput(input);
     if (!next) return null;
     const message = input === 'body' ? 'Nightblade acknowledges you.'
-      : next === 'signature' ? 'Catch the Edge'
+      : next === 'signature' ? 'Crescent Storm'
       : next === 'focus' ? 'Checking bracer.'
       : next === 'rest' ? 'Bracer checked.' : '';
     setCaption(message);
@@ -115,7 +115,7 @@ function NightbladeControls({ layout, disabled = false, animate, markerStyle, on
         width: Math.max(TARGET, 73 * layout.scale), height: Math.max(TARGET, 122 * layout.scale),
       }, !disabled && focused === 'body' && styles.focus]} />
     <Pressable testID="nightblade-bracer" accessibilityRole="button" accessibilityLabel="Interact with Nightblade's bracer"
-      accessibilityHint={animate ? 'Tap to play Catch the Edge, or hold until her wrist settles and release.' : undefined}
+      accessibilityHint={animate ? 'Tap to play Crescent Storm, or hold until her wrist settles and release.' : undefined}
       disabled={disabled} delayLongPress={300} onPress={() => respond('tap')}
       onFocus={() => setFocused('bracer')} onBlur={() => { setFocused(null); finishHold(false); }}
       onPressIn={animate ? ({ nativeEvent: { pageX, pageY, locationX, locationY } }) => {
@@ -136,7 +136,7 @@ function NightbladeControls({ layout, disabled = false, animate, markerStyle, on
       {!disabled ? <Animated.View pointerEvents="none" style={[styles.bracerMark, markerStyle]} /> : null}
     </Pressable>
     <View style={styles.signature}>
-      <SigilButton icon="armory" label="Play Nightblade signature" onPress={() => respond('tap')} disabled={disabled} />
+      <AttackButton icon="armory" attack="Crescent Storm" onPress={() => respond('tap')} disabled={disabled} />
     </View>
     <View pointerEvents="none" style={styles.caption} accessibilityLiveRegion="polite">
       <AppText maxFontSizeMultiplier={1.2} style={styles.captionText}>{disabled ? '' : caption}</AppText>
@@ -170,7 +170,9 @@ function NightbladePlayer({ width, height, deployment, introduced, ref }: StageS
     }
     // The hold waits for the player; ready holds its final frame until navigation.
     if (clip !== 'idle' && clip !== 'focus' && clip !== 'ready') end.current = setTimeout(() => playCue('idle'), duration);
-  }, [elapsed, frame]);
+    // Showcase: one breath, then the attack, for as long as Nightblade is on screen.
+    else if (clip === 'idle' && !deployment) end.current = setTimeout(() => playCue('signature'), NIGHTBLADE_DURATIONS.idle);
+  }, [deployment, elapsed, frame]);
 
   useEffect(() => {
     if (!image) return;

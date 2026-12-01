@@ -80,20 +80,28 @@ Branch `builder/brawler-performances`: Aayush's 25-11 work merged as-is, then
 four new home rigs.
 
 **See them in the Expo app:** open **Brawlers** and select any Brawler (no unlock
-needed to preview). Tap the body to acknowledge; tap the glowing prop (or the
-signature sigil) for the signature; hold the prop until it settles, then release
-to continue, or release early or outside to cancel. Equip one to see it in
-**Arena**, and press Duel to see its ready cue while the rival is found.
+needed to preview). They never stand still: a 2.8 s breathing idle, then the
+Brawler's attack plays by itself, forever. Tap the body to acknowledge; tap the
+red **ATTACK** button at the bottom right of the stage (or the glowing prop) for the attack; hold the prop until it
+settles, then release to continue, or release early or outside to cancel. Equip
+one to see it in **Arena**, and press Duel to see its ready cue.
 
-| Brawler | Signature | What moves |
+The opponent is imaginary and always stands on the Brawler's right, inside the visible
+canvas; every attack flies to it or takes effect under it.
+
+| Brawler | Attack | What happens |
 | --- | --- | --- |
-| Thorn Ranger | Field Read (2.28 s) | Eyes drop, the scanner arm lifts, the leaf hologram rises and sways under a scan ring |
-| Iron Bastion | Seat the Weight (2.6 s) | Dip, lift and seat of the shield; its light bars charge; ground ripple |
-| Ember Sentinel | Pulse Arc (2.52 s) | Pulse compresses, arcs past her shoulder, is caught with sparks; coat tails settle last |
-| Frost Warden | Data Sweep (2.31 s) | Wrist squares, hologram lifts and sweeps under a widening ring, folds and resettles |
+| Astral Sage | Constellation (Aayush) + strike | Aayush's pinch and constellation unchanged; then its five stars shoot across and strike the opponent |
+| Nightblade | Crescent Storm (2.7 s), meteor shower | Her thumb ignites a blade on the bracer; she flicks the light up to a red rift above the opponent; crescent blades rain through them into the floor, then a giant crescent leaves a red X |
+| Thorn Ranger | Thorn Volley (2.6 s), shooting | The leaf loads into the scanner; three seeker thorns hit the opponent's head, chest and belly, then a charged shot lands centre-mass; the leaf blooms back |
+| Iron Bastion | Bulwark Slam (2.8 s), ground smash | Gold charges the shield; he hops and slams; a shockwave races along the floor to the opponent and gold pillars burst up beneath them |
+| Ember Sentinel | Solar Lance (2.7 s), fire beam | She tosses the pulse high; it hangs and burns a lance of fire into the opponent, who explodes in flame; the pulse drops back to her palm |
+| Frost Warden | Cryo Lock (2.8 s), lock-on strike | The hologram spins up and fires a reticle onto the floor under the opponent; on lock, ice erupts beneath them and shatters |
 
-Each also has arrival, a quiet 7.2 s idle with one blink, a 540 ms acknowledgement
-and a held ready pose, from one shared grammar with per-Brawler weight.
+Body weight (lean, hop, squash) moves the whole painting about the feet, so no
+joint opens. Effects are drawn by [attack-fx.ts](../src/components/world/attack-fx.ts)
+as one Skia picture per frame from the attack clock, shared with the Motion
+Workbench. The showcase timing is [showcase.ts](../src/components/world/showcase.ts).
 
 **How they are made** ([builder](../scripts/build-home-rigs.py),
 [rig](../src/components/world/home-rig.ts), [paint](../src/components/world/HomeRigPaint.tsx),
@@ -106,9 +114,9 @@ and a held ready pose, from one shared grammar with per-Brawler weight.
 - Blink and narrowed eyelids are painted from each face's own skin and lash colours.
 - Glowing props keep only their light. The painting's dark smudge around them is
   removed, and a runtime glow replaces it.
-- There are no code-drawn hands. The acting is deliberately small: joint turns of
-  up to about 0.07 rad, eyelids, prop motion and light. That is what the painted
-  pixels can carry without new drawings.
+- There are no code-drawn hands. Joint turns stay small (up to about 0.08 rad), as
+  far as the painted pixels can carry without new drawings; the big motion comes
+  from whole-body weight, props made of light, and the attack effects.
 - One 1024² atlas per Brawler (4 MiB decoded). One atlas draw per frame.
 - Rebuild with `python scripts\build-home-rigs.py`.
 
@@ -148,7 +156,8 @@ The four home rigs play in Home with the same renderer as the game; their Art & 
 
 Open [Brawlers](http://127.0.0.1:8191/brawlers) and select Nightblade (no
 unlock needed to preview). On the stage, tap her body to acknowledge or play
-**Catch the Edge** (1.98 s) using her bracer or the signature sigil. A settled
+**Crescent Storm** (2.7 s; formerly Catch the Edge, 1.98 s, whose wrist roll and
+thumb contact it keeps) using her bracer or the red ATTACK button. A settled
 hold continues from the wrist-roll pose; an early or outside release recovers.
 Equip Nightblade to see the same acting in [Arena](http://127.0.0.1:8191/arena)
 and the ready cue when searching. Combat, VS, results, reward cinematics,

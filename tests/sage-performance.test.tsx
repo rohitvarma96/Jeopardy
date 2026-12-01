@@ -169,7 +169,7 @@ test('body, star, accessible signature and deployment are cosmetic, bounded and 
   const before = usePlayerStore.getState();
   const view = await render(<SagePerformance width={350} height={480} artHeight={470} allowed ref={handle} />);
   await act(() => jest.advanceTimersByTime(1100));
-  const signature = screen.getByRole('button', { name: 'Play Astral Sage signature' });
+  const signature = screen.getByRole('button', { name: 'Attack: Constellation' });
   await fireEvent.press(signature);
   expect(timing).toHaveBeenLastCalledWith(2600, expect.objectContaining({ duration: 2600 }));
   const count = timing.mock.calls.length;
@@ -204,7 +204,7 @@ test('reduction, mode inspection and background park the actor and cancel pendin
   const events = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
   await usePlayerStore.getState().hydrate();
   const view = await render(<Arena />);
-  await fireEvent.press(screen.getByRole('button', { name: 'Play Astral Sage signature' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Attack: Constellation' }));
   await act(() => events.mock.calls.filter(([name]) => name === 'change').forEach(([, callback]) => callback('background')));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
   expect(screen.getByRole('image', { name: 'Astral Sage artwork' })).toBeTruthy();
@@ -214,11 +214,11 @@ test('reduction, mode inspection and background park the actor and cancel pendin
   expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
   await fireEvent.press(screen.getByRole('button', { name: 'Choose game mode' }));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Play Astral Sage signature', disabled: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Attack: Constellation', disabled: true })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'AI Duel selected' }));
   await act(() => usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: true } })));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Play Astral Sage signature' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Attack: Constellation' }));
   expect(screen.getByText('Pinch the constellation.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Change Brawler' })).toBeTruthy();
   await view.unmount();
@@ -236,7 +236,7 @@ test('a failed texture is explicit, keeps the static Brawler usable and offers a
   const view = await render(<SagePerformance width={350} height={480} artHeight={470} allowed />);
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(screen.getByRole('image', { name: 'Astral Sage artwork' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Play Astral Sage signature' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Attack: Constellation' })).toBeTruthy();
   failing = false;
   await fireEvent.press(screen.getByRole('button', { name: 'Retry Sage animation' }));
   expect(screen.queryByRole('alert')).toBeNull();

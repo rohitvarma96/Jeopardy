@@ -1,8 +1,9 @@
 import {
-  Atlas, BlurMask, Circle, FilterMode, Group, Line, MipmapMode, Skia, type SkImage, vec,
+  Atlas, BlurMask, Circle, FilterMode, Group, Line, MipmapMode, Picture, Skia, createPicture, type SkImage, vec,
 } from '@shopify/react-native-skia';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
+import { drawSageStrike, type View } from './attack-fx';
 import { SAGE_PAINT_ORDER, sagePose, sageSprite } from './sage-performance';
 
 export const sageAtlasSource = require('../../../assets/images/fighters/home/sage-atlas.png');
@@ -33,13 +34,25 @@ function Constellation({ pose }: { pose: SagePoseValue }) {
   </Group>;
 }
 
-/** Shared by the game and Motion Workbench. `effects` mounts the constellation; leave it off when unused. */
-export function SagePaint({ image, pose, layers = SAGE_PAINT_ORDER, effects = true }: {
+/** The constellation's stars shooting across into the opponent on Sage's right. */
+function Strike({ strike, view }: { strike: SharedValue<number>; view: View }) {
+  const picture = useDerivedValue(() => createPicture(canvas => drawSageStrike(canvas, strike.get(), view),
+    Skia.XYWHRect(-1000, -1000, 4000, 3000)));
+  return <Picture picture={picture} />;
+}
+
+/**
+ * Shared by the game and Motion Workbench. `effects` mounts the constellation; leave it off when
+ * unused. `strike` is ms into the signature (-1 outside it) and `view` the visible canvas in rig px.
+ */
+export function SagePaint({ image, pose, layers = SAGE_PAINT_ORDER, effects = true, strike, view }: {
   image: SkImage; pose: SagePoseValue; layers?: readonly SageLayer[]; effects?: boolean;
+  strike?: SharedValue<number>; view?: View;
 }) {
   const order = SAGE_PAINT_ORDER.filter(layer => layers.includes(layer));
   return <Group>
     {order.length ? <PaintedRig key={order.join()} image={image} pose={pose} order={order} /> : null}
     {effects && layers.includes('star') ? <Constellation pose={pose} /> : null}
+    {effects && strike && view ? <Strike strike={strike} view={view} /> : null}
   </Group>;
 }

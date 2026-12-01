@@ -13,7 +13,7 @@ import { SceneAtmosphere } from '../atmosphere/SceneAtmosphere';
 import { AppText } from '../ui/AppText';
 import type { BrawlerPerformanceHandle } from './BrawlerStage';
 import { HOME_RIG_SOURCES, HomeRigPaint, decodeHomeRigAtlas, releaseHomeRigAtlas } from './HomeRigPaint';
-import { SigilButton, worldColors } from './SceneControls';
+import { AttackButton, SigilButton, worldColors } from './SceneControls';
 import {
   HOME_RIG_ART, HOME_RIG_SPECS, homeRigDuration, homeRigInput, homeRigLayout, homeRigPose,
   type HomeRigClip, type HomeRigFighter, type HomeRigInput,
@@ -138,7 +138,7 @@ function Controls({ fighter, layout, disabled = false, animate, markerStyle, onI
       {!disabled ? <Animated.View pointerEvents="none" style={[styles.propMark, { borderColor: `${spec.fx.color}6A` }, markerStyle]} /> : null}
     </Pressable>
     <View style={styles.signature}>
-      <SigilButton icon={spec.icon} label={`Play ${name} signature`} onPress={() => respond('tap')} disabled={disabled} />
+      <AttackButton icon={spec.icon} attack={spec.signature} onPress={() => respond('tap')} disabled={disabled} />
     </View>
     <View pointerEvents="none" style={styles.caption} accessibilityLiveRegion="polite">
       <AppText maxFontSizeMultiplier={1.2} style={styles.captionText}>{disabled ? '' : caption}</AppText>
@@ -174,7 +174,9 @@ function Player({ fighter, width, height, deployment, ref }: StageSize & {
     }
     // The hold waits for the player; ready holds its final frame until navigation.
     if (clip !== 'idle' && clip !== 'focus' && clip !== 'ready') end.current = setTimeout(() => playCue('idle'), duration);
-  }, [elapsed, fighter, frame, prepare]);
+    // Showcase: one breath, then the attack, for as long as the Brawler is on screen.
+    else if (clip === 'idle' && !deployment) end.current = setTimeout(() => playCue('signature'), total);
+  }, [deployment, elapsed, fighter, frame, prepare]);
 
   useEffect(() => {
     if (!image) return;

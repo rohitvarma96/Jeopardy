@@ -11,9 +11,10 @@ import { volt } from '../../theme';
 import { SceneAtmosphere } from '../atmosphere/SceneAtmosphere';
 import { AppText } from '../ui';
 import type { BrawlerPerformanceHandle } from './BrawlerStage';
-import { SigilButton, worldColors } from './SceneControls';
+import { AttackButton, SigilButton, worldColors } from './SceneControls';
 import { SagePaint, sageAtlasSource, sageRestSource } from './SagePaint';
 import { SAGE_DURATION, sagePose, sageStageLayout, type SageClip } from './sage-performance';
+import { SHOWCASE_IDLE_MS } from './showcase';
 
 let arrived = false;
 
@@ -88,11 +89,14 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
   }, [clearTimers, clip, elapsed, enabled, play]);
   useEffect(() => {
     if (!enabled || current.current !== 'idle') return;
-    const timer = setTimeout(() => perform('signature'), 24000);
+    // Showcase: one breath, then the constellation, for as long as Sage is on screen.
+    const timer = setTimeout(() => perform('signature'), SHOWCASE_IDLE_MS);
     quiet.current = timer;
     return () => clearTimeout(timer);
   }, [enabled, idleEpoch, perform]);
   const pose = useDerivedValue(() => sagePose(clip.get(), clip.get() === 'idle' ? clock.get() : elapsed.get()));
+  const strike = useDerivedValue(() => clip.get() === 'signature' ? elapsed.get() : -1);
+  const view = { left: -layout.left / layout.scale, right: (width - layout.left) / layout.scale, top: -layout.top / layout.scale };
   // A transform, not left/top: moving layout props forces a layout pass on every frame.
   const propPosition = useAnimatedStyle(() => ({
     transform: [
@@ -115,7 +119,7 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
         </Oval>
         {image ? <Group transform={[{ translateX: layout.left }, { translateY: layout.top }, { scale: layout.scale }]}>
           {/* The constellation's blurred stars cost every frame even at zero opacity, so they exist only during the signature. */}
-          <SagePaint pose={pose} image={image} effects={constellation} />
+          <SagePaint pose={pose} image={image} effects={constellation} strike={strike} view={view} />
         </Group> : null}
       </Canvas>
     </View> : null}
@@ -150,7 +154,7 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
       </Pressable>
     </Animated.View>
     <View style={styles.signature}>
-      <SigilButton icon="space" label="Play Astral Sage signature" onPress={() => { announce('Pinch the constellation.'); signature(); }} disabled={!allowed} />
+      <AttackButton icon="space" attack="Constellation" onPress={() => { announce('Pinch the constellation.'); signature(); }} disabled={!allowed} />
     </View>
     <View pointerEvents="none" style={styles.caption} accessibilityLiveRegion="polite">
       <AppText maxFontSizeMultiplier={1.2} style={styles.captionText}>{feedback.caption}</AppText>

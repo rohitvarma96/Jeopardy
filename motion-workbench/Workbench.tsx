@@ -42,17 +42,14 @@ const NIGHTBLADE_LAYER_LABELS: Record<NightbladeLayer, string> = {
 };
 const NIGHTBLADE_REST = { clip: 'idle' as NightbladeClip, from: NIGHTBLADE_DURATIONS.focus };
 const RIG_CLIPS: Record<HomeRigClip, string> = {
-  idle: 'Quiet idle', arrival: 'Arrival', acknowledge: 'Acknowledge', focus: 'Prop hold',
-  signature: 'Signature', recover: 'Cancel / recover', ready: 'Ready to deploy',
+  idle: 'Breathing idle', arrival: 'Arrival', acknowledge: 'Acknowledge', focus: 'Prop hold',
+  signature: 'Attack', recover: 'Cancel / recover', ready: 'Ready to deploy',
 };
 const RIG_REST = { clip: 'idle' as HomeRigClip, from: 0 };
+/** The attack's named beats, plus where a held prop settles. */
 function rigMarkers(fighter: HomeRigFighter): Marker[] {
-  const { prepare, clips: { signature } } = HOME_RIG_SPECS[fighter];
-  const burst = signature.burst?.[1]?.[0];
-  // Eye contact: the first return to the neutral face after the eyes leave it.
-  const contact = signature.face?.slice(1).find(([, face]) => face === 'neutral')?.[0];
-  return [{ at: prepare, label: 'Prepared hold' }, ...(burst ? [{ at: burst, label: 'Burst' }] : []),
-    ...(contact ? [{ at: contact, label: 'Eye contact' }] : []), { at: signature.ms, label: 'Rest' }];
+  const { prepare, markers } = HOME_RIG_SPECS[fighter];
+  return [...markers, { at: prepare, label: 'Prepared hold' }].sort((a, b) => a.at - b.at);
 }
 const CHEST_REVEALS = { brawler: 'New Brawler', duplicate: 'Duplicate', power: 'Power' } as const;
 const SHEET = '/assets/images/fighters/home/sage-source.png';

@@ -233,7 +233,7 @@ test('authored clips use real attachment swaps, settle deterministically, and pr
     }
     if (clip !== 'focus' && clip !== 'ready') expect(nightbladePose(clip, NIGHTBLADE_DURATIONS[clip])).toEqual(REST);
   }
-  expect(nightbladePose('idle', 2920).head).toBe('head-blink');
+  expect(nightbladePose('idle', 1950).head).toBe('head-blink');
   expect(nightbladePose('signature', 430)).toMatchObject({ head: 'head-down', far: 'checkingHand-approach', tail: 'tail-drag' });
   expect(nightbladePose('signature', 770)).toMatchObject({ near: 'bracerHand-present', far: 'checkingHand-contact' });
   expect(nightbladePose('ready', 630)).toMatchObject({ head: 'head-ready', near: 'bracerHand-ready', far: 'checkingHand-ready' });
@@ -257,5 +257,5 @@ test('hold/release matches the authored pose, early release recovers from the ex
   expect(nightbladeInput('signature', 910, 'tap')).toBeNull();
   expect(nightbladeInput('ready', 630, 'body')).toBeNull();
   expect(nightbladeInput('signature', 910, 'park')).toMatchObject({ clip: 'idle', offset: 0, play: false });
-  expect(nightbladeInput('signature', 1980, 'body')?.clip).toBe('acknowledge');
+  expect(nightbladeInput('signature', NIGHTBLADE_DURATIONS.signature, 'body')?.clip).toBe('acknowledge');
 });

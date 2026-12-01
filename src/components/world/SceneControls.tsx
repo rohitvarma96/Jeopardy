@@ -42,6 +42,25 @@ function ActionPlate({ color, inset = 0 }: { color: string; inset?: number }) {
   </View>;
 }
 
+/** The stage's attack trigger: a red plate that says ATTACK and names the move. */
+export function AttackButton({ icon, attack, onPress, disabled = false }: {
+  icon: WorldIconName; attack: string; onPress: () => void; disabled?: boolean;
+}) {
+  const [focused, setFocused] = useState(false);
+  const fill = disabled ? worldColors.panel : volt.color.red, ink = disabled ? worldColors.muted : worldColors.paper;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`Attack: ${attack}`} accessibilityState={{ disabled }}
+    disabled={disabled} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPress={onPress}
+    style={({ pressed }) => [styles.attack, pressed && !disabled && styles.pressed]}>
+    <ActionPlate color={focused && !disabled ? worldColors.paper : fill} />
+    {focused && !disabled ? <ActionPlate color={fill} inset={2} /> : null}
+    <WorldIcon name={icon} size={24} color={ink} />
+    <View>
+      <AppText maxFontSizeMultiplier={1.2} style={[styles.attackText, { color: ink }]}>ATTACK</AppText>
+      <AppText maxFontSizeMultiplier={1.2} numberOfLines={1} style={[styles.attackName, { color: ink }]}>{attack.toUpperCase()}</AppText>
+    </View>
+  </Pressable>;
+}
+
 export type SceneActionVariant = 'primary' | 'signal' | 'outline';
 
 export function SceneAction({ label, accessibilityLabel = label, icon = 'deploy', onPress, disabled = false, loading = false, variant = 'primary', style }: {
@@ -84,6 +103,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10, paddingHorizontal: 18,
   },
   command: { minHeight: 72 },
+  attack: { minHeight: 52, minWidth: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingLeft: 12, paddingRight: 16 },
+  attackText: { fontFamily: volt.font.display, fontSize: 24, lineHeight: 26 },
+  attackName: { fontFamily: volt.font.technical, fontSize: 9, lineHeight: 12, maxWidth: 120 },
   actionText: { fontFamily: volt.font.display, fontSize: 30, lineHeight: 34, flexShrink: 1, textAlign: 'center' },
   actionKeyline: { position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1 },
   plateCenter: { position: 'absolute', top: 0, bottom: 0 },

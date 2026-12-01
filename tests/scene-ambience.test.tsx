@@ -177,9 +177,9 @@ test('equipped Nightblade plays the live rig, continues a settled hold, recovers
   await fireEvent(bracer, 'pressOut', withPoint);
   expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.signature,
     expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.signature - NIGHTBLADE_DURATIONS.focus }));
-  expect(screen.getByText('Catch the Edge')).toBeTruthy();
+  expect(screen.getByText('Crescent Storm')).toBeTruthy();
   const calls = timing.mock.calls.length;
-  await fireEvent.press(screen.getByRole('button', { name: 'Play Nightblade signature' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Attack: Crescent Storm' }));
   expect(timing).toHaveBeenCalledTimes(calls);
   await advance(NIGHTBLADE_DURATIONS.signature);
   await hold();
@@ -187,6 +187,11 @@ test('equipped Nightblade plays the live rig, continues a settled hold, recovers
   await fireEvent(bracer, 'pressOut', withPoint);
   expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.recover, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.recover }));
   await advance(NIGHTBLADE_DURATIONS.recover);
+  // Showcase: left alone, she breathes once and performs Crescent Storm by herself, then breathes again.
+  await advance(NIGHTBLADE_DURATIONS.idle);
+  expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.signature, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.signature }));
+  await advance(NIGHTBLADE_DURATIONS.signature);
+  expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.idle, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.idle }));
   await hold();
   await advance(NIGHTBLADE_DURATIONS.focus);
   await fireEvent(bracer, 'pressMove', { nativeEvent: { pageX: 224, pageY: 224 } });
@@ -234,7 +239,7 @@ test('motion preferences park the equipped rig with a usable rest, and opponent 
   expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
   await act(() => usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: true } })));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Play Nightblade signature' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Attack: Crescent Storm' }));
   expect(screen.getByText('Bracer checked.')).toBeTruthy();
   await view.unmount();
 
@@ -244,7 +249,7 @@ test('motion preferences park the equipped rig with a usable rest, and opponent 
   await render(<Matchmaking />);
   expect(screen.getByTestId('nightblade-deployment')).toBeTruthy();
   expect(screen.getByRole('image', { name: 'Nightblade artwork' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Play Nightblade signature' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Attack: Crescent Storm' })).toBeNull();
   expect(useMatchSetupStore.getState().match).toBeNull();
   await act(async () => { await jest.advanceTimersByTimeAsync(MATCH_RULES.mockSearchMs); });
   expect(useMatchSetupStore.getState().match).not.toBeNull();

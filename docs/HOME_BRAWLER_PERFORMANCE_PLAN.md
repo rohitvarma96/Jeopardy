@@ -206,7 +206,7 @@ at 770 ms, peels it away and returns to neutral after an eye-contact beat. Hold
 the bracer until the wrist settles, then release to continue from that pose;
 early or outside release recovers. Arrival, quiet idle, acknowledgement and
 ready can be reviewed separately. In-game, tap her body or bracer in Arena
-or the Brawlers hangar, or use the signature sigil. An unowned Nightblade is
+or the Brawlers hangar, or use the red ATTACK button. An unowned Nightblade is
 previewable but cannot be equipped. The existing Duel action immediately opens
 opponent acquisition, where the ready cue plays without gating the search.
 Reduced motion, focus loss and modal inspection park the rig in its registered

@@ -1,5 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { FilterMode, MipmapMode, Skia, type SkImage } from '@shopify/react-native-skia';
+import { FilterMode, MipmapMode, Skia, type SkCanvas, type SkImage } from '@shopify/react-native-skia';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { AccessibilityInfo, AppState } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
@@ -7,10 +7,12 @@ import * as Reanimated from 'react-native-reanimated';
 import Brawlers from '../app/(tabs)/brawlers';
 import Matchmaking from '../app/battle/matchmaking';
 import { HOME_RIG_SOURCES } from '../src/components/world/HomeRigPaint';
+import { drawHomeRigAttack, drawNightbladeAttack, drawSageStrike, opponentSpot } from '../src/components/world/attack-fx';
 import {
-  HOME_RIG_ART, HOME_RIG_COMMON, HOME_RIG_FIGHTERS, HOME_RIG_SPECS, apply, homeRigDuration, homeRigInput, homeRigLayout,
-  homeRigPose, homeRigSprites, homeRigTransforms, type HomeRigClip, type HomeRigFighter, type HomeRigPose,
+  HOME_RIG_ART, HOME_RIG_COMMON, HOME_RIG_FIGHTERS, HOME_RIG_SPECS, apply, homeRigBodyPoint, homeRigDuration, homeRigInput,
+  homeRigLayout, homeRigPose, homeRigSprites, homeRigTransforms, type HomeRigClip, type HomeRigFighter, type HomeRigPose,
 } from '../src/components/world/home-rig';
+import { NIGHTBLADE_ART, NIGHTBLADE_DURATIONS, nightbladePose } from '../src/components/world/nightblade-performance';
 import { getFighter } from '../src/data/fighters';
 import { useMatchSetupStore } from '../src/features/match-setup/store';
 import { MATCH_RULES } from '../src/game/rules';
@@ -241,6 +243,112 @@ test.each([[300, 240], [350, 480], [260, 100], [900, 600], [333, 517]])('every h
   }
 });
 
+/**
+ * Opaque-enough pixels drawn by an attack frame, on a canvas with room round the stage, and how many
+ * of them lie right of `beyond` (stage x): where the imaginary opponent stands.
+ */
+function lit(draw: (canvas: SkCanvas) => void, beyond = Infinity) {
+  const surface = Skia.Surface.MakeOffscreen(760, 640);
+  if (!surface) throw new Error('No offscreen surface.');
+  try {
+    surface.getCanvas().clear(Skia.Color('transparent'));
+    surface.getCanvas().translate(240, 80);
+    draw(surface.getCanvas());
+    const image = surface.makeImageSnapshot();
+    try {
+      const pixels = rgba(image);
+      let count = 0, right = 0;
+      for (let i = 3; i < pixels.length; i += 4) {
+        if (pixels[i] <= 24) continue;
+        count++;
+        if (((i - 3) / 4) % 760 - 240 > beyond) right++;
+      }
+      return beyond === Infinity ? count : right;
+    } finally { image.dispose(); }
+  } finally { surface.dispose(); }
+}
+
+const ATTACK_BEATS: Record<HomeRigFighter, number[]> = {
+  sylva: [400, 720, 820, 1000, 1500, 1820],
+  titan: [300, 1000, 1150, 1500, 2000],
+  ember: [400, 900, 1100, 1300, 1700],
+  frost: [300, 950, 1100, 1300, 2000],
+};
+/** Moments when each attack is landing on the opponent. */
+const LANDING: Record<HomeRigFighter, number[]> = {
+  sylva: [1050, 1250, 1450, 1900], titan: [1200, 1500, 1800], ember: [1300, 1700], frost: [1050, 1400, 1700],
+};
+
+test.each(HOME_RIG_FIGHTERS)('%s: the attack draws its effects through every beat, and nothing outside the attack', fighter => {
+  const { stage } = HOME_RIG_ART[fighter], view = { left: -150, right: stage.width + 150, top: -10 };
+  const frame = (clip: HomeRigClip, t: number) => lit(canvas => drawHomeRigAttack(canvas, fighter, homeRigPose(fighter, clip, t), view));
+  for (const t of ATTACK_BEATS[fighter]) expect({ t, lit: frame('signature', t) > 150 }).toEqual({ t, lit: true });
+  expect(frame('idle', HOME_RIG_COMMON.idle / 2)).toBe(0);
+  expect(frame('signature', homeRigDuration(fighter, 'signature'))).toBe(0);
+  expect(frame('recover', 200)).toBe(0);
+});
+
+test.each(HOME_RIG_FIGHTERS)('%s: the attack lands on the opponent standing to the right', fighter => {
+  const { stage } = HOME_RIG_ART[fighter], view = { left: -150, right: stage.width + 150, top: -10 };
+  const opponent = opponentSpot(stage.width, stage.height, view);
+  expect(opponent.x).toBeGreaterThan(stage.width + 40);
+  expect(opponent.x).toBeLessThan(view.right - 20);
+  for (const t of LANDING[fighter]) {
+    const right = lit(canvas => drawHomeRigAttack(canvas, fighter, homeRigPose(fighter, 'signature', t), view), stage.width + 20);
+    expect({ t, landsRight: right > 300 }).toEqual({ t, landsRight: true });
+  }
+});
+
+test('Nightblade: both crescents breathe, and Crescent Storm ignites the edge and rains blades onto the opponent', () => {
+  const { stage } = NIGHTBLADE_ART, view = { left: -150, right: stage.width + 150, top: -10 };
+  const frame = (clip: 'idle' | 'signature', t: number, beyond?: number) =>
+    lit(canvas => drawNightbladeAttack(canvas, nightbladePose(clip, t), view), beyond);
+  const rest = frame('idle', 0), breath = frame('idle', NIGHTBLADE_DURATIONS.idle / 2);
+  expect(rest).toBeGreaterThan(0);
+  expect(breath).toBeGreaterThan(rest);
+  // The ignited blade adds to the glowing crescents; the flick is far bigger.
+  expect(frame('signature', 1000)).toBeGreaterThan(breath);
+  expect(frame('signature', 1220)).toBeGreaterThan(breath * 1.5);
+  // The storm and the final crescent fall on the opponent, right of her.
+  expect(frame('idle', 0, stage.width + 20)).toBe(0);
+  for (const t of [1600, 1900, 2250, 2450]) {
+    expect({ t, landsRight: frame('signature', t, stage.width + 20) > 300 }).toEqual({ t, landsRight: true });
+  }
+  expect(frame('signature', NIGHTBLADE_DURATIONS.signature)).toBe(rest);
+});
+
+test('Astral Sage: the constellation strikes the opponent to the right', () => {
+  const view = { left: -300, right: 900, top: -20 };
+  const frame = (t: number) => lit(canvas => { canvas.scale(.5, .5); drawSageStrike(canvas, t, view); }, 280);
+  expect(frame(-1)).toBe(0);
+  expect(frame(1500)).toBe(0);
+  for (const t of [2050, 2200, 2400]) expect({ t, landsRight: frame(t) > 300 }).toEqual({ t, landsRight: true });
+});
+
+test.each(HOME_RIG_FIGHTERS)('%s never stands still: the idle visibly breathes, and the body stays planted and within its limits', fighter => {
+  const spec = HOME_RIG_SPECS[fighter], { stage } = HOME_RIG_ART[fighter];
+  const mid = homeRigPose(fighter, 'idle', HOME_RIG_COMMON.idle / 2);
+  expect(Math.abs(mid.squash)).toBeGreaterThan(.005);
+  expect(Math.abs(mid.lean)).toBeGreaterThan(.003);
+  expect(mid.glow - spec.rest.glow).toBeGreaterThanOrEqual(.3);
+  // A prop made of light floats visibly; Bastion's shield stays in his grip.
+  if (fighter === 'titan') expect(Math.abs(mid.propY)).toBe(0);
+  else expect(Math.abs(mid.propY)).toBeGreaterThanOrEqual(6);
+  for (const clip of CLIPS) {
+    for (const t of samples(fighter, clip)) {
+      const pose = homeRigPose(fighter, clip, t, spec.prepare);
+      expect(pose.lift).toBeLessThanOrEqual(0);
+      expect(pose.lift).toBeGreaterThanOrEqual(-16);
+      expect(Math.abs(pose.lean)).toBeLessThanOrEqual(.025);
+      expect(Math.abs(pose.squash)).toBeLessThanOrEqual(.05);
+    }
+  }
+  // The feet stay where they are on the floor; a positive lean carries the head to the right.
+  const lean = { ...spec.rest, lean: .02 }, feet = { x: stage.width / 2, y: stage.height };
+  expect(homeRigBodyPoint(fighter, lean, feet)).toEqual(feet);
+  expect(homeRigBodyPoint(fighter, lean, { x: feet.x, y: 0 }).x).toBeCloseTo(feet.x + .02 * stage.height, 6);
+});
+
 test('input: repeated taps never restart a running beat; holds continue from the prepared pose or recover', () => {
   for (const fighter of HOME_RIG_FIGHTERS) {
     const prepare = HOME_RIG_SPECS[fighter].prepare;
@@ -284,11 +392,11 @@ test.each(HOME_RIG_FIGHTERS)('%s performs in the hangar: acknowledge, signature,
   await fireEvent.press(screen.getByRole('button', { name: `Acknowledge ${name}` }));
   expect(timing).toHaveBeenLastCalledWith(HOME_RIG_COMMON.acknowledge, expect.objectContaining({ duration: HOME_RIG_COMMON.acknowledge }));
   await advance(HOME_RIG_COMMON.acknowledge);
-  await fireEvent.press(screen.getByRole('button', { name: `Play ${name} signature` }));
+  await fireEvent.press(screen.getByRole('button', { name: `Attack: ${spec.signature}` }));
   expect(timing).toHaveBeenLastCalledWith(spec.clips.signature.ms, expect.objectContaining({ duration: spec.clips.signature.ms }));
   expect(screen.getByText(spec.signature)).toBeTruthy();
   const calls = timing.mock.calls.length;
-  await fireEvent.press(screen.getByRole('button', { name: `Play ${name} signature` }));
+  await fireEvent.press(screen.getByRole('button', { name: `Attack: ${spec.signature}` }));
   expect(timing).toHaveBeenCalledTimes(calls);
   await advance(spec.clips.signature.ms);
   const prop = screen.getByRole('button', { name: `Interact with ${name}'s ${spec.prop}` });
@@ -304,6 +412,13 @@ test.each(HOME_RIG_FIGHTERS)('%s performs in the hangar: acknowledge, signature,
   await advance(60);
   await fireEvent(prop, 'pressOut', point);
   expect(timing).toHaveBeenLastCalledWith(HOME_RIG_COMMON.recover, expect.objectContaining({ duration: HOME_RIG_COMMON.recover }));
+  // Showcase: left alone, the Brawler breathes once and attacks by itself, then breathes again.
+  await advance(HOME_RIG_COMMON.recover);
+  expect(timing).toHaveBeenLastCalledWith(HOME_RIG_COMMON.idle, expect.objectContaining({ duration: HOME_RIG_COMMON.idle }));
+  await advance(HOME_RIG_COMMON.idle);
+  expect(timing).toHaveBeenLastCalledWith(spec.clips.signature.ms, expect.objectContaining({ duration: spec.clips.signature.ms }));
+  await advance(spec.clips.signature.ms);
+  expect(timing).toHaveBeenLastCalledWith(HOME_RIG_COMMON.idle, expect.objectContaining({ duration: HOME_RIG_COMMON.idle }));
   expect(usePlayerStore.getState()).toBe(before);
 });
 
@@ -335,7 +450,7 @@ test('reduced motion parks a home rig on its poster; a missing atlas offers retr
   load.mockImplementationOnce(() => new Promise(() => {}));
   await render(<Matchmaking />);
   expect(screen.getByTestId('ember-deployment')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Play Ember Sentinel signature' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Attack: Solar Lance' })).toBeNull();
   await act(async () => { await jest.advanceTimersByTimeAsync(MATCH_RULES.mockSearchMs); });
   expect(useMatchSetupStore.getState().match).not.toBeNull();
 });

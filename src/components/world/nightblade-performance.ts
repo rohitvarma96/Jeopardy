@@ -1,4 +1,5 @@
 import art from '../../../assets/images/fighters/home/nightblade/atlas.json';
+import { SHOWCASE_IDLE_MS } from './showcase';
 
 export const NIGHTBLADE_ART = art;
 export type NightbladePart = keyof typeof art.parts;
@@ -7,32 +8,42 @@ type BracerHand = Extract<NightbladePart, `bracerHand-${string}`>;
 type CheckingHand = Extract<NightbladePart, `checkingHand-${string}`>;
 type Tail = Extract<NightbladePart, `tail-${string}`>;
 type Point = { x: number; y: number };
-type Pose = {
+export type NightbladePose = {
   head: Head; glance: number; tail: Tail; drag: number;
   bracer: number; checking: number; checkingPalm: number;
   near: BracerHand; far: CheckingHand; glint: number;
+  /** Whole body about the feet (shear lean, hop, squash), the crescent glow, and the attack clock (-1 when idle). */
+  lean: number; lift: number; squash: number; pulse: number; attack: number;
 };
+type Pose = NightbladePose;
 
 export const NIGHTBLADE_DURATIONS = {
-  arrival: 950, idle: 7200, acknowledge: 540, focus: 430, signature: 1980, recover: 440, ready: 630,
+  arrival: 950, idle: SHOWCASE_IDLE_MS, acknowledge: 540, focus: 430, signature: 2700, recover: 440, ready: 630,
 };
 export type NightbladeClip = keyof typeof NIGHTBLADE_DURATIONS;
 export const NIGHTBLADE_CLIPS: Record<NightbladeClip, string> = {
-  arrival: 'Arrival', idle: 'Quiet idle', acknowledge: 'Acknowledge', focus: 'Wrist roll / hold',
-  signature: 'Catch the Edge', recover: 'Cancel / recover', ready: 'Ready to deploy',
+  arrival: 'Arrival', idle: 'Breathing idle', acknowledge: 'Acknowledge', focus: 'Wrist roll / hold',
+  signature: 'Crescent Storm', recover: 'Cancel / recover', ready: 'Ready to deploy',
 };
 export const NIGHTBLADE_MARKERS = [
-  { at: 150, label: 'Eyes down' }, { at: 430, label: 'Wrist roll' }, { at: 770, label: 'Thumb contact' },
-  { at: 1150, label: 'Peel away' }, { at: 1500, label: 'Eye contact' }, { at: 1980, label: 'Rest' },
+  { at: 150, label: 'Eyes down' }, { at: 430, label: 'Wrist roll' }, { at: 770, label: 'Thumb ignites the edge' },
+  { at: 1150, label: 'Flick to the sky' }, { at: 1450, label: 'Blades rain on the opponent' }, { at: 1550, label: 'Eye contact' },
+  { at: 2150, label: 'Final crescent' }, { at: 2700, label: 'Rest' },
 ];
+/** When the storm's blades start falling, and when the final crescent drops. */
+export const NIGHTBLADE_STORM = { summon: 1270, rain: 1450, finale: 2150 } as const;
 export const NIGHTBLADE_LAYERS = ['tail', 'base', 'head', 'wrap', 'bracerArm', 'shell', 'bracerHand', 'checkingArm', 'checkingHand'] as const;
 export type NightbladeLayer = (typeof NIGHTBLADE_LAYERS)[number];
 export const NIGHTBLADE_TURNS = [-.035, 0, .071] as const;
 export const NIGHTBLADE_CONTACT = { start: 770, end: 1065, tolerance: 1 };
+/** The slash: the ignited forearm swings from the across-chest roll back down to its socket. */
+export const NIGHTBLADE_SLASH = { start: 1150, end: 1290 } as const;
+/** Painted crescent centres: the bracer shell's and the checking forearm's. */
+export const NIGHTBLADE_CRESCENTS = { bracer: { x: 172, y: 180 }, checking: { x: 25, y: 182 } } as const;
 
 const REST: Pose = {
   head: 'head-neutral', glance: 0, tail: 'tail-rest', drag: 0, bracer: 0, checking: 0, checkingPalm: 0,
-  near: 'bracerHand-rest', far: 'checkingHand-rest', glint: 0,
+  near: 'bracerHand-rest', far: 'checkingHand-rest', glint: 0, lean: 0, lift: 0, squash: 0, pulse: 0, attack: -1,
 };
 const { joints } = art;
 
@@ -78,23 +89,34 @@ function track(t: number, keys: readonly (readonly [number, number])[]) {
   return keys[keys.length - 1][1];
 }
 
+/**
+ * Crescent Storm. She rolls the wrist and checks the crescent; her thumb ignites a blade of light
+ * along the bracer; the forearm whips down and flicks the light into the sky, and crescent blades
+ * rain down onto the opponent on her right, ending in one giant crescent.
+ */
 function signature(t: number): Pose {
   'worklet';
-  if (t <= 0 || t >= 1980) return REST;
-  const progress = track(t, [[0, 0], [180, 0], [430, .56], [770, 1], [1065, 1], [1150, .76], [1740, 0]]);
+  if (t <= 0 || t >= NIGHTBLADE_DURATIONS.signature) return REST;
+  const progress = track(t, [[0, 0], [180, 0], [430, .56], [770, 1], [1065, 1], [1150, .76], [1320, .18], [1520, 0]]);
   return {
-    head: t < 150 ? 'head-neutral' : t < 1120 ? 'head-down' : t < 1500 ? 'head-track' : t < 1790 ? 'head-glance' : 'head-neutral',
-    glance: track(t, [[0, 0], [150, .012], [440, .071], [960, .071], [1260, .04], [1500, -.018], [1830, 0]]),
-    tail: t < 360 ? 'tail-rest' : t < 1220 ? 'tail-drag' : t < 1810 ? 'tail-follow' : 'tail-rest',
-    drag: track(t, [[0, 0], [260, 0], [530, .042], [1000, .026], [1530, -.016], [1980, 0]]),
-    bracer: track(t, [[0, 0], [160, 0], [430, 1.03], [770, GRIP_ROLL], [1150, GRIP_ROLL], [1480, .55], [1840, 0]]),
+    head: t < 150 ? 'head-neutral' : t < 1120 ? 'head-down' : t < 1550 ? 'head-track' : t < 1850 ? 'head-glance' : 'head-neutral',
+    glance: track(t, [[0, 0], [150, .012], [440, .071], [960, .071], [1150, .05], [1300, -.02], [1600, -.018], [1950, 0]]),
+    tail: t < 360 ? 'tail-rest' : t < 1250 ? 'tail-drag' : t < 1900 ? 'tail-follow' : 'tail-rest',
+    drag: track(t, [[0, 0], [260, 0], [530, .042], [1000, .026], [1150, .03], [1300, -.055], [1650, .02], [2000, -.008], [2350, .02], [2700, 0]]),
+    bracer: track(t, [[0, 0], [160, 0], [430, 1.03], [770, GRIP_ROLL], [NIGHTBLADE_SLASH.start, GRIP_ROLL],
+      [NIGHTBLADE_SLASH.end, .1], [1420, .03], [1650, 0]]),
     checking: GRIP_POSE.checking * progress,
     checkingPalm: GRIP_POSE.checkingPalm * progress,
     near: t < 280 ? 'bracerHand-rest' : t < 730 ? 'bracerHand-roll' : t < 1180 ? 'bracerHand-present'
-      : t < 1740 ? 'bracerHand-soften' : 'bracerHand-rest',
+      : t < 1600 ? 'bracerHand-soften' : 'bracerHand-rest',
     far: t < 300 ? 'checkingHand-rest' : t < 744 ? 'checkingHand-approach' : t <= 1065 ? 'checkingHand-contact'
-      : t < 1690 ? 'checkingHand-peel' : 'checkingHand-rest',
+      : t < 1450 ? 'checkingHand-peel' : 'checkingHand-rest',
     glint: .6 * track(t, [[770, 0], [865, 1], [1065, .08], [1150, 0]]),
+    lean: track(t, [[0, 0], [700, -.004], [1150, -.008], [1290, .02], [1550, .006], [2150, .01], [2350, -.004], [2700, 0]]),
+    lift: 0,
+    squash: track(t, [[0, 0], [1100, .012], [1250, -.01], [1320, .016], [1500, 0], [2150, 0], [2350, .01], [2500, 0], [2700, 0]]),
+    pulse: track(t, [[0, 0], [770, 1], [1290, 1], [1700, .7], [2350, .9], [2700, 0]]),
+    attack: t,
   };
 }
 
@@ -114,13 +136,16 @@ export function nightbladePose(clip: NightbladeClip, time: number, from = 430): 
       tail: t < 85 ? start.tail : start.tail !== 'tail-rest' && t < 370 ? 'tail-follow' : 'tail-rest', drag: start.drag * brace };
   }
   if (clip === 'acknowledge') return { ...REST, head: t >= 85 && t < 440 ? 'head-glance' : REST.head,
-    glance: track(t, [[0, 0], [85, 0], [200, .032], [540, 0]]) };
+    glance: track(t, [[0, 0], [85, 0], [200, .032], [540, 0]]),
+    lean: track(t, [[0, 0], [200, -.008], [540, 0]]), squash: track(t, [[0, 0], [120, .01], [300, -.004], [540, 0]]) };
   if (clip === 'idle') {
-    const cycle = t / NIGHTBLADE_DURATIONS.idle * Math.PI * 2;
-    const angle = Math.sin(cycle) * .015;
     if (t === NIGHTBLADE_DURATIONS.idle || t === 0) return REST;
-    return { ...REST, head: t >= 2900 && t < 3000 ? 'head-blink' : REST.head,
-      bracer: angle, checking: -angle, checkingPalm: -angle, drag: angle };
+    // One breath: the scarf catches the air, the arms sway and both crescents brighten.
+    const cycle = t / NIGHTBLADE_DURATIONS.idle * Math.PI * 2, s = Math.sin(cycle), breath = (1 - Math.cos(cycle)) / 2;
+    return { ...REST, head: t >= 1900 && t < 2000 ? 'head-blink' : REST.head,
+      glance: .01 * s, bracer: .03 * s, checking: -.03 * s, checkingPalm: -.03 * s, drag: .045 * s,
+      tail: s > .55 ? 'tail-drag' : s < -.55 ? 'tail-follow' : 'tail-rest',
+      lean: .005 * s, squash: -.008 * breath, pulse: breath };
   }
   if (clip === 'ready') {
     const p = eased(t / NIGHTBLADE_DURATIONS.ready);
