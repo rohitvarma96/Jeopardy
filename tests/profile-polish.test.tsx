@@ -212,7 +212,7 @@ test('Phase 7 matchmaking cancels background work and resumes with only one foun
   AppState.currentState = 'active';
   const subscribe = jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: jest.fn() });
   await usePlayerStore.getState().hydrate();
-  useMatchSetupStore.getState().beginSetup('offline-duel');
+  useMatchSetupStore.getState().beginSetup('practice');
   const app = await render(<Matchmaking />);
   const listener = subscribe.mock.calls[0]?.[1];
   if (!listener) throw new Error('Missing matchmaking lifecycle subscription.');
@@ -223,7 +223,7 @@ test('Phase 7 matchmaking cancels background work and resumes with only one foun
   await act(() => jest.advanceTimersByTime(1200));
   expect(useMatchSetupStore.getState().match).not.toBeNull();
   expect(usePlayerStore.getState().nextMatchNumber).toBe(2);
-  await act(() => useMatchSetupStore.getState().beginSetup('offline-duel'));
+  await act(() => useMatchSetupStore.getState().beginSetup('practice'));
   await app.unmount();
   await act(() => jest.advanceTimersByTime(5000));
   expect(useMatchSetupStore.getState().match).toBeNull();

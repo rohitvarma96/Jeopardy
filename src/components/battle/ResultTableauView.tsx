@@ -14,12 +14,15 @@ const clamp = (value: number) => {
   return Math.max(0, Math.min(1, value));
 };
 
+const DECIDED_BY = { hp: 'HEALTH', correct: 'CORRECT ANSWERS', speed: 'SPEED' } as const;
+
 export function ResultTableauView({ record, account, progress, levelUp = false }: {
   record: RewardRecord; account?: PlayerProfile; progress: SharedValue<number>;
   /** Stamp the level-up medallion: only for the first celebration of a saved level gain. */
   levelUp?: boolean;
 }) {
   const forfeit = record.outcome.reason === 'forfeit', won = record.outcome.winner === 'player';
+  const drew = record.outcome.winner === null;
   const [size, setSize] = useState({ width: 300, height: 240 });
   const fighter = getFighter(record.fighters[record.outcome.winner ?? 'player'].fighterId);
   const artHeight = Math.max(1, Math.min(size.height - 8, size.width * 1.4));
@@ -53,7 +56,9 @@ export function ResultTableauView({ record, account, progress, levelUp = false }
   });
   const accuracy = Math.round(record.fighters.player.stats.correct / Math.max(1,
     record.fighters.player.stats.correct + record.fighters.player.stats.wrong + record.fighters.player.stats.timeouts) * 100);
-  const title = forfeit ? won ? 'WON BY FORFEIT' : 'FORFEIT' : won ? 'VICTORY' : 'DEFEAT';
+  const title = forfeit ? won ? 'WON BY FORFEIT' : 'FORFEIT' : drew ? 'DRAW' : won ? 'VICTORY' : 'DEFEAT';
+  const decided = record.outcome.reason === 'decision' ? `DECISION ON ${DECIDED_BY[record.outcome.decidedBy ?? 'hp']}`
+    : record.outcome.reason === 'draw' ? 'LEVEL ON HP, CORRECT AND SPEED' : record.outcome.reason === 'knockout' ? 'KNOCKOUT' : null;
   return <View style={styles.root}>
     <View testID="result-tableau" style={styles.poster} onLayout={event => {
       const { width, height } = event.nativeEvent.layout;
@@ -62,7 +67,7 @@ export function ResultTableauView({ record, account, progress, levelUp = false }
       <View pointerEvents="none" style={styles.silhouette} />
       <Animated.View pointerEvents="none" style={[styles.ink, {
         top: wordTop - 8, height: wordSize * 1.15,
-        backgroundColor: won && !forfeit ? worldColors.acid : worldColors.pink,
+        backgroundColor: won && !forfeit ? worldColors.acid : drew ? worldColors.panel : worldColors.pink,
       }, banner]} />
       <View pointerEvents="none" style={styles.ground} />
       <Animated.View style={[styles.portrait, portrait]}>
@@ -79,10 +84,11 @@ export function ResultTableauView({ record, account, progress, levelUp = false }
       </Animated.View> : null}
       <View style={styles.identity}>
         <AppText maxFontSizeMultiplier={1.2} style={styles.winnerName}>{fighter.name.toUpperCase()}</AppText>
-        <AppText allowFontScaling={false} style={styles.micro}>{won ? 'YOUR BRAWLER' : 'RIVAL BRAWLER'} / SAVED RESULT</AppText>
+        <AppText allowFontScaling={false} style={styles.micro}>{won || drew ? 'YOUR BRAWLER' : 'RIVAL BRAWLER'} / SAVED RESULT</AppText>
+        {decided ? <AppText testID="result-decision" allowFontScaling={false} style={styles.micro}>{decided}</AppText> : null}
       </View>
     </View>
-    <SceneText>{won ? 'You defeated' : 'You lost to'} {record.fighters.opponent.name}</SceneText>
+    <SceneText>{won ? 'You defeated' : drew ? 'You drew with' : 'You lost to'} {record.fighters.opponent.name}</SceneText>
     <View style={styles.scoreboard}>
       {[['DAMAGE', record.fighters.player.score], ['ACCURACY', `${accuracy}%`], ['BEST COMBO', record.fighters.player.bestCombo]].map(([label, value]) =>
         <View key={label} style={styles.stat}><AppText allowFontScaling={false} style={styles.value}>{value}</AppText>

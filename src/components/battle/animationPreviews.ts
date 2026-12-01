@@ -54,7 +54,7 @@ export const ANIMATION_PREVIEWS: { label: string; view: BattleView }[] = [
   { label: 'Attack / hit / answers / combo', view: combat },
   { label: 'Two-way exchange', view: {
     ...combat, player: { ...base.player, hp: 88 },
-    events: [strike('preview-exchange'), strike('preview-exchange', { attacker: 'opponent' })],
+    events: [strike('preview-exchange'), strike('preview-exchange', { attacker: 'opponent' }, 1)],
   } },
   { label: 'Shield impact', view: shield },
   { label: 'Booster activation', view: { ...base, question: { ...base.question!, boosterUsed: 'extra-time' } } },

@@ -30,7 +30,7 @@ numbers live in `src/game/battle/rules.ts`; reward numbers in `src/game/rewards.
   persisted counter prevents collisions across app restarts without changing
   seeded AI/question behavior. Cancelling before resolution does not reserve
   an ID; cancelling during its write can leave a harmless counter gap.
-- Only Offline Duel is selectable. Ranked Online and Friend Challenge are
+- Only Practice (formerly Offline Duel, mode id `practice`) is selectable. Ranked Online and Friend Challenge are
   shown as unavailable future modes.
 
 ## Selections and persistence
@@ -173,6 +173,25 @@ tests/battle/balance.test.ts runs a small slice in Jest.
 - Booster priority: shield, double damage, extra time, 50:50, streak saver.
   Shield at HP <= 60 or question 13 onward; Double Damage when knowing, from
   question 5.
+
+### Battle screen (Practice, own pace)
+- No reveal pause, no hold and no Continue: the store dispatches straight to the
+  engine and records when each event reached this device (`arrivals`).
+- Answering locks the card and lights the correct option, with a
+  `ANSWER_FLASH_MS` (350 ms) flash inside the 400 ms engine gap. The next
+  question then slides in (`QUESTION_SLIDE_MS`, 180 ms). The battle clock ticks
+  every 250 ms plus once exactly when the user's next question opens.
+- HUD: "Q 7/15", a rival progress pip ("Q5/15", "DONE"), and an OVERDRIVE chip
+  from question 11, with a matching arena banner ("OVERDRIVE - Q11 hits for
+  15"). After the user's question 15 the status reads "Waiting for rival ·
+  Q12/15" while the arena stays live.
+- The arena plays a keyed event queue (src/components/battle/combatQueue.ts).
+  A new strike loads up for 300 ms, then winds up to contact. Strikes that
+  overlap play back to back, at least 180 ms after the previous contact, on one
+  continuous clock. A strike queued more than 1.5 s behind its event skips its
+  wind-up. HP bars drop on contact. None of this gates input or the battle clock.
+- Results show victory, defeat, draw and forfeit, with "Decision on health /
+  correct answers / speed" or "Knockout". Career counts draws separately.
 
 ### Actions, questions and visibility
 - Answers and boosters carry the `questionKey` (`q1`..`q15`) they target. A

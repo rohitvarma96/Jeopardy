@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { usePlayerStore } from '../../store/player-store';
-import { createBattle, step, type BattleAction, type BattleError, type BattleSetup, type BattleState } from '../../game/battle';
+import { createBattle, eventId, step, type BattleAction, type BattleError, type BattleSetup, type BattleState } from '../../game/battle';
 import type { BoosterId } from '../../game/types/booster';
 import type { MatchSetup } from '../../game/types/match';
 
@@ -9,6 +9,11 @@ type BattleStoreState = {
   battle: BattleState | null;
   /** Monotonic time of the last processed action; the view is computed at this time. */
   nowMs: number;
+  /**
+   * When this device first saw each published event (wall-clock ms), keyed by `eventId`. The arena
+   * queues strikes from these times; they never affect the engine, its clock or input.
+   */
+  arrivals: Readonly<Record<string, number>>;
   error: BattleError | null;
 };
 
@@ -36,12 +41,15 @@ export function toBattleSetup(setup: MatchSetup): BattleSetup {
   };
 }
 
-const initialState: BattleStoreState = { battle: null, nowMs: 0, error: null };
+const initialState: BattleStoreState = { battle: null, nowMs: 0, arrivals: {}, error: null };
 
-/** Live battle session. Transient: never persisted, so an app restart abandons the match. */
+/**
+ * Live Practice battle session on own-pace rules. Transient: never persisted, so an app restart
+ * abandons the match. There is no reveal or advance step: each side's events publish as they happen.
+ */
 export const useBattleStore = create<BattleStoreState & BattleStoreActions>()((set, get) => {
   const dispatch = (make: (atMs: number, battle: BattleState) => BattleAction) => {
-    const { battle, error } = get();
+    const { battle, error, arrivals } = get();
     if (!battle) return;
     const atMs = Math.max(Date.now(), battle.nowMs);
     const action = make(atMs, battle);
@@ -50,7 +58,10 @@ export const useBattleStore = create<BattleStoreState & BattleStoreActions>()((s
     // A rejected action's message stays until the user acts again or their question changes.
     const unchanged = next.phase === battle.phase && next.cursors.player.turn.key === battle.cursors.player.turn.key;
     const nextError = !result.ok ? result.error : action.type === 'tick' && unchanged ? error : null;
-    set({ battle: next, nowMs: atMs, error: nextError });
+    const published = next.log.length > battle.log.length
+      ? { ...arrivals, ...Object.fromEntries(next.log.slice(battle.log.length).map((event) => [eventId(event), Date.now()])) }
+      : arrivals;
+    set({ battle: next, nowMs: atMs, error: nextError, arrivals: published });
   };
 
   return {

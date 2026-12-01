@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { getCategory } from '../../data/categories';
 import { useBattleStore } from '../../features/battle/store';
@@ -7,36 +9,60 @@ import { colors, layout, radii } from '../../theme';
 import { AppText, IconSlot, ProgressBar, type IconName } from '../ui';
 import { FeedbackPulse } from './FeedbackPulse';
 
+/**
+ * After an answer the card locks and the correct option flashes for this long. It fits inside the
+ * engine's next-question delay (BATTLE_RULES.nextQuestionDelayMs), so the flash never holds play up.
+ */
+export const ANSWER_FLASH_MS = 350;
+/** The next question slides in over this long. */
+export const QUESTION_SLIDE_MS = 180;
+
 export function BattleQuestion({ question, compact, motionEnabled }: {
   question: QuestionView; compact: boolean; motionEnabled: boolean;
 }) {
   const canAnswer = question.status === 'answering' && question.remainingMs > 0;
   const seconds = Math.ceil(question.remainingMs / 1000);
-  const locked = false;
-  const resolved = question.status === 'answered';
+  const answered = question.status === 'answered';
+  const entrance = useSharedValue(1);
+  useEffect(() => {
+    cancelAnimation(entrance);
+    if (!motionEnabled) {
+      entrance.set(1);
+      return;
+    }
+    entrance.set(0);
+    entrance.set(withTiming(1, { duration: QUESTION_SLIDE_MS, easing: Easing.out(Easing.cubic) }));
+    return () => cancelAnimation(entrance);
+  }, [question.key, motionEnabled, entrance]);
+  const slide = useAnimatedStyle(() => ({
+    opacity: 0.35 + entrance.get() * 0.65,
+    transform: [{ translateX: (1 - entrance.get()) * 28 }],
+  }));
   return (
     <View testID="battle-question" style={[styles.panel, compact ? styles.compactPanel : styles.spaciousPanel]}>
-      <View style={styles.metadata}>
-        <AppText variant="caption" maxFontSizeMultiplier={1.3} tone="accent" style={styles.category}>
-          {getCategory(question.categoryId).name.toUpperCase()} / {question.difficulty.toUpperCase()}
-        </AppText>
-        <AppText testID="question-clock" maxFontSizeMultiplier={1.3}
-          style={[styles.clock, seconds <= 3 && !resolved && styles.urgent]}>
-          {resolved ? 'REVEAL' : `${String(seconds).padStart(2, '0')}s${locked ? ' / LOCKED' : ''}`}
-        </AppText>
-      </View>
-      <AppText testID="question-prompt" accessibilityRole="header" maxFontSizeMultiplier={1.4}
-        style={[styles.prompt, compact && styles.compactPrompt]}>{question.prompt}</AppText>
-      <ProgressBar label="Seconds remaining" value={seconds} max={Math.ceil(question.totalMs / 1000)}
-        showLabel={false} tone={seconds <= 3 ? 'danger' : 'primary'} />
-      <View testID="battle-answers" style={[styles.options, compact ? styles.grid : styles.spaciousPanel]}>
-        {question.options.map((option) => (
-          <View key={`${question.key}-${option.index}`} style={compact ? styles.gridSlot : styles.spaciousPanel}>
-            <AnswerOption option={option} compact={compact} motionEnabled={motionEnabled}
-              disabled={!canAnswer || option.removed} />
-          </View>
-        ))}
-      </View>
+      <Animated.View testID="battle-question-card" style={[styles.card, compact ? styles.compactCard : styles.spaciousPanel, slide]}>
+        <View style={styles.metadata}>
+          <AppText variant="caption" maxFontSizeMultiplier={1.3} tone="accent" style={styles.category}>
+            {getCategory(question.categoryId).name.toUpperCase()} / {question.difficulty.toUpperCase()}
+          </AppText>
+          <AppText testID="question-clock" maxFontSizeMultiplier={1.3}
+            style={[styles.clock, seconds <= 3 && !answered && styles.urgent]}>
+            {answered ? 'LOCKED' : `${String(seconds).padStart(2, '0')}s`}
+          </AppText>
+        </View>
+        <AppText testID="question-prompt" accessibilityRole="header" maxFontSizeMultiplier={1.4}
+          style={[styles.prompt, compact && styles.compactPrompt]}>{question.prompt}</AppText>
+        <ProgressBar label="Seconds remaining" value={seconds} max={Math.ceil(question.totalMs / 1000)}
+          showLabel={false} tone={seconds <= 3 ? 'danger' : 'primary'} />
+        <View testID="battle-answers" style={[styles.options, compact ? styles.grid : styles.spaciousPanel]}>
+          {question.options.map((option) => (
+            <View key={`${question.key}-${option.index}`} style={compact ? styles.gridSlot : styles.spaciousPanel}>
+              <AnswerOption option={option} compact={compact} motionEnabled={motionEnabled}
+                disabled={!canAnswer || option.removed} />
+            </View>
+          ))}
+        </View>
+      </Animated.View>
     </View>
   );
 }
@@ -45,8 +71,8 @@ function AnswerOption({ option, disabled, motionEnabled, compact }: {
   option: OptionView; disabled: boolean; motionEnabled: boolean; compact: boolean;
 }) {
   const unavailable = option.removed;
-  // The reveal only lights the correct answer. Your own pick stays a neutral "your pick": the
-  // arena (who strikes) tells you how it went, so nothing here is marked wrong or shakes.
+  // The lock only lights the correct answer. Your own pick stays a neutral "your pick": the arena
+  // (who strikes) tells you how it went, so nothing here is marked wrong or shakes.
   const tone = option.correct === true ? 'correct' : option.selected ? 'selected' : 'idle';
   const notes = [
     option.removed ? 'removed by 50:50' : null,
@@ -56,7 +82,7 @@ function AnswerOption({ option, disabled, motionEnabled, compact }: {
   const icon: IconName | null = tone === 'correct' ? 'checkmark-circle'
     : unavailable ? 'remove-circle-outline' : option.selected ? 'radio-button-on' : null;
   return (
-    <FeedbackPulse eventKey={tone} motionEnabled={motionEnabled} interactive
+    <FeedbackPulse eventKey={tone} motionEnabled={motionEnabled} interactive durationMs={ANSWER_FLASH_MS}
       style={styles.spaciousPanel}>
       <Pressable testID={`answer-${option.index}`} accessibilityRole="button"
         accessibilityLabel={[`${option.label}. ${option.text}`, ...notes].join(', ')}
@@ -73,8 +99,10 @@ function AnswerOption({ option, disabled, motionEnabled, compact }: {
 }
 
 const styles = StyleSheet.create({
-  panel: { flexShrink: 0, gap: 8, padding: 10, backgroundColor: colors.surface, borderRadius: radii.large },
-  compactPanel: { gap: 4, padding: 8 },
+  panel: { flexShrink: 0, padding: 10, backgroundColor: colors.surface, borderRadius: radii.large, overflow: 'hidden' },
+  card: { gap: 8 },
+  compactCard: { gap: 4 },
+  compactPanel: { padding: 8 },
   spaciousPanel: { flexGrow: 1 },
   metadata: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   category: { flex: 1, fontSize: 11, lineHeight: 16, letterSpacing: 0.5 },

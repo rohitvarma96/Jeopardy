@@ -3,9 +3,9 @@ import type { GameMode, GameModeId } from '../game/types/match';
 
 export const GAME_MODES = [
   {
-    id: 'offline-duel',
-    name: 'Offline Duel',
-    description: 'Face an AI rival in a head-to-head battle of knowledge. No connection needed.',
+    id: 'practice',
+    name: 'Practice',
+    description: 'Train against an AI rival: 15 questions, your own pace. No connection needed, no rank at stake.',
     available: true,
     icon: 'flash-outline',
   },

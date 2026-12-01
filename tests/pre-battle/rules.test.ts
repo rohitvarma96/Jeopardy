@@ -104,26 +104,26 @@ describe('loadout rules', () => {
 
 describe('mock matchmaking', () => {
   test('the same seed always resolves the same local opponent', () => {
-    const match = resolveMockMatch({ modeId: 'offline-duel', seed: 2 });
-    expect(match).toEqual({ matchId: 'local-2', seed: 2, modeId: 'offline-duel', opponent: OPPONENTS[1] });
-    expect(resolveMockMatch({ modeId: 'offline-duel', seed: 2 })).toEqual(match);
-    expect(resolveMockMatch({ modeId: 'offline-duel', seed: 5 }).opponent).toBe(OPPONENTS[0]);
-    expect(() => resolveMockMatch({ modeId: 'offline-duel', seed: 0 })).toThrow(RangeError);
+    const match = resolveMockMatch({ modeId: 'practice', seed: 2 });
+    expect(match).toEqual({ matchId: 'local-2', seed: 2, modeId: 'practice', opponent: OPPONENTS[1] });
+    expect(resolveMockMatch({ modeId: 'practice', seed: 2 })).toEqual(match);
+    expect(resolveMockMatch({ modeId: 'practice', seed: 5 }).opponent).toBe(OPPONENTS[0]);
+    expect(() => resolveMockMatch({ modeId: 'practice', seed: 0 })).toThrow(RangeError);
   });
 
   test('resolves after the delay and cancels cleanly', async () => {
     jest.useFakeTimers();
     const service = createMockMatchmakingService(1000);
-    const found = service.findOpponent({ modeId: 'offline-duel', seed: 1 }, new AbortController().signal);
+    const found = service.findOpponent({ modeId: 'practice', seed: 1 }, new AbortController().signal);
     await jest.advanceTimersByTimeAsync(1000);
     await expect(found).resolves.toMatchObject({ matchId: 'local-1' });
 
     const controller = new AbortController();
-    const cancelled = service.findOpponent({ modeId: 'offline-duel', seed: 1 }, controller.signal);
+    const cancelled = service.findOpponent({ modeId: 'practice', seed: 1 }, controller.signal);
     controller.abort();
     await expect(cancelled).rejects.toBeInstanceOf(MatchmakingCancelledError);
     expect(jest.getTimerCount()).toBe(0);
-    await expect(service.findOpponent({ modeId: 'offline-duel', seed: 1 }, controller.signal))
+    await expect(service.findOpponent({ modeId: 'practice', seed: 1 }, controller.signal))
       .rejects.toBeInstanceOf(MatchmakingCancelledError);
   });
 });
@@ -139,10 +139,10 @@ describe('match setup store', () => {
       'Select exactly three distinct boosters.',
     ]);
 
-    store.beginSetup('offline-duel');
+    store.beginSetup('practice');
     useMatchSetupStore.getState().matchFound(resolveMockMatch({ modeId: 'friend-challenge', seed: 1 }));
     expect(useMatchSetupStore.getState().match).toBeNull();
-    useMatchSetupStore.getState().matchFound(resolveMockMatch({ modeId: 'offline-duel', seed: 1 }));
+    useMatchSetupStore.getState().matchFound(resolveMockMatch({ modeId: 'practice', seed: 1 }));
     expect(useMatchSetupStore.getState().nextSeed).toBe(2);
     expect(() => useMatchSetupStore.getState().confirmFighter('titan')).toThrow('Finish the category draft');
 

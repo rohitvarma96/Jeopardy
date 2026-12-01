@@ -13,11 +13,11 @@ import { HUMAN_ORIGIN, sampleHumanPose, type HumanPose } from '../src/components
 import { PAINTED_ANATOMY } from '../src/components/fighters/combat/painted-mesh';
 import { SAGE_DURATION, SAGE_PAINT_ORDER, SAGE_PARTS, sageLayer, sagePose, sageSprite } from '../src/components/world/sage-performance';
 import { FIGHTERS } from '../src/data/fighters';
-import { REVEAL_MS, useBattleStore } from '../src/features/battle/store';
-import { ATTACK_HOLD_MS, attackHoldMs } from '../src/game/battle/timing';
-import { selectBattleView } from '../src/game/battle';
+import { ATTACK_LEAD_MS } from '../src/components/battle/combatQueue';
+import { useBattleStore } from '../src/features/battle/store';
+import { eventId, selectBattleView, type BattleState } from '../src/game/battle';
 import { usePlayerStore } from '../src/store/player-store';
-import { correctOption, manualBattle, ok, play, wrongOption } from './battle/continuous-fixtures';
+import { answer, correctOption, manualBattle, ok, play, wrongOption } from './battle/continuous-fixtures';
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -33,58 +33,82 @@ afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); AppState.current
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
 
-/** The opponent answers first; the store then resolves the question on the player's answer. */
+/** The rival has already answered question 1; the player has not. */
 function awaitingPlayer(opponent: 'correct' | 'wrong') {
   const battle = manualBattle();
-  return ok(battle, { type: 'answer', side: 'opponent', atMs: 500,
-    optionIndex: opponent === 'correct' ? correctOption(battle, 'opponent') : wrongOption(battle, 'opponent') });
+  return answer(battle, 'opponent', opponent, 500);
 }
 
-test('the reveal waits an extra second only when an attack will animate', () => {
+/** Every published event as if this device saw it at `atMs`. */
+const arrivedAt = (state: BattleState, atMs = 0) => Object.fromEntries(state.log.map((event) => [eventId(event), atMs]));
+
+test('a correct answer publishes its strike at once; the arena starts it after a short load-up', () => {
   jest.useFakeTimers();
   jest.setSystemTime(1000);
-  for (const [player, opponent, hold] of [['correct', 'wrong', ATTACK_HOLD_MS], ['wrong', 'wrong', 0]] as const) {
-    const battle = awaitingPlayer(opponent);
-    useBattleStore.setState({ battle, nowMs: 1000, revealKey: null, revealUntilMs: null, error: null });
-    useBattleStore.getState().answer(player === 'correct' ? correctOption(battle, 'player') : wrongOption(battle, 'player'));
-    const state = useBattleStore.getState();
-    expect(state.battle?.phase).toBe('resolved');
-    expect((state.revealUntilMs ?? 0) - state.nowMs).toBe(REVEAL_MS + hold);
-  }
-  expect(attackHoldMs(play(manualBattle(), { player: 'correct', opponent: 'correct' }).log.at(-1))).toBe(ATTACK_HOLD_MS);
-  expect(attackHoldMs(play(manualBattle(), { player: 'wrong', opponent: 'wrong' }).log.at(-1))).toBe(0);
+  const battle = manualBattle();
+  useBattleStore.setState({ battle, nowMs: 0, arrivals: {}, error: null });
+  useBattleStore.getState().answer(correctOption(battle, 'player'));
+  const state = useBattleStore.getState();
+  expect(state.battle!.log).toHaveLength(1);
+  expect(state.battle!.fighters.opponent.hp).toBeLessThan(100);
+  expect(state.arrivals).toEqual({ 'player-q1': 1000 });
+  const cues = combatCues(selectBattleView(state.battle!, state.nowMs), state.arrivals);
+  expect(cues).toHaveLength(1);
+  expect(cues[0].delayMs).toBe(ATTACK_LEAD_MS);
+
+  // A miss publishes its result but no strike.
+  const fresh = manualBattle();
+  useBattleStore.setState({ battle: fresh, nowMs: 0, arrivals: {}, error: null });
+  useBattleStore.getState().answer(wrongOption(fresh, 'player'));
+  const missed = useBattleStore.getState();
+  expect(missed.battle!.log).toHaveLength(1);
+  expect(combatCues(selectBattleView(missed.battle!, missed.nowMs), missed.arrivals)).toEqual([]);
 });
 
-test('every strike lands after the hold, and each later strike stays in order', () => {
-  const resolved = play(manualBattle(), { player: 'correct', opponent: 'correct' });
-  const cues = combatCues(selectBattleView(resolved, resolved.nowMs));
-  expect(cues).toHaveLength(2);
-  expect(cues[0].delayMs).toBeGreaterThanOrEqual(ATTACK_HOLD_MS - 300);
-  expect(cues[0].contactMs).toBeGreaterThanOrEqual(ATTACK_HOLD_MS);
+test('strikes that overlap play back to back and in order', () => {
+  const both = play(manualBattle(), { player: 'correct', opponent: 'correct' });
+  const cues = combatCues(selectBattleView(both, both.nowMs), arrivedAt(both));
+  expect(cues.map((cue) => cue.attacker)).toEqual(['player', 'opponent']);
+  expect(cues[0].delayMs).toBe(ATTACK_LEAD_MS);
+  expect(cues[1].delayMs).toBeGreaterThan(cues[0].contactMs);
   expect(cues[1].contactMs).toBeGreaterThan(cues[0].contactMs);
 });
 
-test('answering hands the arena a new presentation, so the stage redraws the exchange without any layout change', () => {
-  // The reveal reuses its question's key. The stage is memoised on the presentation key, and the
-  // old zoom used to force the redraw by resizing; with one stable layout the key alone must change.
-  const waiting = awaitingPlayer('wrong');
-  const asking = battlePresentation(selectBattleView(waiting, 1000));
-  const resolved = ok(waiting, { type: 'answer', side: 'player', atMs: 1000, optionIndex: correctOption(waiting, 'player') });
-  const revealed = battlePresentation(selectBattleView(resolved, resolved.nowMs));
+test('each new strike hands the arena a new presentation; a growing exchange keeps its clock', () => {
+  const asking = battlePresentation(selectBattleView(manualBattle(), 0), false, {});
+  const first = answer(manualBattle(), 'player', 'correct', 1000);
+  const firstArrivals = arrivedAt(first, 1000);
+  const one = battlePresentation(selectBattleView(first, first.nowMs), false, firstArrivals);
   expect(asking.commands.player).toHaveLength(0);
-  expect(revealed.commands.player.map((command) => command.action)).toContain('attack');
-  expect(revealed.key).not.toBe(asking.key);
+  expect(one.commands.player.map((command) => command.action)).toContain('attack');
+  expect(one.key).not.toBe(asking.key);
+  expect(one.startMs).toBe(1000);
+
+  // The rival strikes while the first exchange is still playing: same window, same clock.
+  const second = answer(first, 'opponent', 'correct', 1100);
+  const two = battlePresentation(selectBattleView(second, second.nowMs), false, { ...firstArrivals, 'opponent-q1': 1100 });
+  expect(two.key).not.toBe(one.key);
+  expect(two.clockKey).toBe(one.clockKey);
+  expect(two.cues).toHaveLength(2);
+
+  // Long after it finished, the next strike opens a new window and restarts the clock.
+  const later = answer(ok(second, { type: 'tick', atMs: 9000 }), 'player', 'correct', 9500);
+  const three = battlePresentation(selectBattleView(later, later.nowMs), false,
+    { ...firstArrivals, 'opponent-q1': 1100, 'player-q2': 9500 });
+  expect(three.clockKey).not.toBe(two.clockKey);
+  expect(three.cues.map((cue) => cue.key)).toEqual(['player-q2-hit']);
+  expect(three.startMs).toBe(9500);
 });
 
 test('with reduced motion the health bars show the authoritative HP immediately', async () => {
   jest.useFakeTimers();
-  jest.setSystemTime(0);
+  jest.setSystemTime(1000);
   AppState.currentState = 'active';
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
   await usePlayerStore.getState().hydrate();
   const waiting = awaitingPlayer('wrong');
-  const resolved = ok(waiting, { type: 'answer', side: 'player', atMs: 1000, optionIndex: correctOption(waiting, 'player') });
-  useBattleStore.setState({ battle: resolved, nowMs: 1000, revealKey: resolved.log.at(-1)!.key, revealUntilMs: 1000 + REVEAL_MS + ATTACK_HOLD_MS });
+  const resolved = answer(waiting, 'player', 'correct', 1000);
+  useBattleStore.setState({ battle: resolved, nowMs: 1000, arrivals: arrivedAt(resolved, 1000) });
   await render(<SafeAreaProvider initialMetrics={metrics}><BattleScreen /></SafeAreaProvider>);
   expect(screen.getByRole('progressbar', { name: 'Rival health' }).props.accessibilityValue.now).toBe(resolved.fighters.opponent.hp);
   expect(resolved.fighters.opponent.hp).toBeLessThan(100);
@@ -153,24 +177,24 @@ test('one atlas draw places every Sage part exactly where the per-layer transfor
   }
 });
 
-test('the reveal keeps one stable layout and never says right or wrong on screen', async () => {
+test('an answer locks in place: the correct option lights, nothing on screen says right or wrong', async () => {
   jest.useFakeTimers();
-  jest.setSystemTime(0);
+  jest.setSystemTime(900);
   AppState.currentState = 'active';
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await usePlayerStore.getState().hydrate();
   const waiting = awaitingPlayer('correct');
-  useBattleStore.setState({ battle: waiting, nowMs: 900, revealKey: null, revealUntilMs: null });
+  useBattleStore.setState({ battle: waiting, nowMs: 900, arrivals: {}, error: null });
   await render(<SafeAreaProvider initialMetrics={metrics}><BattleScreen /></SafeAreaProvider>);
   const arenaHeight = () => StyleSheet.flatten(screen.getByTestId('battle-arena-region').props.style).maxHeight;
   const before = arenaHeight();
 
   const picked = wrongOption(waiting, 'player');
-  const resolved = ok(waiting, { type: 'answer', side: 'player', atMs: 1000, optionIndex: picked });
-  await act(() => useBattleStore.setState({ battle: resolved, nowMs: 1000, revealKey: resolved.log.at(-1)!.key, revealUntilMs: 1000 + REVEAL_MS + ATTACK_HOLD_MS }));
-  // No zoom: the arena keeps its size and the question stays, revealing in place.
+  await act(() => { jest.setSystemTime(1000); useBattleStore.getState().answer(picked); });
+  // No zoom: the arena keeps its size and the question stays, locking in place.
   expect(arenaHeight()).toBe(before);
   expect(screen.getByTestId('battle-question')).toBeTruthy();
+  expect(screen.getByTestId('question-clock').props.children).toBe('LOCKED');
   const correct = screen.getByTestId(`answer-${correctOption(waiting, 'player')}`);
   expect(correct.props.accessibilityLabel).toMatch(/correct answer/);
   // Your own pick stays a neutral "your pick" visually; only assistive tech hears "wrong".
@@ -178,21 +202,20 @@ test('the reveal keeps one stable layout and never says right or wrong on screen
   expect(mine.props.accessibilityLabel).toMatch(/your answer, wrong$/);
   expect(StyleSheet.flatten(mine.props.style).borderColor).not.toBe(StyleSheet.flatten(correct.props.style).borderColor);
   expect(within(screen.getByTestId('battle-scene')).queryByText(/Correct|Wrong|Time's up/)).toBeNull();
-  expect(screen.queryByTestId('battle-correct-answer')).toBeNull();
-  // Screen readers still learn who scored.
-  expect(within(screen.getByTestId('question-resolution')).getByLabelText(/You: Wrong answer\. 0 damage dealt\. Rival: Correct\./)).toBeTruthy();
+  // Screen readers still learn the latest result.
+  expect(within(screen.getByTestId('question-resolution')).getByLabelText('You: Wrong answer. No attack.')).toBeTruthy();
 });
 
 test('body language tells the result: strikers load up, targets brace, nobody moves on a double miss', () => {
   const posesFor = (moves: { player: 'correct' | 'wrong'; opponent: 'correct' | 'wrong' }) => {
     const resolved = play(manualBattle(), moves);
-    return battlePresentation(selectBattleView(resolved, resolved.nowMs));
+    return battlePresentation(selectBattleView(resolved, resolved.nowMs), false, arrivedAt(resolved));
   };
   const strike = posesFor({ player: 'correct', opponent: 'wrong' });
   expect(stanceIntent(strike.commands.player)).toBe(1);
   expect(stanceIntent(strike.commands.opponent)).toBe(-1);
   const holdEnd = strike.commands.player[0].atMs;
-  expect(holdEnd).toBeGreaterThanOrEqual(ATTACK_HOLD_MS - 300);
+  expect(holdEnd).toBe(ATTACK_LEAD_MS);
   const idleTime = 3000;
   const loaded = presentedPose('arcane', strike.commands.player, holdEnd - 10, idleTime, 120, true);
   const relaxed = battleIdlePose('arcane', idleTime, 120);
@@ -207,7 +230,7 @@ test('body language tells the result: strikers load up, targets brace, nobody mo
 
 test('every action is entered and left without a pose snap', () => {
   const resolved = play(manualBattle(), { player: 'correct', opponent: 'correct' });
-  const presentation = battlePresentation(selectBattleView(resolved, resolved.nowMs));
+  const presentation = battlePresentation(selectBattleView(resolved, resolved.nowMs), false, arrivedAt(resolved));
   const jump = (a: HumanPose, b: HumanPose) => Math.max(...(Object.keys(a.angles) as (keyof HumanPose['angles'])[])
     .map((joint) => Math.abs(a.angles[joint] - b.angles[joint])));
   for (const side of ['player', 'opponent'] as const) {

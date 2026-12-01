@@ -12,25 +12,30 @@ import { AppText } from '../ui/AppText';
 import { CombatStage, actorPosition, useCombatClock, type CombatClock, type CombatInspection, type StageGeometry } from './CombatStage';
 import { impactWords, transitionFeedback, type CombatCue } from './combatFeedback';
 import { battlePresentation, type CombatPresentation } from './combatPresentation';
+import type { EventArrivals } from './combatQueue';
 import { FeedbackPulse } from './FeedbackPulse';
 import { ImpactWord } from './ImpactWord';
 
 type SceneProps = {
   view: BattleView; motionEnabled: boolean; motionReady?: boolean; outcomeOnly?: boolean; fill?: boolean;
   presentation?: CombatPresentation;
+  /** When each event reached this device; the arena queues strikes from them. Omitted: all at once. */
+  arrivals?: EventArrivals;
   replayKey?: number;
   inspection?: CombatInspection & { clock: CombatClock };
 };
 
-export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOnly = false, fill = false, presentation: study, replayKey = 0, inspection }: SceneProps) {
+export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOnly = false, fill = false, presentation: study, arrivals, replayKey = 0, inspection }: SceneProps) {
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width - spacing.large * 2);
   const [measuredHeight, setMeasuredHeight] = useState(80);
   const height = fill ? measuredHeight : Math.min(260, Math.max(170, window.height * 0.26));
   const fighterHeight = Math.max(1, Math.min(height - (height < 120 ? 16 : 40), (width - 24) * 0.65));
   const geometry = { width, height, fighterHeight };
-  const presentation = study ?? battlePresentation(view, outcomeOnly);
-  const liveClock = useCombatClock({ ...presentation, key: `${presentation.key}-${replayKey}` }, motionEnabled && !inspection, motionReady && !inspection);
+  const presentation = study ?? battlePresentation(view, outcomeOnly, arrivals);
+  const liveClock = useCombatClock({
+    ...presentation, key: `${presentation.key}-${replayKey}`, clockKey: `${presentation.clockKey ?? presentation.key}-${replayKey}`,
+  }, motionEnabled && !inspection, motionReady && !inspection);
   const clock = inspection?.clock ?? liveClock;
   const { elapsed } = clock;
   const transition = transitionFeedback(view);
@@ -76,8 +81,9 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
         }} />)}
       {(inspection?.lettering ?? true) && !study && !cues.some(cue => cue.finishing) && (!fill || height >= 110) ? <View style={styles.transition}>
         <FeedbackPulse eventKey={transition.key} motionEnabled={motionEnabled} elapsed={inspection?.clock.elapsed}>
-          <AppText variant="caption" maxFontSizeMultiplier={1.3}
-            style={[styles.sceneLabel, view.outcome?.winner === 'player' && styles.winningLabel]}>{transition.label}</AppText>
+          <AppText testID={transition.overdrive ? 'overdrive-banner' : 'arena-banner'} variant="caption" maxFontSizeMultiplier={1.3}
+            style={[styles.sceneLabel, view.outcome?.winner === 'player' && styles.winningLabel,
+              transition.overdrive && styles.overdriveLabel]}>{transition.label}</AppText>
         </FeedbackPulse>
       </View> : null}
       {(inspection?.lettering ?? true) && !study ? cues.map((cue) => <DamageLabel key={cue.key} cue={cue} clock={clock} geometry={geometry} motionEnabled={motionEnabled} />) : null}
@@ -141,6 +147,7 @@ const styles = StyleSheet.create({
   transition: { position: 'absolute', top: 7, maxWidth: '94%', alignSelf: 'center' },
   sceneLabel: { color: '#E8D3A5', backgroundColor: '#101422DD', paddingHorizontal: 10, paddingVertical: 3, borderRadius: radii.full, fontSize: 10, letterSpacing: 0.6 },
   winningLabel: { color: colors.success },
+  overdriveLabel: { color: colors.background, backgroundColor: colors.gold, fontWeight: '700', letterSpacing: 1.2 },
   feedback: { position: 'absolute', bottom: 3, width: '50%', paddingHorizontal: 6, alignItems: 'center' },
   outcomeFeedback: { top: 8, bottom: undefined },
   outcomePlayer: { alignItems: 'flex-start' },

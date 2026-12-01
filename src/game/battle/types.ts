@@ -122,6 +122,9 @@ export type Resolution = {
   hit: Hit | null;
 };
 
+/** Stable id of a per-side event: one side finishes each question once. */
+export const eventId = (event: Pick<Resolution, 'side' | 'key'>) => `${event.side}-${event.key}`;
+
 export type BattleOutcome = {
   /** `null` only for a draw. */
   winner: Side | null;

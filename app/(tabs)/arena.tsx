@@ -33,7 +33,7 @@ export default function Arena() {
   const deploy = () => {
     if (problem || unsaved) return;
     performance.current?.ready();
-    useMatchSetupStore.getState().beginSetup('offline-duel');
+    useMatchSetupStore.getState().beginSetup('practice');
     router.push(routes.matchmaking);
   };
   return <WorldScene title="Arena" tab footer={ready ? <View style={styles.deployRow}>

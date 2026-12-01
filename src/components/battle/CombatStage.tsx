@@ -28,16 +28,23 @@ export type CombatInspection = {
 };
 export { actorPosition, type StageGeometry } from './combatGeometry';
 
+/**
+ * Drives one exchange window. The clock restarts only when `clockKey` changes; when a window grows
+ * (a queued strike joins) it keeps running from where it is to the new end. With a wall-clock
+ * `startMs`, a fresh clock starts at `now - startMs`, so a late mount never replays old strikes.
+ */
 export function useCombatClock(presentation: CombatPresentation, motionEnabled: boolean, motionReady = true): CombatClock {
   const elapsed = useSharedValue(0);
   const idle = useSharedValue(0);
-  const { key, endMs, finished } = presentation;
-  const context = useRef({ key, started: false, settled: false });
+  const { endMs, finished, startMs } = presentation;
+  const key = presentation.clockKey ?? presentation.key;
+  // No key yet: the first run positions the clock (at 0, or at wall time for a late mount).
+  const context = useRef<{ key: string | null; started: boolean; settled: boolean }>({ key: null, started: false, settled: false });
   useEffect(() => {
     cancelAnimation(elapsed);
     if (context.current.key !== key) {
       context.current = { key, started: false, settled: false };
-      elapsed.set(0);
+      elapsed.set(startMs === undefined ? 0 : Math.min(endMs, Math.max(0, Date.now() - startMs)));
     }
     if (!motionReady) {
       if (context.current.started) { context.current.settled = true; elapsed.set(endMs); }
@@ -52,7 +59,7 @@ export function useCombatClock(presentation: CombatPresentation, motionEnabled: 
       elapsed.set(remaining > 0 ? withTiming(endMs, { duration: remaining, easing: Easing.linear }) : endMs);
     }
     return () => cancelAnimation(elapsed);
-  }, [key, endMs, elapsed, motionEnabled, motionReady]);
+  }, [key, endMs, startMs, elapsed, motionEnabled, motionReady]);
   useEffect(() => {
     cancelAnimation(idle);
     idle.value = 0;

@@ -11,12 +11,15 @@ import reference from '../../src/components/fighters/combat/reference.json';
 import { COMBAT_ROSTER } from '../../src/components/fighters/combat/roster';
 import { COLLECTIBLES } from '../../src/data/collectibles';
 import { FIGHTERS, isFighterId } from '../../src/data/fighters';
-import { REVEAL_MS } from '../../src/features/battle/store';
-import { ATTACK_HOLD_MS } from '../../src/game/battle/timing';
+import { ATTACK_LEAD_MS } from '../../src/components/battle/combatQueue';
 import { SIDES } from '../../src/game/battle';
 import { KO_END_MS } from '../../src/components/battle/signature-motion';
 
 const ids = FIGHTERS.map((fighter) => fighter.id);
+/** One exchange stays short, so own-pace strikes rarely back up the queue. */
+const EXCHANGE_BUDGET_MS = 2200;
+/** Two back-to-back strikes, the heaviest case, still fit the former reveal-plus-hold budget. */
+const TWO_STRIKE_BUDGET_MS = 3200;
 
 test('six complete designs have different silhouettes, weapons and elemental palettes', () => {
   expect(ids).toHaveLength(6);
@@ -85,7 +88,7 @@ test('all 36 character pairings compose every combination of six independent act
       for (const side of SIDES) {
         expect(sampleTimeline(presentation.fighters[side], presentation.commands[side], 500).every(Number.isFinite)).toBe(true);
       }
-      expect(presentation.endMs).toBeLessThan(REVEAL_MS);
+      expect(presentation.endMs).toBeLessThan(EXCHANGE_BUDGET_MS);
       for (const cue of presentation.cues) {
         expect(cue.contactMs).toBe(cue.delayMs + actionContact(presentation.fighters[cue.attacker], cue.action));
         if (cue.blocked) {
@@ -97,38 +100,37 @@ test('all 36 character pairings compose every combination of six independent act
   }
 });
 
-test('two specials, reactions, particles and damage labels fit the reveal deadline plus the pre-attack hold for every pairing', () => {
+test('two queued specials, reactions, particles and damage labels stay inside the two-strike budget for every pairing', () => {
   const base = ANIMATION_PREVIEWS[1].view;
-  const reveal = base.reveal!;
-  const hit = reveal.hits[0];
+  const event = base.events[0];
+  const hit = event.hit!;
   for (const player of ids) for (const opponent of ids) {
     const view = {
       ...base, player: { ...base.player, fighterId: player }, opponent: { ...base.opponent, fighterId: opponent },
-      reveal: { ...reveal, hits: [
-        { ...hit, doubled: true },
-        { ...hit, attacker: 'opponent' as const, doubled: true, targetHp: 0 },
-      ] },
+      events: [
+        { ...event, hit: { ...hit, doubled: true } },
+        { ...event, side: 'opponent' as const, hit: { ...hit, attacker: 'opponent' as const, doubled: true, targetHp: 0 } },
+      ],
       outcome: { winner: 'opponent' as const, reason: 'knockout' as const, atMs: 1 },
     };
     const before = JSON.stringify(view);
     const presentation = battlePresentation(view);
     expect(presentation.cues.map((cue) => cue.action)).toEqual(['special', 'special']);
-    expect(presentation.cues[0].contactMs).toBeGreaterThanOrEqual(ATTACK_HOLD_MS);
-    expect(presentation.endMs).toBeLessThan(REVEAL_MS + ATTACK_HOLD_MS);
+    expect(presentation.cues[0].contactMs).toBeGreaterThanOrEqual(ATTACK_LEAD_MS);
+    expect(presentation.endMs).toBeLessThan(TWO_STRIKE_BUDGET_MS);
     expect(presentation.defeats.player).toBe(presentation.cues[1].contactMs);
     expect(presentation.commands.player.some(command => command.action === 'fall')).toBe(false);
     expect(JSON.stringify(view)).toBe(before);
   }
 });
 
-test('only authoritative non-void hits produce effects; shields and zero damage never recoil a target', () => {
+test('only published hits produce effects; shields and zero damage never recoil a target', () => {
   const view = ANIMATION_PREVIEWS[1].view;
-  expect(combatCues({ ...view, reveal: null, opponent: { ...view.opponent, hp: 0 } })).toEqual([]);
-  expect(combatCues({ ...view, reveal: { ...view.reveal!, hits: [{ ...view.reveal!.hits[0], void: true }] } })).toEqual([]);
+  const event = view.events[0];
+  expect(combatCues({ ...view, events: [], opponent: { ...view.opponent, hp: 0 } })).toEqual([]);
+  expect(combatCues({ ...view, events: [{ ...event, hit: null }] })).toEqual([]);
   for (const blocked of [true, false]) {
-    const presentation = battlePresentation({ ...view, reveal: {
-      ...view.reveal!, hits: [{ ...view.reveal!.hits[0], damage: 0, blocked }],
-    } });
+    const presentation = battlePresentation({ ...view, events: [{ ...event, hit: { ...event.hit!, damage: 0, blocked } }] });
     expect(presentation.commands.opponent.map((command) => command.action)).toEqual(blocked ? ['block'] : []);
   }
 });
@@ -139,5 +141,5 @@ test('forfeit has no invented knockout while result-only knockout keeps the lose
   expect(result.cues).toEqual([]);
   expect(result.commands.opponent).toEqual([]);
   expect(result.defeats.opponent).toBe(-KO_END_MS);
-  expect(battlePresentation({ ...view, reveal: null, outcome: { ...view.outcome!, reason: 'forfeit' } }).commands.opponent).toEqual([]);
+  expect(battlePresentation({ ...view, events: [], outcome: { ...view.outcome!, reason: 'forfeit' } }).commands.opponent).toEqual([]);
 });

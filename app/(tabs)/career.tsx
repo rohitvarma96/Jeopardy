@@ -18,6 +18,8 @@ import { WorldScene } from '../../src/components/world/WorldScene';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
 
 type CareerSection = 'progress' | 'record' | 'milestones';
+const resultWord = (winner: 'player' | 'opponent' | null) => winner === 'player' ? 'Victory' : winner === null ? 'Draw' : 'Defeat';
+
 export default function Career() {
   const router = useRouter();
   const player = usePlayerStore();
@@ -96,10 +98,10 @@ export default function Career() {
       <AppText style={styles.sectionTitle}>MATCH RECORD</AppText>
       {player.matches.length ? <PagedItems items={player.matches.slice(0, 30)} keyExtractor={(match) => match.matchId} label="Records" itemHeight={70}
         renderItem={(match) => <Pressable accessibilityRole="button"
-          accessibilityLabel={`${match.outcome.winner === 'player' ? 'Victory' : 'Defeat'} vs ${match.fighters.opponent.name}, ${match.matchId}`}
+          accessibilityLabel={`${resultWord(match.outcome.winner)} vs ${match.fighters.opponent.name}, ${match.matchId}`}
           onPress={() => router.push({ pathname: routes.result, params: { matchId: match.matchId } })} style={styles.match}>
-          <WorldIcon name="career" color={match.outcome.winner === 'player' ? worldColors.acid : worldColors.pink} />
-          <View style={styles.identityCopy}><SceneText>{match.outcome.winner === 'player' ? 'VICTORY' : 'DEFEAT'} / {match.fighters.opponent.name}</SceneText>
+          <WorldIcon name="career" color={match.outcome.winner === 'player' ? worldColors.acid : match.outcome.winner === null ? worldColors.paper : worldColors.pink} />
+          <View style={styles.identityCopy}><SceneText>{resultWord(match.outcome.winner).toUpperCase()} / {match.fighters.opponent.name}</SceneText>
             <SceneText muted>{match.fighters.player.score} damage / {match.xp} XP</SceneText></View>
           <WorldIcon name="next" size={18} />
         </Pressable>} /> : <SceneText>No completed matches yet. Your first duel starts the record.</SceneText>}

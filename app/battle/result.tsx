@@ -23,7 +23,8 @@ export default function Result() {
   const id = matchId ?? (battle?.outcome ? battle.setup.matchId : player.matches[0]?.matchId);
   const record = player.matches.find((match) => match.matchId === id);
   const won = record?.outcome.winner === 'player';
-  return <WorldScene title={record ? won ? 'Victory' : 'Defeat' : 'Results'} utilities={false}
+  const drew = record?.outcome.winner === null;
+  return <WorldScene title={record ? won ? 'Victory' : drew ? 'Draw' : 'Defeat' : 'Results'} utilities={false}
     entrance={false}
     onBack={leaveBattle} backLabel="Leave results" footer={record ? <View style={styles.actions}>
       <SceneAction label={record.capsule && !record.capsule.opened ? 'Open' : 'Home'}

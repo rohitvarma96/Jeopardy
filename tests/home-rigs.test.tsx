@@ -446,7 +446,7 @@ test('reduced motion parks a home rig on its poster; a missing atlas offers retr
     settings: { ...state.settings, reducedMotion: false }, collectionIds: [...state.collectionIds, 'fighter:ember'],
   }));
   await usePlayerStore.getState().saveFighter('ember');
-  useMatchSetupStore.getState().beginSetup('offline-duel');
+  useMatchSetupStore.getState().beginSetup('practice');
   load.mockImplementationOnce(() => new Promise(() => {}));
   await render(<Matchmaking />);
   expect(screen.getByTestId('ember-deployment')).toBeTruthy();

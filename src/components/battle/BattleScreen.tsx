@@ -6,31 +6,32 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { leaveBattle } from '../../features/battle/session';
 import { useBattleStore } from '../../features/battle/store';
 import { useBattleClock } from '../../features/battle/useBattleClock';
-import { selectBattleView, SIDES, type BattleView, type QuestionView, type Side } from '../../game/battle';
+import { selectBattleView, type BattleView, type QuestionView, type Side } from '../../game/battle';
 import { useSceneMotion } from '../../hooks/useBattleMotion';
 import { exitPreview } from '../../navigation/exitPreview';
 import { routes } from '../../navigation/routes';
 import { colors, layout, spacing } from '../../theme';
 import { AppText, Button, EmptyState, Panel, Screen } from '../ui';
-import { BattleHUD } from './BattleHUD';
+import { BattleHUD, progressLabel } from './BattleHUD';
 import { BattleQuestion } from './BattleQuestion';
 import { BattleScene } from './BattleScene';
 import { BoosterDock } from './BoosterDock';
 import { endText, outcomeText } from './battleText';
-import { combatCues } from './combatFeedback';
+import { combatWindow, type EventArrivals } from './combatQueue';
 
 const store = () => useBattleStore.getState();
 
 /**
  * HP as the viewer should see it: the engine has already applied every hit, but a hit is shown on
- * the bars only once its animated contact lands (after the pre-attack hold). Without motion the
- * presentation settles at once, so the authoritative values show immediately.
+ * the bars only once its queued strike makes contact. The queue never holds the engine up, so this
+ * lags the authoritative HP by at most the queue. Without motion the authoritative values show at once.
  */
-function useLandedHp(view: BattleView | null, resolutionAtMs: number | null, motionEnabled: boolean) {
+function useLandedHp(view: BattleView | null, arrivals: EventArrivals, motionEnabled: boolean) {
   const [now, setNow] = useState(() => Date.now());
-  const pending = view && resolutionAtMs !== null && motionEnabled
-    ? combatCues(view).filter((cue) => cue.damage > 0)
-      .map((cue) => ({ target: cue.target, damage: cue.damage, landsAt: resolutionAtMs + cue.contactMs }))
+  const window = view && motionEnabled ? combatWindow(view, arrivals) : null;
+  const pending = window
+    ? window.cues.filter((cue) => cue.damage > 0)
+      .map((cue) => ({ target: cue.target, damage: cue.damage, landsAt: window.startMs + cue.contactMs }))
     : [];
   const nextLanding = Math.min(Infinity, ...pending.filter((hit) => hit.landsAt > now).map((hit) => hit.landsAt));
   useEffect(() => {
@@ -49,6 +50,7 @@ export function BattleScreen() {
   const battle = useBattleStore((state) => state.battle);
   const nowMs = useBattleStore((state) => state.nowMs);
   const error = useBattleStore((state) => state.error);
+  const arrivals = useBattleStore((state) => state.arrivals);
   const [confirming, setConfirming] = useState(false);
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -56,8 +58,7 @@ export function BattleScreen() {
   const { enabled: motionEnabled, ready: motionReady } = useSceneMotion();
   const playing = battle !== null && battle.phase !== 'finished';
   const view = useMemo(() => (battle ? selectBattleView(battle, nowMs) : null), [battle, nowMs]);
-  const resolution = battle?.log[battle.log.length - 1];
-  const landedHp = useLandedHp(view, resolution?.hit ? resolution.atMs : null, motionEnabled);
+  const landedHp = useLandedHp(view, arrivals, motionEnabled);
   useBattleClock(playing);
 
   useFocusEffect(useCallback(() => {
@@ -92,12 +93,12 @@ export function BattleScreen() {
           }} />
         {/* One stable layout: the exchange plays in the arena above the question, which stays put and reveals in place. */}
         <View testID="battle-arena-region" style={[styles.arena, { maxHeight: Math.max(110, usableHeight * 0.32) }]}>
-          <BattleScene view={view} motionEnabled={motionEnabled} motionReady={motionReady} fill />
+          <BattleScene view={view} arrivals={arrivals} motionEnabled={motionEnabled} motionReady={motionReady} fill />
         </View>
         {question ? <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : (
           <View style={styles.transition}>
             <AppText variant="heading" style={styles.center}>
-              {view.outcome?.winner === 'player' ? 'Victory' : 'Defeat'}
+              {view.outcome?.winner === null ? 'Draw' : view.outcome?.winner === 'player' ? 'Victory' : 'Defeat'}
             </AppText>
             <AppText style={styles.center} tone="secondary">
               {view.outcome ? endText(view.outcome, names) : null}
@@ -106,7 +107,7 @@ export function BattleScreen() {
         )}
         <View testID="battle-status" style={[styles.status, compact && styles.compactStatus]}>
           {view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} />
-            : question ? <QuestionStatus question={question} /> : null}
+            : question ? <QuestionStatus view={view} question={question} /> : null}
           <ResolutionAnnouncement view={view} />
         </View>
         {error ? <AppText accessibilityRole="alert" style={styles.error}>{error.message}</AppText> : null}
@@ -133,30 +134,28 @@ export function BattleScreen() {
 }
 
 /**
- * Sighted players read the exchange from the arena: the striker loads up, the hit lands, the bar
- * drops. Nothing on screen says right or wrong. Screen readers cannot see that, so they still hear
- * who scored, from this visually hidden live region.
+ * Sighted players read each result from the arena: the striker loads up, the hit lands, the bar
+ * drops. Nothing on screen says right or wrong. Screen readers cannot see that, so they hear the
+ * latest result, from this visually hidden live region.
  */
 function ResolutionAnnouncement({ view }: { view: BattleView }) {
-  const cues = combatCues(view);
   const latest = view.events[view.events.length - 1];
-  const text = SIDES.flatMap((side) => {
-    const result = latest?.side === side ? latest.result : undefined;
-    if (!result) return [];
-    const damage = cues.filter((cue) => cue.attacker === side).reduce((total, cue) => total + cue.damage, 0);
-    return [`${side === 'player' ? 'You' : view.opponent.name}: ${outcomeText(result.outcome)}. ${damage} damage dealt.`];
-  }).join(' ');
+  const who = latest?.side === 'player' ? 'You' : view.opponent.name;
+  const text = latest
+    ? `${who}: ${outcomeText(latest.result.outcome)}. ${latest.hit ? latest.hit.blocked ? 'Attack blocked.' : `${latest.hit.damage} damage dealt.` : 'No attack.'}`
+    : '';
   return <View testID="question-resolution" style={styles.visuallyHidden}>
     <AppText accessibilityLiveRegion="polite" accessibilityLabel={text} style={styles.hiddenText}>{text}</AppText>
   </View>;
 }
 
-function QuestionStatus({ question }: { question: QuestionView }) {
-  const text = question.status === 'answered' ? 'Answer locked'
-        : question.remainingMs <= 0 ? "Time's up" : 'Choose your answer';
+function QuestionStatus({ view, question }: { view: BattleView; question: QuestionView }) {
+  const text = view.waiting ? `Waiting for rival · ${progressLabel(view.opponent, view.questionCount)}`
+    : question.status === 'answered' ? 'Answer locked'
+      : question.remainingMs <= 0 ? "Time's up" : 'Choose your answer';
   return (
     <View style={styles.statusRow}>
-      <AppText accessibilityLiveRegion="polite" variant="caption" maxFontSizeMultiplier={1.3}
+      <AppText testID="question-status" accessibilityLiveRegion="polite" variant="caption" maxFontSizeMultiplier={1.3}
         tone="secondary" style={styles.statusText}>{text}</AppText>
     </View>
   );
@@ -176,7 +175,6 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   statusText: { flex: 1, textAlign: 'center' },
   center: { textAlign: 'center' },
-  nextRow: { justifyContent: 'flex-end' },
   // Clipped rather than transparent, so Android live regions still announce it.
   visuallyHidden: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
   hiddenText: { color: 'transparent', fontSize: 1, lineHeight: 1 },

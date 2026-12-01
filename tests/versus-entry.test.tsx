@@ -28,8 +28,8 @@ async function prepare() {
   await usePlayerStore.getState().hydrate();
   await usePlayerStore.getState().saveSettings({ soundEnabled: false, reducedMotion: true });
   const setup = useMatchSetupStore.getState();
-  setup.beginSetup('offline-duel');
-  setup.matchFound({ ...resolveMockMatch({ modeId: 'offline-duel', seed: 1 }), matchId: 'vs-ready' });
+  setup.beginSetup('practice');
+  setup.matchFound({ ...resolveMockMatch({ modeId: 'practice', seed: 1 }), matchId: 'vs-ready' });
   useMatchSetupStore.getState().ban('science');
   useMatchSetupStore.getState().pick('space');
   expect(useMatchSetupStore.getState().prepareSavedEquipment().ok).toBe(true);

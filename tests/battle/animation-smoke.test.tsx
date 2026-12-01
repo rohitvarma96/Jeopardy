@@ -13,9 +13,9 @@ import { battlePresentation } from '../../src/components/battle/combatPresentati
 import * as HumanArt from '../../src/components/fighters/HumanCombatArt';
 import { HealthBar } from '../../src/components/ui';
 import { BATTLE_IDLE_PERIOD_MS } from '../../src/components/fighters/combat/battle-idle';
-import { REVEAL_MS, useBattleStore } from '../../src/features/battle/store';
-import { ATTACK_HOLD_MS } from '../../src/game/battle/timing';
-import { selectBattleView, step } from '../../src/game/battle';
+import { ATTACK_LEAD_MS } from '../../src/components/battle/combatQueue';
+import { useBattleStore } from '../../src/features/battle/store';
+import { BATTLE_RULES, selectBattleView, step } from '../../src/game/battle';
 import { correctOption, manualBattle, wrongOption } from './continuous-fixtures';
 
 jest.mock('expo-router', () => {
@@ -60,7 +60,7 @@ test('major presentation fixtures schedule motion and retain readable static red
       expect(screen.getByTestId(`damage-${cue.key}`)).toBeTruthy();
       expect(battlePresentation(view).commands[cue.attacker]).toContainEqual({ action: cue.action, atMs: cue.delayMs });
     }
-    if (view.reveal?.results.player?.comboAfter === 3) expect(screen.getByText('Combo x3!')).toBeTruthy();
+    if (view.events.some((event) => event.side === 'player' && event.result.comboAfter === 3)) expect(screen.getByText('Combo x3!')).toBeTruthy();
     if (view.question?.boosterUsed) expect(screen.getByText('Extra Time activated')).toBeTruthy();
 
     const cancellations = cancel.mock.calls.length;
@@ -81,7 +81,7 @@ test('major presentation fixtures schedule motion and retain readable static red
   expect(repeat).toHaveBeenCalled();
 });
 
-test('answer submission and automatic progression preserve the battle clock during motion', async () => {
+test('own-pace play: answers lock, strikes land after their wind-up, the next question opens on time', async () => {
   jest.useFakeTimers();
   jest.setSystemTime(0);
   AppState.currentState = 'active';
@@ -89,7 +89,7 @@ test('answer submission and automatic progression preserve the battle clock duri
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   const repeat = jest.spyOn(Reanimated, 'withRepeat');
   const initial = manualBattle();
-  useBattleStore.setState({ battle: initial, nowMs: 0 });
+  useBattleStore.setState({ battle: initial, nowMs: 0, arrivals: {} });
   const app = await render(
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } }}>
       <BattleScreen />
@@ -103,65 +103,63 @@ test('answer submission and automatic progression preserve the battle clock duri
   expect(screen.getByRole('progressbar', { name: 'Seconds remaining' }).props.accessibilityValue.now).toBe(16);
 
   const beforeAnswer = useBattleStore.getState().battle!;
-  const index = correctOption(beforeAnswer, 'player');
-  const option = selectBattleView(beforeAnswer, Date.now()).question!.options[index];
-  await fireEvent.press(screen.getByRole('button', { name: `${option.label}. ${option.text}` }));
-  expect(useBattleStore.getState().battle?.turn?.sides.player?.status).toBe('final');
-  expect(selectBattleView(useBattleStore.getState().battle!, Date.now()).question?.correctIndex).toBeNull();
-
-  const waiting = useBattleStore.getState().battle!;
-  const result = step(waiting, { type: 'answer', side: 'opponent', optionIndex: wrongOption(waiting, 'opponent'), atMs: Date.now() });
-  if (!result.ok) throw new Error(result.error.message);
-  await act(() => useBattleStore.setState({
-    battle: result.state, nowMs: Date.now(), revealKey: result.state.log.at(-1)!.key,
-    revealUntilMs: Date.now() + REVEAL_MS,
-  }));
-  // The arena zooms in first; the opponent's bar drops only when the held strike actually lands.
-  const firstHit = combatCues(selectBattleView(result.state, Date.now()))[0];
+  const option = selectBattleView(beforeAnswer, Date.now()).question!.options[correctOption(beforeAnswer, 'player')];
   const opponentHealth = () => screen.getByRole('progressbar', { name: `${initial.fighters.opponent.name} health` })
     .props.accessibilityValue.now;
-  expect(firstHit.contactMs).toBeGreaterThanOrEqual(ATTACK_HOLD_MS);
-  expect(opponentHealth()).toBe(waiting.fighters.opponent.hp);
+  await fireEvent.press(screen.getByRole('button', { name: `${option.label}. ${option.text}` }));
+  const answered = useBattleStore.getState().battle!;
+  // The engine resolved the answer and the hit at once; the bar drops when the strike makes contact.
+  expect(answered.cursors.player.turn.status).toBe('final');
+  expect(answered.fighters.opponent.hp).toBeLessThan(100);
+  expect(screen.getByTestId('question-clock').props.children).toBe('LOCKED');
+  const firstHit = combatCues(selectBattleView(answered, Date.now()), useBattleStore.getState().arrivals)[0];
+  expect(firstHit.contactMs).toBeGreaterThan(ATTACK_LEAD_MS);
+  expect(opponentHealth()).toBe(100);
   expect(screen.getByTestId(`damage-${firstHit.key}`)).toBeTruthy();
-  await act(() => jest.advanceTimersByTime(firstHit.contactMs));
-  expect(opponentHealth()).toBe(result.state.fighters.opponent.hp);
 
-  expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
-  await act(() => jest.advanceTimersByTime(REVEAL_MS + 100 - firstHit.contactMs));
-  expect(useBattleStore.getState().battle?.phase).toBe('open');
-  expect(useBattleStore.getState().battle?.turn?.key).not.toBe(waiting.turn?.key);
-  await act(() => jest.advanceTimersByTime(1000));
-  expect(screen.getByRole('progressbar', { name: 'Seconds remaining' }).props.accessibilityValue.now).toBe(11);
+  // The next question opens after the short delay, not after the animation, with a fresh 12 s.
+  await act(() => jest.advanceTimersByTime(BATTLE_RULES.nextQuestionDelayMs));
+  expect(useBattleStore.getState().battle?.cursors.player.turn.key).toBe('q2');
+  expect(screen.getByRole('progressbar', { name: 'Seconds remaining' }).props.accessibilityValue.now).toBe(12);
+  expect(screen.getByTestId('question-progress').props.children.join('')).toBe('Q 2/15');
+  await act(() => jest.advanceTimersByTime(firstHit.contactMs));
+  expect(opponentHealth()).toBe(answered.fighters.opponent.hp);
+
+  // The rival answers on its own clock; its strike joins the queue.
+  const live = useBattleStore.getState().battle!;
+  const result = step(live, { type: 'answer', side: 'opponent', questionKey: 'q1', optionIndex: wrongOption(live, 'opponent'), atMs: Date.now() });
+  if (!result.ok) throw new Error(result.error.message);
+  await act(() => useBattleStore.setState({ battle: result.state, nowMs: Date.now() }));
+  expect(screen.getByTestId('rival-progress').props.children).toBe('Q1/15');
+
   const lifecycle = subscribe.mock.calls.filter(([event]) => event === 'change').map(([, listener]) => listener);
   await act(() => lifecycle.forEach((listener) => listener('background')));
   const pausedRenderTime = useBattleStore.getState().nowMs;
   await act(() => jest.advanceTimersByTime(1000));
   expect(useBattleStore.getState().nowMs).toBe(pausedRenderTime);
   await act(() => lifecycle.forEach((listener) => listener('active')));
-  expect(screen.getByRole('progressbar', { name: 'Seconds remaining' }).props.accessibilityValue.now).toBe(10);
+  expect(useBattleStore.getState().nowMs).toBeGreaterThan(pausedRenderTime);
   const next = useBattleStore.getState().battle!;
   const nextOption = selectBattleView(next, Date.now()).question!.options[correctOption(next, 'player')];
   await fireEvent.press(screen.getByRole('button', { name: `${nextOption.label}. ${nextOption.text}` }));
-  expect(useBattleStore.getState().battle?.turn?.sides.player?.status).toBe('final');
+  expect(useBattleStore.getState().battle?.cursors.player.turn).toMatchObject({ key: 'q2', status: 'final' });
   await app.unmount();
   for (const subscription of subscribe.mock.results) {
     if (subscription.type === 'return') expect(subscription.value.remove).toHaveBeenCalled();
   }
 });
 
-test('tick renders do not restart motion; voided attacks never produce cosmetic damage', async () => {
+test('tick renders do not restart motion; results without a hit never produce cosmetic damage', async () => {
   const view = ANIMATION_PREVIEWS[1].view;
   const timing = jest.spyOn(Reanimated, 'withTiming');
   const rigs = jest.spyOn(HumanArt, 'HumanCombatArt');
   const app = await render(<BattleScene view={view} motionEnabled />);
   const scheduled = timing.mock.calls.length;
   const drawn = rigs.mock.calls.length;
-  await app.rerender(<BattleScene view={{ ...view, reveal: view.reveal ? { ...view.reveal } : null }} motionEnabled />);
+  await app.rerender(<BattleScene view={{ ...view, events: view.events.map((event) => ({ ...event })) }} motionEnabled />);
   expect(timing.mock.calls.length).toBe(scheduled);
   expect(rigs.mock.calls.length).toBe(drawn);
-  const reveal = view.reveal;
-  if (!reveal) throw new Error('Missing preview resolution.');
-  expect(combatCues({ ...view, reveal: { ...reveal, hits: reveal.hits.map((hit) => ({ ...hit, void: true })) } })).toEqual([]);
+  expect(combatCues({ ...view, events: view.events.map((event) => ({ ...event, hit: null })) })).toEqual([]);
   await app.unmount();
 });
 

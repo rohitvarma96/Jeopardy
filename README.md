@@ -173,8 +173,10 @@ Only equipped, battle-compatible boosters appear, with color-coded cards and
 icon tiles. Used powers immediately turn grey and remain disabled for the match;
 pending effects retain a `USED / ARMED` label. Second Chance and unequipped
 powers are omitted. Short screens use a two-column answer layout and
-compact ability cards. Automatic reveals no longer show a redundant
-Continue button; the existing 2.2-second progression remains unchanged.
+compact ability cards. Battles run on own-pace rules (docs/GAMEPLAY_DECISIONS.md):
+each answer locks, flashes the correct option and opens the next question 400 ms
+later, while the arena plays every strike from a keyed event queue. There is no
+reveal pause and no Continue button. The offline mode is called Practice.
 
 See [combat and chests](docs/COMBAT_AND_CHESTS.md) for the current renderer,
 verification commands and exact scope. The older

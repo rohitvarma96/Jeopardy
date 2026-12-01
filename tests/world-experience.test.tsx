@@ -39,7 +39,7 @@ test('Arena deploys directly using saved preparation, without a mode/fighter/loa
   expect(screen.getByRole('header', { name: 'Arena' })).toBeTruthy();
   expect(screen.getByRole('image', { name: 'Astral Sage artwork' })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Duel' }));
-  expect(useMatchSetupStore.getState().modeId).toBe('offline-duel');
+  expect(useMatchSetupStore.getState().modeId).toBe('practice');
   expect(mockRouter.push).toHaveBeenCalledWith(routes.matchmaking);
   expect(mockRouter.push).not.toHaveBeenCalledWith(routes.mode);
 });
@@ -112,8 +112,8 @@ test('saved preparation is validated before assembling a ready match, with no ne
   await usePlayerStore.getState().hydrate();
   const setup = useMatchSetupStore.getState();
   expect(setup.prepareSavedEquipment().ok).toBe(false);
-  setup.beginSetup('offline-duel');
-  setup.matchFound({ ...resolveMockMatch({ modeId: 'offline-duel', seed: 1 }), matchId: 'prepared-match' });
+  setup.beginSetup('practice');
+  setup.matchFound({ ...resolveMockMatch({ modeId: 'practice', seed: 1 }), matchId: 'prepared-match' });
   useMatchSetupStore.getState().ban('science');
   useMatchSetupStore.getState().pick('space');
   const writes = jest.spyOn(AsyncStorage, 'setItem');

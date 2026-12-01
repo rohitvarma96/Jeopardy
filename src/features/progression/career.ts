@@ -3,13 +3,14 @@ import type { FighterId } from '../../game/types/fighter';
 
 export function careerStats(matches: readonly RewardRecord[]) {
   const wins = matches.filter((match) => match.outcome.winner === 'player').length;
+  const draws = matches.filter((match) => match.outcome.winner === null).length;
   const correct = matches.reduce((total, match) => total + match.fighters.player.stats.correct, 0);
   const questions = matches.reduce((total, match) => {
     const stats = match.fighters.player.stats;
     return total + stats.correct + stats.wrong + stats.timeouts;
   }, 0);
   return {
-    matches: matches.length, wins, losses: matches.length - wins, correct,
+    matches: matches.length, wins, draws, losses: matches.length - wins - draws, correct,
     accuracy: questions ? Math.round(correct / questions * 100) : null,
     damage: matches.reduce((total, match) => total + match.fighters.player.stats.damageDealt, 0),
     bestCombo: matches.reduce((best, match) => Math.max(best, match.fighters.player.bestCombo), 0),

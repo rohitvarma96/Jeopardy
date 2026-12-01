@@ -49,8 +49,8 @@ const finished = (id: string, won = true) => play(
 
 function beginDraft(matchId: string) {
   const setup = useMatchSetupStore.getState();
-  setup.beginSetup('offline-duel');
-  setup.matchFound({ ...resolveMockMatch({ modeId: 'offline-duel', seed: 1 }), matchId });
+  setup.beginSetup('practice');
+  setup.matchFound({ ...resolveMockMatch({ modeId: 'practice', seed: 1 }), matchId });
 }
 
 function failNextSave() {
@@ -189,7 +189,7 @@ test('the AI slot scans only while the real local request is pending', async () 
   jest.useFakeTimers();
   motionOn();
   await usePlayerStore.getState().hydrate();
-  useMatchSetupStore.getState().beginSetup('offline-duel');
+  useMatchSetupStore.getState().beginSetup('practice');
   await render(<Matchmaking />);
   expect(screen.getByTestId('ai-scan-ring', hidden)).toBeTruthy();
   await act(async () => { await jest.advanceTimersByTimeAsync(1300); });

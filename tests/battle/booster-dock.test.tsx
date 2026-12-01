@@ -104,14 +104,14 @@ test.each<BoosterId>(['50-50', 'extra-time', 'mind-shield', 'double-damage', 'st
 test('used power stays grey on the next question while other powers become ready', async () => {
   await openDock();
   await fireEvent.press(screen.getByTestId('booster-50-50'));
+  // Question 1 times out at 12 s; question 2 opens 400 ms later with no Continue step.
   await act(() => {
-    jest.setSystemTime(12_000);
+    jest.setSystemTime(12_400);
     useBattleStore.getState().tick();
-    useBattleStore.getState().continue();
   });
   expectUsed('50-50');
   expect(screen.getAllByText('READY')).toHaveLength(2);
-  expect(selectBattleView(useBattleStore.getState().battle!, 12_000).questionNumber).toBe(2);
+  expect(selectBattleView(useBattleStore.getState().battle!, 12_400).questionNumber).toBe(2);
 });
 
 test('shield remains grey after its armed effect is consumed', async () => {

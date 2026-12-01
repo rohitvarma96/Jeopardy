@@ -209,7 +209,7 @@ test('an unsaved finished match remains retryable after leaving and gates the ne
   jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('Disk full'));
   await usePlayerStore.getState().claimMatch(battle);
   const nextSetup: MatchSetup = {
-    ...resolveMockMatch({ modeId: 'offline-duel', seed: 2 }),
+    ...resolveMockMatch({ modeId: 'practice', seed: 2 }),
     categories: battle.setup.categoryIds.map((categoryId) => ({ categoryId, source: 'system' as const })),
     fighterId: 'arcane', boosterIds: DEFAULT_LOADOUT,
   };

@@ -3,9 +3,11 @@ import type { StyleProp, ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
 
 export function FeedbackPulse({
-  eventKey, motionEnabled, wrong = false, interactive = false, children, style, elapsed,
+  eventKey, motionEnabled, wrong = false, interactive = false, children, style, elapsed, durationMs = 330,
 }: {
   eventKey: string;
+  /** Total pulse length: a third to swell, the rest to settle. */
+  durationMs?: number;
   motionEnabled: boolean;
   wrong?: boolean;
   interactive?: boolean;
@@ -20,7 +22,7 @@ export function FeedbackPulse({
     emphasis.value = 0;
     shake.value = 0;
     if (motionEnabled && !elapsed) {
-      emphasis.value = withSequence(withTiming(1, { duration: 110 }), withTiming(0, { duration: 220 }));
+      emphasis.value = withSequence(withTiming(1, { duration: durationMs / 3 }), withTiming(0, { duration: durationMs * 2 / 3 }));
       if (wrong) {
         shake.value = withSequence(
           withTiming(-3, { duration: 50 }), withTiming(3, { duration: 70 }), withTiming(0, { duration: 80 }),
@@ -31,7 +33,7 @@ export function FeedbackPulse({
       cancelAnimation(emphasis);
       cancelAnimation(shake);
     };
-  }, [eventKey, motionEnabled, wrong, emphasis, shake, elapsed]);
+  }, [eventKey, motionEnabled, wrong, emphasis, shake, elapsed, durationMs]);
   const animatedStyle = useAnimatedStyle(() => {
     const time = elapsed?.get() ?? 0;
     const pulse = elapsed ? motionEnabled ? Math.max(0, Math.min(time / 110, (330 - time) / 220)) : 0 : emphasis.get();

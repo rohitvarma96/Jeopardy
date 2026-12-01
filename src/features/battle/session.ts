@@ -42,7 +42,7 @@ export function playAgain() {
     return;
   }
   clearSavedBattle();
-  useMatchSetupStore.getState().beginSetup('offline-duel');
+  useMatchSetupStore.getState().beginSetup('practice');
   router.dismissAll();
   router.push(routes.matchmaking);
 }

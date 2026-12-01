@@ -76,7 +76,7 @@ test('dissolve is deterministic, monotonic and source-local; neither side nor fo
     expect(presentation.defeats[loser]).toBeDefined();
     expect(presentation.commands[loser].some(command => command.action === 'fall')).toBe(false);
     expect(battlePresentation(view, true).defeats[loser]).toBe(-KO_END_MS);
-    const forfeit = battlePresentation({ ...view, reveal: null, outcome: { winner: 'opponent', reason: 'forfeit', atMs: 1 } });
+    const forfeit = battlePresentation({ ...view, events: [], outcome: { winner: 'opponent', reason: 'forfeit', atMs: 1 } });
     expect(forfeit.defeats).toEqual({});
     expect(battlePresentation({ ...view, outcome: { winner: 'opponent', reason: 'forfeit', atMs: 1 } }).cues).toEqual([]);
   }
@@ -86,7 +86,7 @@ test('unread motion preferences do not skip a fresh KO, while blur/resume cannot
   const timing = jest.spyOn(Reanimated, 'withTiming');
   const base = battlePresentation(ANIMATION_PREVIEWS[6].view);
   const hook = await renderHook<ReturnType<typeof useCombatClock>, { enabled: boolean; ready: boolean; key: string }>(
-    ({ enabled, ready, key }) => useCombatClock({ ...base, key }, enabled, ready),
+    ({ enabled, ready, key }) => useCombatClock({ ...base, key, clockKey: key }, enabled, ready),
     { initialProps: { enabled: false, ready: false, key: 'first' } },
   );
   expect(timing).not.toHaveBeenCalled();
@@ -130,7 +130,7 @@ test.each([true, false])('saved tableau uses the real winning Brawler and exact 
   const { record, profile } = grantMatch({ ...DEMO_PLAYER, xp: 390 }, summarizeMatch(finished(`tableau-${won}`, won)));
   const before = usePlayerStore.getState();
   const app = await render(<ResultTableau record={record} fresh account={profile} />);
-  const winner = getFighter(record.fighters[record.outcome.winner].fighterId);
+  const winner = getFighter(record.fighters[record.outcome.winner ?? 'player'].fighterId);
   expect(screen.getByRole('image', { name: `${winner.name} artwork` })).toBeTruthy();
   expect(screen.getByRole('header', { name: won ? 'VICTORY' : 'DEFEAT' })).toBeTruthy();
   expect(screen.getByText(`+${record.xp} XP / +${record.coins} coins`)).toBeTruthy();

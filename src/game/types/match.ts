@@ -13,7 +13,7 @@ export type CategoryId =
 
 export type Category = { id: CategoryId; name: string };
 
-export type GameModeId = 'offline-duel' | 'ranked-online' | 'friend-challenge';
+export type GameModeId = 'practice' | 'ranked-online' | 'friend-challenge';
 
 export type GameMode = {
   id: GameModeId;

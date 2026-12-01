@@ -244,7 +244,7 @@ test('motion preferences park the equipped rig with a usable rest, and opponent 
   await view.unmount();
 
   usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: false } }));
-  useMatchSetupStore.getState().beginSetup('offline-duel');
+  useMatchSetupStore.getState().beginSetup('practice');
   load.mockImplementationOnce(() => new Promise(() => {}));
   await render(<Matchmaking />);
   expect(screen.getByTestId('nightblade-deployment')).toBeTruthy();
