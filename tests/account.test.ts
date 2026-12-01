@@ -44,7 +44,10 @@ function fakeApi() {
     if (path === '/v1/auth/logout') return { status: 204, ok: true, json: async () => null } as Response;
     if (path === '/v1/me') {
       const token = (init?.headers as Record<string, string>).Authorization;
-      return token?.startsWith('Bearer access-') ? json(200, { ok: true, token }) : json(401, { error: { code: 'invalid-access-token', message: 'no' } });
+      const userId = [...refresh.values()].at(-1)?.userId;
+      return token?.startsWith('Bearer access-')
+        ? json(200, { ok: true, token, user: userId ? users.get(userId) : undefined, providers: ['guest'] })
+        : json(401, { error: { code: 'invalid-access-token', message: 'no' } });
     }
     return json(404, {});
   };

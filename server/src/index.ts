@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 
+import { deleteAccount } from './account';
 import { requireAuth } from './auth/middleware';
+import { configList } from './auth/providers';
 import { authRoutes } from './auth/routes';
 import { findLiveUser, publicUser } from './auth/sessions';
 import type { AppEnv } from './env';
@@ -21,6 +23,8 @@ app.get('/v1/config', (c) => c.json({
   environment: c.env.ENVIRONMENT,
   minAppVersion: c.env.MIN_APP_VERSION,
   protocolVersion: PROTOCOL_VERSION,
+  // The app offers only the sign-in providers this server can verify.
+  signIn: { google: configList(c.env.GOOGLE_CLIENT_IDS).length > 0, apple: configList(c.env.APPLE_AUDIENCES).length > 0 },
 }));
 
 app.get('/v1/me', requireAuth, async (c) => {
@@ -31,10 +35,13 @@ app.get('/v1/me', requireAuth, async (c) => {
   return c.json({ user: publicUser(user), providers: identities.results.map((row) => row.provider) });
 });
 
+/** In-app account deletion. Returns whether Apple's token was revoked (null: no Apple identity). */
+app.delete('/v1/me', requireAuth, async (c) => c.json({ deleted: true, ...(await deleteAccount(c.env, c.get('userId'))) }));
+
 app.notFound((c) => c.json({ error: { code: 'not-found', message: 'No such endpoint.' } }, 404));
 
 app.onError((error, c) => {
-  if (error instanceof ApiError) return c.json({ error: { code: error.code, message: error.message } }, error.status);
+  if (error instanceof ApiError) return c.json({ error: { ...error.details, code: error.code, message: error.message } }, error.status);
   console.error('Unhandled API error', error);
   return c.json({ error: { code: 'internal', message: 'Something went wrong.' } }, 500);
 });

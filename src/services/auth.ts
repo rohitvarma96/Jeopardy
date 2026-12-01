@@ -1,7 +1,8 @@
 import * as Crypto from 'expo-crypto';
 
-import { ApiRequestError, registerSession, requestJson } from './api';
+import { ApiRequestError, apiRequest, registerSession, requestJson } from './api';
 import { secureStorage } from './secure-storage';
+import type { ProviderCredential } from './social-auth';
 
 /** Generated once per install; the server keeps only its hash as this device's guest identity. */
 export const INSTALL_SECRET_KEY = 'brainbrawl.install-secret';
@@ -100,6 +101,70 @@ export async function signOut() {
   const token = await secureStorage.get(REFRESH_TOKEN_KEY);
   await forget();
   if (token) await requestJson('/v1/auth/logout', { body: { refreshToken: token } }).catch(() => undefined);
+}
+
+export type ServerConfig = {
+  minAppVersion: string;
+  protocolVersion: number;
+  /** Sign-in providers the server can verify. */
+  signIn?: { google?: boolean; apple?: boolean };
+};
+
+/** Public server settings (no account needed). */
+export function fetchServerConfig(): Promise<ServerConfig> {
+  return requestJson('/v1/config', { timeoutMs: 8_000 });
+}
+
+/** True when this device holds a session (it may still need refreshing). */
+export async function hasSavedSession() {
+  return (await secureStorage.get(REFRESH_TOKEN_KEY)) !== null;
+}
+
+/** The signed-in account and the providers linked to it. */
+export async function fetchAccount(): Promise<{ user: AccountUser; providers: string[] }> {
+  return apiRequest('/v1/me');
+}
+
+export type SignInOutcome = 'created' | 'signed-in' | 'linked' | 'already-linked' | 'switched';
+export type ProviderSignIn =
+  | { kind: 'signed-in'; user: AccountUser; outcome: SignInOutcome }
+  /** The identity belongs to another account; ask before switching (`mode: 'switch'`). */
+  | { kind: 'conflict'; existingUsername: string | null };
+
+/**
+ * Signs in with a Google/Apple credential. With a session on this device the identity is linked
+ * to it (a guest keeps its progress); an identity owned by another account comes back as a
+ * conflict, and `mode: 'switch'` then moves this device to that account. The replaced session is
+ * ended on the server.
+ */
+export async function signInWithProvider(credential: ProviderCredential, mode: 'signin' | 'switch' = 'signin'): Promise<ProviderSignIn> {
+  const previous = await secureStorage.get(REFRESH_TOKEN_KEY);
+  const token = previous ? await accessToken().catch(() => undefined) : undefined;
+  const { provider, ...payload } = credential;
+  let session: Session & { outcome: SignInOutcome };
+  try {
+    session = await requestJson(`/v1/auth/${provider}`, { body: { ...payload, mode }, token });
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 409 && error.code === 'identity-in-use') {
+      const name = error.details.existingUsername;
+      return { kind: 'conflict', existingUsername: typeof name === 'string' ? name : null };
+    }
+    throw error;
+  }
+  const replaced = await secureStorage.get(REFRESH_TOKEN_KEY);
+  const user = await adopt(session);
+  if (replaced) await requestJson('/v1/auth/logout', { body: { refreshToken: replaced } }).catch(() => undefined);
+  return { kind: 'signed-in', user, outcome: session.outcome };
+}
+
+/**
+ * Deletes the online account (Apple requires in-app deletion), then forgets this device's session
+ * and install secret, so the next connection starts a brand-new guest.
+ */
+export async function deleteAccount() {
+  await apiRequest('/v1/me', { method: 'DELETE' });
+  await forget();
+  await secureStorage.remove(INSTALL_SECRET_KEY);
 }
 
 registerSession({ accessToken, refresh: refreshSession });

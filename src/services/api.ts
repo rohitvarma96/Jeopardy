@@ -8,7 +8,11 @@
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev').replace(/\/$/, '');
 
 export class ApiRequestError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(
+    readonly status: number, readonly code: string, message: string,
+    /** Extra fields the API sent with the error (for example `existingUsername`). */
+    readonly details: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = 'ApiRequestError';
   }
@@ -47,8 +51,8 @@ export async function requestJson<T>(path: string, { method, body, token, timeou
   if (response.status === 204) return undefined as T;
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const error = (payload as { error?: { code?: string; message?: string } } | null)?.error;
-    throw new ApiRequestError(response.status, error?.code ?? 'http-error', error?.message ?? `Request failed (${response.status}).`);
+    const error = (payload as { error?: { code?: string; message?: string } & Record<string, unknown> } | null)?.error;
+    throw new ApiRequestError(response.status, error?.code ?? 'http-error', error?.message ?? `Request failed (${response.status}).`, error ?? {});
   }
   return payload as T;
 }

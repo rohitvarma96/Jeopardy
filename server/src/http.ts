@@ -2,7 +2,11 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 
 /** A failure the API reports as `{ error: { code, message } }` with an HTTP status. */
 export class ApiError extends Error {
-  constructor(readonly status: ContentfulStatusCode, readonly code: string, message: string) {
+  constructor(
+    readonly status: ContentfulStatusCode, readonly code: string, message: string,
+    /** Extra fields for the client, returned alongside code and message. */
+    readonly details?: Record<string, unknown>,
+  ) {
     super(message);
   }
 }

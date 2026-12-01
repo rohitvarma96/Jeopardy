@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import * as AppleAuthentication from 'expo-apple-authentication';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { PlayerAvatar } from '../src/components/player/PlayerAvatar';
@@ -33,7 +34,7 @@ export default function Settings() {
   return (
     <Screen
       title="Settings"
-      description="Identity and preferences are saved on this device, not synced to an account."
+      description="Identity and preferences are saved on this device. Your online account is under Account."
       backHref={routes.career}
       previewLabel={null}
       footer={player.status === 'ready' ? <Button label="Save identity" loading={busy === 'identity'} disabled={!changed || problem !== null || busy !== null} onPress={async () => {
@@ -94,20 +95,62 @@ export default function Settings() {
   );
 }
 
-/** The online account behind this install: a guest until linked (Phase 5). */
+const PROVIDER_LABELS: Record<string, string> = { guest: 'This device', google: 'Google', apple: 'Apple' };
+
+/** The online account behind this install: link Apple/Google, switch accounts, or delete it. */
 function AccountCard() {
   const account = useAccountStore();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const connecting = account.status === 'connecting' || account.status === 'idle';
+  const online = account.status === 'online' && account.user !== null;
+  const linkable = account.available.filter((provider) => !account.providers.includes(provider));
+  const linked = account.providers.filter((provider) => provider !== 'guest');
   return <Card title="Online account" style={styles.page}>
     {account.user ? <>
       <AppText testID="account-username" variant="heading">{account.user.username}</AppText>
-      <AppText tone="secondary">{account.user.isGuest ? 'Guest account on this device' : 'Linked account'}</AppText>
+      <AppText tone="secondary">{linked.length
+        ? `Signed in with ${linked.map((provider) => PROVIDER_LABELS[provider] ?? provider).join(' and ')}`
+        : 'Guest account on this device. Link Apple or Google to keep it if you change phones.'}</AppText>
     </> : null}
-    <AppText testID="account-status" accessibilityLiveRegion="polite" tone={account.status === 'online' ? 'accent' : 'secondary'}>
-      {account.status === 'online' ? 'Connected' : connecting ? 'Connecting...' : account.error}
+    <AppText testID="account-status" accessibilityLiveRegion="polite" tone={online ? 'accent' : 'secondary'}>
+      {online ? 'Connected' : connecting ? 'Connecting...' : account.error}
     </AppText>
     {account.status === 'offline' || account.status === 'error'
       ? <Button label="Retry connection" variant="secondary" onPress={() => void account.connect()} /> : null}
+
+    {account.conflict ? <View testID="account-conflict" style={styles.notice}>
+      <AppText accessibilityRole="alert">
+        {`That account is already used by ${account.conflict.existingUsername ?? 'another player'}. Switch to it? This device's guest progress stays with the guest.`}
+      </AppText>
+      <View style={styles.row}>
+        <Button label={`Switch to ${account.conflict.existingUsername ?? 'that account'}`} loading={account.busy}
+          onPress={() => void account.switchAccount()} />
+        <Button label="Cancel" variant="secondary" disabled={account.busy} onPress={account.cancelSwitch} />
+      </View>
+    </View> : null}
+
+    {online && !account.conflict && linkable.includes('apple') ? <AppleAuthentication.AppleAuthenticationButton
+      testID="link-apple" buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE} cornerRadius={radii.medium}
+      style={styles.appleButton} onPress={() => void account.signInWith('apple')} /> : null}
+    {online && !account.conflict && linkable.includes('google')
+      ? <Button label="Link Google account" variant="secondary" loading={account.busy} onPress={() => void account.signInWith('google')} />
+      : null}
+    {online && account.error ? <AppText accessibilityRole="alert">{account.error}</AppText> : null}
+
+    {online && !confirmDelete ? <Button label="Delete account" variant="secondary" disabled={account.busy}
+      onPress={() => setConfirmDelete(true)} /> : null}
+    {online && confirmDelete ? <View testID="account-delete-confirm" style={styles.notice}>
+      <AppText accessibilityRole="alert">
+        Delete your online account? This removes the account, its Apple and Google sign-in links and its match
+        history. It cannot be undone.
+      </AppText>
+      <View style={styles.row}>
+        <Button label="Delete permanently" loading={account.busy}
+          onPress={async () => { if (await account.deleteAccount()) setConfirmDelete(false); }} />
+        <Button label="Keep account" variant="secondary" disabled={account.busy} onPress={() => setConfirmDelete(false)} />
+      </View>
+    </View> : null}
   </Card>;
 }
 
@@ -140,4 +183,7 @@ const styles = StyleSheet.create({
   preference: { minHeight: layout.touchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.small, paddingVertical: spacing.small },
   preferenceText: { flex: 1, minWidth: 0, gap: spacing.xsmall },
   pressed: { opacity: 0.8 },
+  notice: { gap: spacing.small, padding: spacing.small, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small },
+  appleButton: { height: layout.touchTarget, width: '100%' },
 });

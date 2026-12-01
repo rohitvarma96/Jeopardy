@@ -18,6 +18,7 @@ export const routes = {
   animationPreview: '/battle/animation-preview',
   rewards: '/battle/rewards',
   settings: '/settings',
+  welcome: '/welcome',
   designLab: '/design-lab',
   chestForge: '/chest-forge',
   brandStudio: '/brand-studio',

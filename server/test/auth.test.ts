@@ -182,7 +182,10 @@ describe('config and routing', () => {
   it('GET /v1/config reports the minimum app version and protocol', async () => {
     const response = await call('/v1/config');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ environment: 'development', minAppVersion: '1.0.0', protocolVersion: 1 });
+    // The test runtime configures both providers (vitest.config.ts); real environments start with neither.
+    expect(await response.json()).toEqual({
+      environment: 'development', minAppVersion: '1.0.0', protocolVersion: 1, signIn: { google: true, apple: true },
+    });
   });
 
   it('unknown routes are 404 JSON, and CORS allows the web build', async () => {

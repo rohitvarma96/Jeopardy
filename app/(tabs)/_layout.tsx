@@ -1,10 +1,16 @@
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { WorldNav } from '../../src/components/world/WorldNav';
+import { routes } from '../../src/navigation/routes';
+import { useAccountStore } from '../../src/store/account-store';
 
 export const unstable_settings = { anchor: 'arena' };
 
 export default function TabLayout() {
+  // First launch on a device that can offer Apple/Google sign-in: choose how to play first.
+  const welcome = useAccountStore((state) => state.status === 'welcome');
+  if (welcome) return <Redirect href={routes.welcome} />;
   return (
     <Tabs
       backBehavior="initialRoute"

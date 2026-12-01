@@ -6,6 +6,15 @@ export type Env = {
   ENVIRONMENT: string;
   /** Older app builds are asked to update (GET /v1/config). */
   MIN_APP_VERSION: string;
+  /** Accepted Google OAuth client IDs (iOS, Android, Web), comma-separated. Empty: Google sign-in off. */
+  GOOGLE_CLIENT_IDS?: string;
+  /** Accepted Apple audiences (bundle ID, services ID), comma-separated. Empty: Apple sign-in off. */
+  APPLE_AUDIENCES?: string;
+  /** Sign in with Apple server key (secrets), for code exchange and token revocation on deletion. */
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;
+  APPLE_CLIENT_ID?: string;
 };
 
 export type Variables = {
