@@ -11,6 +11,17 @@ module is missing and Apple signs for Expo Go's own app ID), and the device supp
 iOS only). The Welcome screen appears on a first launch only when at least one provider is offered;
 otherwise the app starts a guest at once, as in Phase 4.
 
+## Status (2026-12-01)
+
+| Item | Value | Where |
+|---|---|---|
+| Expo project | `@ideaverse123/brain-brawl` | app.json `owner`, `extra.eas.projectId` |
+| App ID | `com.ideaverse.brainbrawlers` | app.config.js default, eas.json |
+| Apple team / key | `JWKY66N96W` / `HPBMYHB5ZJ` | staging Worker secrets (`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_CLIENT_ID`) |
+| Apple private key (.p8) | uploaded by you (6B) | staging secret `APPLE_PRIVATE_KEY` |
+| Google clients | Web `…ja6jt6uu…`, iOS `…d0pcnbvr…`, Android `…lb3c81hh…` | eas.json, `.env.local` (git-ignored), server/wrangler.jsonc `GOOGLE_CLIENT_IDS` |
+| Staging | `signIn: { google: true, apple: true }` | deployed |
+
 ## 1. Decide the final app ID
 
 Chosen on 2026-12-01: **`com.ideaverse.brainbrawlers`** for both iOS and Android (Apple team
