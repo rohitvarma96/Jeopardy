@@ -24,7 +24,8 @@
         "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev",
         "GOOGLE_IOS_URL_SCHEME": "com.googleusercontent.apps.829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com",
+        "EXPO_PUBLIC_TEST_TOOLS": "1"
       }
     },
     "production": {
@@ -34,7 +35,21 @@
         "APP_BUNDLE_ID": "com.ideaverse.brainbrawlers",
         "GOOGLE_IOS_URL_SCHEME": "com.googleusercontent.apps.829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com",
-        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com"
+        "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com",
+        "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev",
+        "EXPO_PUBLIC_TEST_TOOLS": "1"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleTeamId": "JWKY66N96W"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./credentials/play-service-account.json",
+        "track": "internal",
+        "releaseStatus": "completed"
       }
     }
   }

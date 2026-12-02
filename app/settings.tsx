@@ -10,6 +10,7 @@ import { normalizeUsername, PLAYER_AVATARS, usernameError } from '../src/data/pl
 import type { AvatarId, PlayerSettings } from '../src/game/types/player';
 import { routes } from '../src/navigation/routes';
 import { grantSampleMatch } from '../src/services/progression';
+import { TEST_TOOLS } from '../src/services/test-tools';
 import { useAccountStore } from '../src/store/account-store';
 import { usePlayerStore } from '../src/store/player-store';
 import { colors, layout, radii, spacing, typography } from '../src/theme';
@@ -138,7 +139,7 @@ function AccountCard() {
       ? <Button label="Link Google account" variant="secondary" loading={account.busy} onPress={() => void account.signInWith('google')} />
       : null}
     {online && account.error ? <AppText accessibilityRole="alert">{account.error}</AppText> : null}
-    {__DEV__ && online ? <SampleMatch /> : null}
+    {TEST_TOOLS && online ? <SampleMatch /> : null}
 
     {online && !confirmDelete ? <Button label="Delete account" variant="secondary" disabled={account.busy}
       onPress={() => setConfirmDelete(true)} /> : null}
@@ -157,15 +158,15 @@ function AccountCard() {
 }
 
 /**
- * Development builds only: until online matches exist (Phase 7), this asks the staging server for a
- * finished match against a bot with real rewards, so XP, coins, chests and Career can be tried.
- * The production server refuses it.
+ * Development and store test builds (TEST_TOOLS): until online matches exist (Phase 7), this asks the
+ * staging server for a finished match against a bot with real rewards, so XP, coins, chests and
+ * Career can be tried. The production server refuses it.
  */
 function SampleMatch() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   return <View testID="sample-match" style={styles.notice}>
-    <AppText variant="caption" tone="secondary">Development: test rewards</AppText>
+    <AppText variant="caption" tone="secondary">Testing: rewards before online matches</AppText>
     <Button label="Add a test match win" variant="secondary" loading={busy} onPress={async () => {
       setBusy(true);
       setMessage('');

@@ -7,6 +7,7 @@ import { configList } from './auth/providers';
 import { authRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { ApiError } from './http';
+import { privacyPolicy } from './privacy';
 import { progressionRoutes } from './progression/routes';
 
 /** Bumped when the client/server protocol changes incompatibly (Phase 12 force-update screen). */
@@ -26,6 +27,9 @@ app.get('/v1/config', (c) => c.json({
   // The app offers only the sign-in providers this server can verify.
   signIn: { google: configList(c.env.GOOGLE_CLIENT_IDS).length > 0, apple: configList(c.env.APPLE_AUDIENCES).length > 0 },
 }));
+
+/** The public privacy policy the App Store and Google Play link to. */
+app.get('/privacy', (c) => c.html(privacyPolicy(c.env)));
 
 // GET/PUT /v1/me, match history, chests and the dev sample match (Phase 6).
 app.route('/v1', progressionRoutes);

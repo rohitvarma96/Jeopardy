@@ -15,6 +15,9 @@ export type Env = {
   APPLE_KEY_ID?: string;
   APPLE_PRIVATE_KEY?: string;
   APPLE_CLIENT_ID?: string;
+  /** Shown on the privacy policy (GET /privacy): who makes the game, and how to reach them. */
+  PRIVACY_DEVELOPER?: string;
+  PRIVACY_CONTACT?: string;
 };
 
 export type Variables = {
