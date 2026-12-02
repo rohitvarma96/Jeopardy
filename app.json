@@ -22,7 +22,8 @@
       "expo-asset",
       "expo-font",
       "expo-secure-store",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "./plugins/android-build-limits"
     ],
     "extra": {
       "eas": {

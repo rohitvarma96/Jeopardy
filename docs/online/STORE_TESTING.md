@@ -127,6 +127,13 @@ the groups. Internal testers get it at once; external testers usually without an
 5. Note: new personal accounts must run a **closed test with at least 12 testers for 14 days** before
    publishing to everyone. This does not block internal testing.
 
+### Android builds and memory
+The free EAS Android builder (4 CPUs, 16 GB) ran out of memory twice ("Gradle build daemon disappeared").
+Builds are now 64-bit only (`ORG_GRADLE_PROJECT_reactNativeArchitectures: "arm64-v8a"` in `eas.json`,
+which covers practically every Android phone from the last 6-7 years and meets Google Play's 64-bit rule),
+and `plugins/android-build-limits.js` caps Gradle at 2 tasks at a time and the Kotlin compiler at 2 GB.
+To support old 32-bit phones later, add `armeabi-v7a` back (a paid, larger builder may be needed).
+
 ### 2. Create the app (once)
 1. Play Console → **Create app**.
 2. App name **Brain Brawlers** · Default language **English (United States)** · **Game** · **Free**.
