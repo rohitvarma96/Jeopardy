@@ -20,7 +20,7 @@ encryption answer for Apple (`ITSAppUsesNonExemptEncryption: false`, standard HT
 (kept by EAS), the privacy policy page, and the upload settings in `eas.json`.
 
 **Privacy policy URL:** https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev/privacy
-(the contact email shown on it is a server setting; see the end of this page).
+(made by Ideaverse, contact ideaverse@gmail.com; see the end of this page).
 
 ---
 
@@ -161,12 +161,6 @@ Suggested answers, based on what the app and server actually do (check them befo
 
 ## The privacy policy's contact email and developer name
 
-The page shows a contact email and a developer name only once they are set on the server:
-
-```
-cd d:\Jeopardy\server
-npx wrangler secret put PRIVACY_CONTACT --env staging      # then type the email
-npx wrangler secret put PRIVACY_DEVELOPER --env staging    # then type the name (e.g. your studio)
-```
-
-(Or tell Claude the email and name and it sets them.) Both stores expect a way to contact you.
+The page shows **Ideaverse** and **ideaverse@gmail.com**. They are plain settings in `server/wrangler.jsonc`
+(`PRIVACY_DEVELOPER`, `PRIVACY_CONTACT`) for every environment. Change them there and redeploy
+(`npm run deploy:staging` from `server/`).

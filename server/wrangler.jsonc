@@ -7,6 +7,8 @@
   "compatibility_date": "2026-11-15",
   "observability": { "enabled": true },
   "vars": {
+    "PRIVACY_DEVELOPER": "Ideaverse",
+    "PRIVACY_CONTACT": "ideaverse@gmail.com",
     "ENVIRONMENT": "development",
     "MIN_APP_VERSION": "1.0.0",
     // Google OAuth clients (Web, iOS, Android) and the Apple bundle ID: public IDs, not secrets.
@@ -19,14 +21,14 @@
   "env": {
     "staging": {
       "name": "brain-brawlers-api-staging",
-      "vars": { "ENVIRONMENT": "staging", "MIN_APP_VERSION": "1.0.0", "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com", "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers" },
+      "vars": { "PRIVACY_DEVELOPER": "Ideaverse", "PRIVACY_CONTACT": "ideaverse@gmail.com", "ENVIRONMENT": "staging", "MIN_APP_VERSION": "1.0.0", "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com", "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers" },
       "d1_databases": [
         { "binding": "DB", "database_name": "brain-brawlers-staging", "database_id": "21b47e4f-b452-450b-8257-95478749d804", "migrations_dir": "migrations" }
       ]
     },
     "production": {
       "name": "brain-brawlers-api",
-      "vars": { "ENVIRONMENT": "production", "MIN_APP_VERSION": "1.0.0", "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com", "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers" },
+      "vars": { "PRIVACY_DEVELOPER": "Ideaverse", "PRIVACY_CONTACT": "ideaverse@gmail.com", "ENVIRONMENT": "production", "MIN_APP_VERSION": "1.0.0", "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com", "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers" },
       // Created at launch (Phase 12): `wrangler d1 create brain-brawlers-production`.
       "d1_databases": [
         { "binding": "DB", "database_name": "brain-brawlers-production", "database_id": "PENDING_PRODUCTION_D1_ID", "migrations_dir": "migrations" }
