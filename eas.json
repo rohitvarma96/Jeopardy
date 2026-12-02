@@ -25,7 +25,8 @@
         "GOOGLE_IOS_URL_SCHEME": "com.googleusercontent.apps.829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com",
-        "EXPO_PUBLIC_TEST_TOOLS": "1"
+        "EXPO_PUBLIC_TEST_TOOLS": "1",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
       }
     },
     "production": {
@@ -37,7 +38,8 @@
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com",
         "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID": "829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com",
         "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev",
-        "EXPO_PUBLIC_TEST_TOOLS": "1"
+        "EXPO_PUBLIC_TEST_TOOLS": "1",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
       }
     }
   },
