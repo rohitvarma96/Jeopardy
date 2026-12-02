@@ -5,6 +5,13 @@
     "slug": "brain-brawl",
     "scheme": "brainbrawl",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/1dd0e63f-be3a-47ba-b231-98a41326790b",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "experiments": {

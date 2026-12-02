@@ -25,6 +25,8 @@ type AccountStore = {
   providers: string[];
   /** Providers this device can offer. */
   available: ProviderId[];
+  /** The server's environment ('staging', 'production', ...), once it has answered. */
+  serverEnvironment: string | null;
   error: string | null;
   busy: boolean;
   /** An identity that belongs to another account, waiting for the player to switch or cancel. */
@@ -72,7 +74,7 @@ export const useAccountStore = create<AccountStore>()((set, get) => {
     set({ status: isNetworkError(error) ? 'offline' : 'error', error: messageOf(error, fallback) });
 
   return {
-    status: 'idle', user: null, providers: [], available: [], error: null, busy: false, conflict: null,
+    status: 'idle', user: null, providers: [], available: [], serverEnvironment: null, error: null, busy: false, conflict: null,
 
     connect: () => {
       pending ??= (async () => {
@@ -80,7 +82,7 @@ export const useAccountStore = create<AccountStore>()((set, get) => {
         // Offline or unreachable: offer no providers, so a first launch simply starts as a guest.
         const server = await fetchServerConfig().catch(() => null);
         const available = await availableProviders(server?.signIn ?? {}).catch(() => [] as ProviderId[]);
-        set({ available });
+        set({ available, serverEnvironment: server?.environment ?? null });
         if (!await hasSavedSession() && available.length > 0 && !await AsyncStorage.getItem(WELCOMED_KEY)) {
           set({ status: 'welcome' });
           return;

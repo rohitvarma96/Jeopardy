@@ -9,11 +9,13 @@ link (Android). Written 2026-12-02, after online Phase 6.
   with the `production` profile in `eas.json`.
 - They talk to the **staging** server (`brain-brawlers-api-staging…workers.dev`). There is no production
   server yet (online plan Phase 12). Testers' progress lives on staging and may be reset before launch.
-- **Tester tools are on** (`EXPO_PUBLIC_TEST_TOOLS=1`): Settings → Account → **Add a test match win** grants a
-  real match, rewards and a chest from staging. Practice earns nothing, and online matches arrive in Phase 7,
-  so this is how testers try XP, chests and Career. Turn it off in `eas.json` for the real launch.
+- **Tester tools are on** because the server is staging: Settings → Account → **Add a test match win** grants
+  a real match, rewards and a chest from staging. Practice earns nothing, and online matches arrive in Phase 7,
+  so this is how testers try XP, chests and Career. The button follows the server the app reaches
+  (`/v1/config` `environment`): it disappears by itself on the production server, which also refuses it.
 - Google and Apple sign-in buttons appear but are untested on these builds (see "Sign-in" at the end).
 - Build numbers count up automatically (EAS keeps them; `appVersionSource: remote`). The app version is 1.0.0.
+- They receive **over-the-air updates** (next section), so most changes reach testers without a new build.
 
 Already done: final app ID `com.ideaverse.brainbrawlers` (iOS and Android), Apple team `JWKY66N96W`, the
 encryption answer for Apple (`ITSAppUsesNonExemptEncryption: false`, standard HTTPS only), Android upload key
@@ -21,6 +23,43 @@ encryption answer for Apple (`ITSAppUsesNonExemptEncryption: false`, standard HT
 
 **Privacy policy URL:** https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev/privacy
 (made by Ideaverse, contact ideaverse@gmail.com; see the end of this page).
+
+---
+
+## Testing changes: Expo Go, over-the-air updates, or a new build
+
+A new build plus TestFlight is only needed when **native** code changes. Everything else has a faster path.
+
+| Change | Fastest way to see it | Time |
+| --- | --- | --- |
+| Any JS/TS code, screens, animations, images, copy | **Expo Go** on your iPhone with `npm start` | Seconds, on every save |
+| The same, on the real TestFlight app (or for other testers) | **Over-the-air update**: `npm run update:testers` | 2-5 minutes, no Apple review |
+| Native: a new native package, an `app.json` plugin, permission, icon, splash or app name, an Expo SDK upgrade | **New build** (iPhone section below), with a new app version | 30-60 minutes plus Apple processing |
+
+**Expo Go** cannot do Apple or Google sign-in (they need the real app), so the app starts as a guest there.
+Everything else, including the staging server, works.
+
+### Over-the-air updates (EAS Update)
+- The TestFlight and Play builds include `expo-updates` and listen on the **production** channel (`eas.json`,
+  `"channel"` per build profile). At launch they check for a newer update; if one arrives within 10 seconds of
+  launch the app restarts into it (a dark screen with a yellow spinner for a moment), otherwise it applies on
+  the next launch (`src/services/app-updates.ts`).
+- Publish: in `d:\Jeopardy`, run `npm run update:testers`. It bundles the code in your working folder (commit
+  first so the update message makes sense) and uploads it. Add a message with
+  `npm run update:testers -- --message "Fix the kick"`, or one platform with `-- --platform ios`.
+- The script loads `.env` first: `eas update --environment` ignores `.env` files, and the update needs the same
+  public settings as the build (API address, Google client IDs). Keep `.env` and the `env` blocks in `eas.json`
+  identical; `tests/app-updates.test.ts` checks this.
+- Testers: close the app fully (swipe it away), then open it. To confirm, Settings → Account shows
+  **App 1.0.0 · update 3 Dec, 14:05 (a1b2c3d)**; before any update it says **as built**.
+- Updates only reach builds with the same **runtime version**, which is the app version in `app.json`
+  (`runtimeVersion: { policy: "appVersion" }`). After a native change, raise `version` in `app.json`
+  (1.0.0 → 1.0.1) **before** building, so the new build gets its own updates and older builds never receive
+  JavaScript that expects native code they lack.
+- Undo a bad update: `npx eas-cli@latest update:republish --channel production` offers earlier updates to
+  re-publish, or publish a fixed one. If an update crashes at launch, `expo-updates` falls back to the last
+  working code on its own.
+- The builds made before 2026-12-03 have no `expo-updates`; they need one more build to start receiving updates.
 
 ---
 

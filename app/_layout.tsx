@@ -7,6 +7,7 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 
 import { BrandLogo } from '../src/components/brand/BrandLogo';
 import { beginCareerSession } from '../src/features/progression/celebrations';
+import { applyLaunchUpdate } from '../src/services/app-updates';
 import { useAccountStore } from '../src/store/account-store';
 import { usePlayerStore } from '../src/store/player-store';
 import { colors, volt } from '../src/theme';
@@ -33,6 +34,10 @@ export default function RootLayout() {
   // follows the account and loads its progression from the server.
   useEffect(() => {
     void useAccountStore.getState().connect();
+  }, []);
+  // Store and TestFlight builds pick up over-the-air updates at launch (development builds skip this).
+  useEffect(() => {
+    void applyLaunchUpdate();
   }, []);
 
   if (fontError) throw fontError;

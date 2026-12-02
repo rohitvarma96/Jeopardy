@@ -104,6 +104,8 @@ export async function signOut() {
 }
 
 export type ServerConfig = {
+  /** 'staging', 'production' or 'development' (a local Worker). */
+  environment?: string;
   minAppVersion: string;
   protocolVersion: number;
   /** Sign-in providers the server can verify. */

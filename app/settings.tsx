@@ -9,8 +9,9 @@ import { PagedItems } from '../src/components/ui/PagedItems';
 import { normalizeUsername, PLAYER_AVATARS, usernameError } from '../src/data/player';
 import type { AvatarId, PlayerSettings } from '../src/game/types/player';
 import { routes } from '../src/navigation/routes';
+import { runningCodeLabel } from '../src/services/app-updates';
 import { grantSampleMatch } from '../src/services/progression';
-import { TEST_TOOLS } from '../src/services/test-tools';
+import { useTestTools } from '../src/services/test-tools';
 import { useAccountStore } from '../src/store/account-store';
 import { usePlayerStore } from '../src/store/player-store';
 import { colors, layout, radii, spacing, typography } from '../src/theme';
@@ -102,6 +103,7 @@ const PROVIDER_LABELS: Record<string, string> = { guest: 'This device', google: 
 /** The online account behind this install: link Apple/Google, switch accounts, or delete it. */
 function AccountCard() {
   const account = useAccountStore();
+  const testTools = useTestTools();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const connecting = account.status === 'connecting' || account.status === 'idle';
   const online = account.status === 'online' && account.user !== null;
@@ -139,7 +141,7 @@ function AccountCard() {
       ? <Button label="Link Google account" variant="secondary" loading={account.busy} onPress={() => void account.signInWith('google')} />
       : null}
     {online && account.error ? <AppText accessibilityRole="alert">{account.error}</AppText> : null}
-    {TEST_TOOLS && online ? <SampleMatch /> : null}
+    {testTools && online ? <SampleMatch /> : null}
 
     {online && !confirmDelete ? <Button label="Delete account" variant="secondary" disabled={account.busy}
       onPress={() => setConfirmDelete(true)} /> : null}
@@ -154,11 +156,12 @@ function AccountCard() {
         <Button label="Keep account" variant="secondary" disabled={account.busy} onPress={() => setConfirmDelete(false)} />
       </View>
     </View> : null}
+    <AppText testID="running-code" variant="caption" tone="secondary">{runningCodeLabel()}</AppText>
   </Card>;
 }
 
 /**
- * Development and store test builds (TEST_TOOLS): until online matches exist (Phase 7), this asks the
+ * Development builds, and builds on a non-production server (useTestTools): until online matches exist (Phase 7), this asks the
  * staging server for a finished match against a bot with real rewards, so XP, coins, chests and
  * Career can be tried. The production server refuses it.
  */

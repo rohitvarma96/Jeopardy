@@ -34,9 +34,11 @@ guarantees: [server/README.md](../server/README.md), "Progression".
   refused. Chest contents come from a server-secret seed and stay hidden until opened.
 - The app's player store reads and writes through the server, keeps a device copy for offline, and
   follows the account (switch or deletion never shows another account's progression).
-- Practice earns nothing and is not saved. A development-only "Add a test match win" button
-  (Settings, Account) asks staging for a sample match so chests and Career can be tried before
-  Phase 7.
+- Practice earns nothing and is not saved. An "Add a test match win" button (Settings, Account; on in
+  development builds and on any non-production server) asks staging for a sample match so chests and
+  Career can be tried before Phase 7.
+- Store test builds (TestFlight; Play later) take over-the-air updates on the `production` channel:
+  `npm run update:testers`. See docs/online/STORE_TESTING.md.
 - Gate status: server tests pass (46, workerd + D1); app suite has no new failures. The in-app check
   (equip, rename, open a chest, persists across reinstall plus sign-in) waits for the user; sign-in
   testing is deferred by the user.
