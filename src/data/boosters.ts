@@ -1,4 +1,3 @@
-import type { IconName } from '../components/ui/IconSlot';
 import type { Booster, BoosterId, BoosterLoadout } from '../game/types/booster';
 
 export const DEFAULT_LOADOUT: BoosterLoadout = ['50-50', 'extra-time', 'mind-shield'];
@@ -16,7 +15,7 @@ export const BOOSTERS = [
   },
   { id: 'mind-shield', name: 'Mind Shield', effect: 'Blocks the next incoming attack event.', icon: 'shield-outline' },
   { id: 'streak-saver', name: 'Streak Saver', effect: 'Preserves the current combo after one miss.', icon: 'link-outline' },
-] as const satisfies readonly (Booster & { icon: IconName })[];
+] as const satisfies readonly (Booster & { icon: string })[];
 
 export function isBoosterId(value: unknown): value is BoosterId {
   return BOOSTERS.some((booster) => booster.id === value);

@@ -35,8 +35,10 @@ numbers live in `src/game/battle/rules.ts`; reward numbers in `src/game/rewards.
 
 ## Selections and persistence
 
+- **Superseded by online Phase 6 (server-owned progression), below.** The account's progression now
+  lives on the server; the device keeps only a copy and its own sound and motion settings.
 - Defaults: Astral Sage (stable ID `arcane`); boosters 50:50, Extra Time, Mind Shield.
-- Phase 6 uses `brain-brawl/player-data`, version 2, for equipment, profile,
+- (Historical) prototype Phase 6 used `brain-brawl/player-data`, version 2, for equipment, profile,
   inventory, completed reward records and the match-ID counter in one
   serialized write. State is published only after storage succeeds.
 - The old version-1 `brain-brawl/player-selections` key is read once during
@@ -271,9 +273,28 @@ gates answering.
   (question number, finished count) and every published result and attack are
   public.
 
-## Phase 6 progression and rewards (PH-09, CTX-07, CTX-08)
+## Server-owned progression (online plan Phase 6, docs/online/Plan.md)
 
-Approved by the user before implementation:
+From online Phase 6 the Cloudflare server owns level, XP, coins, shards, the collection, the equipped
+Brawler and loadout, match history and chests (server/README.md, "Progression"). The reward rules
+below are unchanged and are shared code: the server computes every grant with them.
+
+- **Practice earns nothing.** The offline AI duel shows its result ("PRACTICE / NO REWARDS") and is
+  never saved, so it never holds up the next duel. Rewards come only from matches the server records:
+  online matches from Phase 7, and until then a development-only sample match (Settings, Account).
+- **New accounts** start at level 1 with nothing earned and the starter collection. The earlier
+  on-device demo progression (level 3, 1250 coins) is not migrated.
+- **Saves go through the server first.** Renaming, equipping and opening a chest show only after the
+  server accepts them. Offline, the app shows the device's copy and says changes wait for the account;
+  Practice still works.
+- **Chests** are rolled from a server-secret seed when earned, and their contents are sent only once
+  opened. Each chest opens once.
+- **Names** are unique ignoring case and pass a small offensive-word filter.
+
+## Prototype Phase 6 progression and rewards (PH-09, CTX-07, CTX-08)
+
+Approved by the user before implementation (the rules still apply; the storage described at the end
+of this section is replaced by the server, above):
 
 - Win: 100 XP and 50 coins. Draw: 75 XP and 35 coins (engine v2). Loss: 50 XP
   and 25 coins. Add 5 XP per correct player answer. Forfeit: 0 XP, 0 coins, no capsule, but keep the match history.

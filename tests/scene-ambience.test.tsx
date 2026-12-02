@@ -40,10 +40,10 @@ function nightbladeArt() {
   return jest.spyOn(skia, 'loadData').mockImplementation(async (_source, decode) => decode(skia.Skia.Data.fromBytes(atlas)));
 }
 
+/** Nightblade owned and equipped, as the account's progression would show it (saving is tested elsewhere). */
 async function equipNightblade() {
   await usePlayerStore.getState().hydrate();
-  usePlayerStore.setState(state => ({ collectionIds: [...state.collectionIds, 'fighter:shadow'] }));
-  await usePlayerStore.getState().saveFighter('shadow');
+  usePlayerStore.setState(state => ({ collectionIds: [...state.collectionIds, 'fighter:shadow'], fighterId: 'shadow' }));
 }
 
 test.each(FIGHTERS)('$name idle preserves painted feet, rigid face, source identity and a seamless loop', fighter => {

@@ -22,6 +22,25 @@ and physical-device acceptance precede a claim of roster-wide completion.
 The local app preview
 remains available at <http://127.0.0.1:8191/arena>.
 
+## Online plan Phase 6 - server-owned progression
+
+Built on branch `builder/online-p6-progression` (stacked on `builder/battle-moves`), 2026-12-02.
+Rules: [GAMEPLAY_DECISIONS.md](GAMEPLAY_DECISIONS.md), "Server-owned progression". API and
+guarantees: [server/README.md](../server/README.md), "Progression".
+
+- The Cloudflare Worker owns level, XP, coins, shards, collection, loadout, match history and chests
+  (`PUT /v1/me`, `GET /v1/matches`, `POST /v1/capsules/:id/open`, migration 0003).
+- Grants are idempotent under double and concurrent calls; a chest opens once; unowned equipment is
+  refused. Chest contents come from a server-secret seed and stay hidden until opened.
+- The app's player store reads and writes through the server, keeps a device copy for offline, and
+  follows the account (switch or deletion never shows another account's progression).
+- Practice earns nothing and is not saved. A development-only "Add a test match win" button
+  (Settings, Account) asks staging for a sample match so chests and Career can be tried before
+  Phase 7.
+- Gate status: server tests pass (46, workerd + D1); app suite has no new failures. The in-app check
+  (equip, rename, open a chest, persists across reinstall plus sign-in) waits for the user; sign-in
+  testing is deferred by the user.
+
 ## Builder pass - battle moves (Plan2)
 
 Built on branch `builder/battle-moves` from [Plan2](online/Plan2.md), 2026-12-02.

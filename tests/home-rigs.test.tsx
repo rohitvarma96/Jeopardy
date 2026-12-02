@@ -442,10 +442,10 @@ test('reduced motion parks a home rig on its poster; a missing atlas offers retr
   expect(screen.getByRole('image', { name: 'Iron Bastion artwork' })).toBeTruthy();
   await view.unmount();
 
+  // Ember owned and equipped, as the account's progression would show it (saving is tested elsewhere).
   usePlayerStore.setState(state => ({
-    settings: { ...state.settings, reducedMotion: false }, collectionIds: [...state.collectionIds, 'fighter:ember'],
+    settings: { ...state.settings, reducedMotion: false }, collectionIds: [...state.collectionIds, 'fighter:ember'], fighterId: 'ember',
   }));
-  await usePlayerStore.getState().saveFighter('ember');
   useMatchSetupStore.getState().beginSetup('practice');
   load.mockImplementationOnce(() => new Promise(() => {}));
   await render(<Matchmaking />);

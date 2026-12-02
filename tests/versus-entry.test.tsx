@@ -8,6 +8,7 @@ import { useBattleStore } from '../src/features/battle/store';
 import { useMatchSetupStore } from '../src/features/match-setup/store';
 import { resolveMockMatch } from '../src/services/mock-matchmaking';
 import { usePlayerStore } from '../src/store/player-store';
+import { onlineProgression } from './fake-api';
 import { routes } from '../src/navigation/routes';
 
 const mockRouter = { replace: jest.fn(), push: jest.fn(), dismissAll: jest.fn(), navigate: jest.fn() };
@@ -86,14 +87,15 @@ test('cancelling while sources load cannot start a stale entrance', async () => 
 });
 
 test('equipment changed after validation must be re-deployed, not silently substituted', async () => {
+  // The change has to be saved to the account (Phase 6), so this player is online and owns Nightblade.
+  await onlineProgression({ own: ['fighter:shadow'] });
   await prepare();
   let release!: () => void;
   const loaded = new Promise<void>((resolve) => { release = resolve; });
   assets(() => loaded);
   await render(<Versus />);
   await act(async () => {
-    usePlayerStore.setState((state) => ({ collectionIds: [...state.collectionIds, 'fighter:shadow'] }));
-    await usePlayerStore.getState().saveFighter('shadow');
+    expect(await usePlayerStore.getState().saveFighter('shadow')).toBe(true);
     release(); await loaded;
   });
   await fireEvent.press(screen.getByRole('button', { name: 'Enter duel now' }));

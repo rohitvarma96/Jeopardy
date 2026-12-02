@@ -10,7 +10,7 @@ import { useBattleClock } from '../src/features/battle/useBattleClock';
 import { useBattleStore } from '../src/features/battle/store';
 import { useMatchSetupStore } from '../src/features/match-setup/store';
 import Matchmaking from '../app/battle/matchmaking';
-import { PLAYER_DATA_KEY } from '../src/services/player-storage';
+import { LEGACY_PLAYER_DATA_KEY as PLAYER_DATA_KEY } from '../src/services/progression-cache';
 import { usePlayerStore } from '../src/store/player-store';
 import { useReducedMotion } from '../src/hooks/useReducedMotion';
 import { layout } from '../src/theme';
@@ -27,11 +27,14 @@ jest.mock('expo-router', () => {
 
 const originalAppState = AppState.currentState;
 const originalDimensions = { window: Dimensions.get('window'), screen: Dimensions.get('screen') };
-afterEach(() => {
+afterEach(async () => {
   AppState.currentState = originalAppState;
   jest.restoreAllMocks();
   jest.useRealTimers();
   Dimensions.set(originalDimensions);
+  // A test that stops early can leave a queued one-time storage failure on the shared mock; use it
+  // up here so it cannot fail the next test's write. (Storage is cleared before every test.)
+  await AsyncStorage.setItem('test/drain', '1').catch(() => {});
 });
 
 const finished = (id: string) => play(withHp(manualBattle({ matchId: id }), { opponent: 1 }),

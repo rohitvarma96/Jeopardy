@@ -1,5 +1,4 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import ChestForge from '../app/chest-forge';
@@ -13,7 +12,7 @@ import { SIGNATURE_NAMES } from '../src/components/battle/moves';
 import { actionContact, actionDuration, COMBAT_ACTIONS } from '../src/components/fighters/combat/actions';
 import { HUMAN_ORIGIN, HUMAN_PARTS, humanAdvance, sampleHumanPose, type HumanPose } from '../src/components/fighters/combat/human-rig';
 import { usePlayerStore } from '../src/store/player-store';
-import { manualBattle, play, withHp } from './battle/continuous-fixtures';
+import { onlineProgression, sampleSummary } from './fake-api';
 
 const mockMatchId = 'chest-fixture';
 jest.mock('expo-router', () => {
@@ -123,21 +122,18 @@ test('forge previews all eight chest states without touching player data', async
 });
 
 test('chest save failure stays closed, retry settles once and reopening grants nothing', async () => {
-  await usePlayerStore.getState().hydrate();
-  const battle = play(withHp(manualBattle({ matchId: mockMatchId }), { opponent: 1 }), { player: 'correct', opponent: 'wrong' });
-  const record = await usePlayerStore.getState().claimMatch(battle);
-  if (!record?.capsule) throw new Error('Expected an earned reward fixture.');
-  usePlayerStore.setState({
-    matches: [{ ...record, capsule: { ...record.capsule, collectibleId: 'fighter:arcane' } }],
-  });
+  // The chest is earned on the account (the server keeps it) and holds a duplicate.
+  const { api, userId } = await onlineProgression();
+  api.grant(userId, sampleSummary(mockMatchId), 'fighter:arcane');
+  await usePlayerStore.getState().refresh();
   const before = usePlayerStore.getState().profile.shards;
   await render(<Rewards />);
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Disk full'));
+  api.outage.status = 503;
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(false);
   expect(usePlayerStore.getState().profile.shards).toBe(before);
+  api.outage.status = 0;
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
   expect(usePlayerStore.getState().profile.shards).toBe(before + 5);

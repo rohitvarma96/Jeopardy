@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
 import { getFighter } from '../../data/fighters';
-import type { RewardRecord } from '../../game/rewards';
+import type { MatchRecord } from '../../game/rewards';
 import type { PlayerProfile } from '../../game/types/player';
 import { FighterArt } from '../fighters/FighterArt';
 import { AppText } from '../ui/AppText';
@@ -17,11 +17,13 @@ const clamp = (value: number) => {
 const DECIDED_BY = { hp: 'HEALTH', correct: 'CORRECT ANSWERS', speed: 'SPEED' } as const;
 
 export function ResultTableauView({ record, account, progress, levelUp = false }: {
-  record: RewardRecord; account?: PlayerProfile; progress: SharedValue<number>;
+  record: MatchRecord; account?: PlayerProfile; progress: SharedValue<number>;
   /** Stamp the level-up medallion: only for the first celebration of a saved level gain. */
   levelUp?: boolean;
 }) {
   const forfeit = record.outcome.reason === 'forfeit', won = record.outcome.winner === 'player';
+  // Practice earns nothing and is not saved.
+  const practice = record.mode === 'practice';
   const drew = record.outcome.winner === null;
   const [size, setSize] = useState({ width: 300, height: 240 });
   const fighter = getFighter(record.fighters[record.outcome.winner ?? 'player'].fighterId);
@@ -95,8 +97,8 @@ export function ResultTableauView({ record, account, progress, levelUp = false }
           <AppText allowFontScaling={false} style={styles.micro}>{label}</AppText></View>)}
     </View>
     <Animated.View testID="saved-result-receipt" style={[styles.receipt, receipt]}>
-      <SceneText>+{record.xp} XP / +{record.coins} coins</SceneText>
-      <AppText maxFontSizeMultiplier={1.2} style={styles.savedLevel}>{forfeit ? 'FORFEIT / NO REWARD CHEST'
+      <SceneText>{practice ? 'Practice match' : `+${record.xp} XP / +${record.coins} coins`}</SceneText>
+      <AppText maxFontSizeMultiplier={1.2} style={styles.savedLevel}>{practice ? 'PRACTICE / NO REWARDS' : forfeit ? 'FORFEIT / NO REWARD CHEST'
         : record.levelAfter > record.levelBefore ? `LEVEL ${record.levelBefore} -> ${record.levelAfter} / SAVED` : `SAVED / LEVEL ${record.levelAfter}`}</AppText>
       {account ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Saved account XP"
         aria-valuemin={0} aria-valuemax={account.xpForNextLevel} aria-valuenow={account.xp}

@@ -1,9 +1,10 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 
 import Arena from '../app/(tabs)/arena';
 import { usePlayerStore } from '../src/store/player-store';
+import { onlineProgression } from './fake-api';
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -16,8 +17,8 @@ jest.mock('expo-router', () => {
 afterEach(() => { jest.restoreAllMocks(); });
 
 test('scene lobby shows the saved identity, real balances and authoritative XP', async () => {
-  await usePlayerStore.getState().hydrate();
-  await usePlayerStore.getState().saveIdentity('Arena Champion', 'star');
+  await onlineProgression({ progress: { level: 3, xp: 240, coins: 1250, shards: 40 } });
+  expect(await usePlayerStore.getState().saveIdentity('Arena Champion', 'star')).toBe(true);
   await render(<Arena />);
   expect(screen.getByText('Arena Champion')).toBeTruthy();
   expect(screen.getByLabelText('Coins: 1250')).toBeTruthy();
@@ -35,12 +36,12 @@ test.each(['idle', 'loading', 'error'] as const)('%s player data does not expose
   expect(screen.queryByLabelText('Astral Sage artwork')).toBeNull();
 });
 
-test('a failed local load remains visible and retry restores deployment', async () => {
+test('an unreadable device copy never blocks play: the starter kit deploys and the server refills it', async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
+  // The progression lives on the server (Phase 6); the device copy is only a copy.
   jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('Storage unavailable'));
   await usePlayerStore.getState().hydrate();
   await render(<Arena />);
-  expect(screen.getByRole('alert')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Retry loading player data' }));
+  expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Duel', disabled: false })).toBeTruthy();
 });

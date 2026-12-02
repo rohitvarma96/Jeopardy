@@ -7,7 +7,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { battleAssets } from '../../assets/registry';
 import { useBattleMotion } from '../../hooks/useBattleMotion';
 import { usePlayerStore } from '../../store/player-store';
-import { useBattleStore } from '../../features/battle/store';
 import { routes } from '../../navigation/routes';
 import { volt } from '../../theme';
 import { BrandLogo } from '../brand/BrandLogo';
@@ -45,11 +44,9 @@ export function WorldScene({ title, children, footer, onBack, backLabel = 'Back 
   const compact = height < 720 || fontScale >= 1.5;
   const ready = usePlayerStore((state) => state.status === 'ready');
   const error = usePlayerStore((state) => state.error);
-  const matches = usePlayerStore((state) => state.matches);
-  const battle = useBattleStore((state) => state.battle);
   const profile = usePlayerStore((state) => state.profile);
-  const unsaved = !!battle?.outcome && !matches.some((match) => match.matchId === battle.setup.matchId);
-  const recovery = notices && (!ready || !!error || unsaved);
+  // Only loading holds the scene back; a failed save or sync shows above it (the scene stays usable offline).
+  const recovery = notices && !ready;
   return <SafeAreaView testID="world-scene" edges={tab ? ['top', 'left', 'right'] : ['top', 'bottom', 'left', 'right']} style={styles.screen}>
     <Image source={battleAssets.arena.source} resizeMode="cover" accessible={false}
       style={[StyleSheet.absoluteFill, styles.backdrop]} />
@@ -72,9 +69,11 @@ export function WorldScene({ title, children, footer, onBack, backLabel = 'Back 
         </> : null}
       </View>
       <View style={styles.bodyClip}>
-        {recovery ? <View style={styles.recovery}><PlayerDataNotice />{recoveryAction}</View>
-          : entrance ? <SceneEntrance eventKey={title} style={styles.body}>{children}</SceneEntrance>
+        {recovery ? <View style={styles.recovery}><PlayerDataNotice />{recoveryAction}</View> : <>
+          {notices && error ? <PlayerDataNotice /> : null}
+          {entrance ? <SceneEntrance eventKey={title} style={styles.body}>{children}</SceneEntrance>
             : <View style={styles.body}>{children}</View>}
+        </>}
       </View>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
     </View>

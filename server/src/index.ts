@@ -5,9 +5,9 @@ import { deleteAccount } from './account';
 import { requireAuth } from './auth/middleware';
 import { configList } from './auth/providers';
 import { authRoutes } from './auth/routes';
-import { findLiveUser, publicUser } from './auth/sessions';
 import type { AppEnv } from './env';
 import { ApiError } from './http';
+import { progressionRoutes } from './progression/routes';
 
 /** Bumped when the client/server protocol changes incompatibly (Phase 12 force-update screen). */
 export const PROTOCOL_VERSION = 1;
@@ -27,13 +27,8 @@ app.get('/v1/config', (c) => c.json({
   signIn: { google: configList(c.env.GOOGLE_CLIENT_IDS).length > 0, apple: configList(c.env.APPLE_AUDIENCES).length > 0 },
 }));
 
-app.get('/v1/me', requireAuth, async (c) => {
-  const user = await findLiveUser(c.env.DB, c.get('userId'));
-  if (!user) throw new ApiError(401, 'account-unavailable', 'This account is no longer available.');
-  const identities = await c.env.DB.prepare('SELECT provider FROM auth_identities WHERE user_id = ? ORDER BY created_at')
-    .bind(user.id).all<{ provider: string }>();
-  return c.json({ user: publicUser(user), providers: identities.results.map((row) => row.provider) });
-});
+// GET/PUT /v1/me, match history, chests and the dev sample match (Phase 6).
+app.route('/v1', progressionRoutes);
 
 /** In-app account deletion. Returns whether Apple's token was revoked (null: no Apple identity). */
 app.delete('/v1/me', requireAuth, async (c) => c.json({ deleted: true, ...(await deleteAccount(c.env, c.get('userId'))) }));

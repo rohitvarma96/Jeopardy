@@ -1,7 +1,7 @@
-import type { RewardRecord } from '../../game/rewards';
+import type { MatchRecord } from '../../game/rewards';
 import type { FighterId } from '../../game/types/fighter';
 
-export function careerStats(matches: readonly RewardRecord[]) {
+export function careerStats(matches: readonly MatchRecord[]) {
   const wins = matches.filter((match) => match.outcome.winner === 'player').length;
   const draws = matches.filter((match) => match.outcome.winner === null).length;
   const correct = matches.reduce((total, match) => total + match.fighters.player.stats.correct, 0);
@@ -17,11 +17,11 @@ export function careerStats(matches: readonly RewardRecord[]) {
   };
 }
 
-export function brawlerRecord(matches: readonly RewardRecord[], fighterId: FighterId) {
+export function brawlerRecord(matches: readonly MatchRecord[], fighterId: FighterId) {
   return careerStats(matches.filter((match) => match.fighters.player.fighterId === fighterId));
 }
 
-export function careerMilestones(matches: readonly RewardRecord[], ownedBrawlers: number) {
+export function careerMilestones(matches: readonly MatchRecord[], ownedBrawlers: number) {
   const stats = careerStats(matches);
   return [
     { id: 'first-duel', label: 'First full duel', value: matches.filter((match) => match.outcome.reason !== 'forfeit').length, goal: 1 },

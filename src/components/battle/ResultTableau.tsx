@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cancelAnimation, Easing, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import type { RewardRecord } from '../../game/rewards';
+import type { MatchRecord } from '../../game/rewards';
 import type { PlayerProfile } from '../../game/types/player';
 import { useSceneMotion } from '../../hooks/useBattleMotion';
 import { ResultTableauView } from './ResultTableauView';
@@ -9,7 +9,7 @@ import { ResultTableauView } from './ResultTableauView';
 let lastCelebratedMatch: string | null = null;
 
 export function ResultTableau({ record, fresh, account }: {
-  record: RewardRecord; fresh: boolean; account?: PlayerProfile;
+  record: MatchRecord; fresh: boolean; account?: PlayerProfile;
 }) {
   const { enabled, ready } = useSceneMotion();
   const won = record.outcome.winner === 'player';

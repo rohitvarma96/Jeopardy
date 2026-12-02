@@ -1,9 +1,20 @@
 import { jest } from '@jest/globals';
 
+import { DEFAULT_LOADOUT } from '../src/data/boosters';
+import { getCollectible, STARTER_COLLECTION, type CollectibleId } from '../src/data/collectibles';
+import { DEFAULT_FIGHTER_ID, isFighterId } from '../src/data/fighters';
+import { isAvatarId, normalizeUsername, usernameError } from '../src/data/player';
+import { isValidLoadout } from '../src/features/loadout/loadout';
+import { grantMatch, REWARD_RULES, xpForLevel, type MatchRecord, type MatchSummary, type RewardRecord } from '../src/game/rewards';
+
+type Progress = { level: number; xp: number; coins: number; shards: number; fighterId: string; boosterIds: string[]; items: Set<string> };
+type Chest = { id: string; userId: string; matchId: string; collectibleId: CollectibleId; opened: boolean; duplicate: boolean; shards: number };
+
 /**
  * An in-memory stand-in for the Worker API (the real one is tested in server/ against workerd and
  * D1). It follows the same rules for guests, refresh rotation, provider linking, conflicts and
- * deletion, so the app's account flows can be tested without a network.
+ * deletion, and (Phase 6) for progression: starter profiles, renames, equipment ownership, match
+ * history, once-only grants and chests. The app's flows can be tested without a network.
  */
 export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple: true }) {
   type User = { id: string; username: string; avatarId: string; isGuest: boolean; createdAt: number; deleted?: boolean };
@@ -33,6 +44,49 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
     });
   };
   const providersOf = (userId: string) => [...identities].filter(([, id]) => id === userId).map(([key]) => key.split(':')[0]);
+
+  // Phase 6 progression, per user.
+  const progress = new Map<string, Progress>();
+  const history = new Map<string, MatchRecord[]>(); // userId -> records, newest first
+  const chests = new Map<string, Chest>();
+  /** Set to make every progression write fail with this status (e.g. 503), as a server outage. */
+  const outage = { status: 0 };
+  /** Set to hold progression writes until it resolves, as a slow server. */
+  const pause: { until: Promise<void> | null } = { until: null };
+  const progressOf = (userId: string) => {
+    if (!progress.has(userId)) {
+      progress.set(userId, { level: 1, xp: 0, coins: 0, shards: 0, fighterId: DEFAULT_FIGHTER_ID, boosterIds: [...DEFAULT_LOADOUT], items: new Set(STARTER_COLLECTION) });
+    }
+    return progress.get(userId)!;
+  };
+  const progression = (userId: string) => {
+    const user = users.get(userId)!, state = progressOf(userId);
+    return {
+      username: user.username, avatarId: user.avatarId, level: state.level, xp: state.xp, xpForNextLevel: xpForLevel(state.level),
+      coins: state.coins, shards: state.shards, fighterId: state.fighterId, boosterIds: [...state.boosterIds], collectionIds: [...state.items],
+    };
+  };
+  /** The record as the server sends it: a chest's contents stay hidden until it is opened. */
+  const visible = (record: MatchRecord): MatchRecord => {
+    const chest = record.capsule ? chests.get(record.capsule.id)! : null;
+    return { ...record, capsule: chest ? { id: chest.id, opened: chest.opened, duplicate: chest.duplicate, shards: chest.shards, collectibleId: chest.opened ? chest.collectibleId : null } : null };
+  };
+  /**
+   * Records a finished match for `userId` and grants its rewards once, like the Worker's
+   * `recordMatch`. `collectibleId` fixes the chest's contents (otherwise rolled). Returns the record.
+   */
+  const grant = (userId: string, summary: MatchSummary, collectibleId?: CollectibleId): MatchRecord => {
+    const existing = history.get(userId)?.find((record) => record.matchId === summary.matchId);
+    if (existing) return visible(existing);
+    const state = progressOf(userId);
+    const { profile, record } = grantMatch({ id: userId, username: '', rank: '', level: state.level, xp: state.xp, xpForNextLevel: xpForLevel(state.level), coins: state.coins, shards: state.shards }, summary, 7);
+    Object.assign(state, { level: profile.level, xp: profile.xp, coins: profile.coins });
+    const chest = record.capsule ? { id: `chest-${summary.matchId}`, userId, matchId: summary.matchId, collectibleId: collectibleId ?? record.capsule.collectibleId, opened: false, duplicate: false, shards: 0 } : null;
+    if (chest) chests.set(chest.id, chest);
+    const saved: MatchRecord = { ...record, mode: 'sample', capsule: chest ? { id: chest.id, opened: false, duplicate: false, shards: 0, collectibleId: null } : null };
+    history.set(userId, [saved, ...(history.get(userId) ?? [])].sort((a, b) => b.endedAtMs - a.endedAtMs));
+    return visible(saved);
+  };
   const sha256 = (value: string) => jest.requireActual<{ createHash: (a: string) => { update: (v: string) => { digest: (e: string) => string } } }>('node:crypto')
     .createHash('sha256').update(value).digest('hex');
 
@@ -92,7 +146,59 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
     if (path === '/v1/config') return json(200, { minAppVersion: '1.0.0', protocolVersion: 1, signIn });
     if (path === '/v1/me' && method === 'GET') {
       if (!current) return fail(401, 'invalid-access-token');
-      return json(200, { user: users.get(current), providers: providersOf(current) });
+      return json(200, { user: users.get(current), providers: providersOf(current), progression: progression(current) });
+    }
+    if (path === '/v1/me' && method === 'PUT') {
+      if (!current) return fail(401, 'invalid-access-token');
+      if (outage.status) return fail(outage.status, 'unavailable');
+      const state = progressOf(current), user = users.get(current)!;
+      if (body.username !== undefined) {
+        if (typeof body.username !== 'string' || usernameError(body.username)) return fail(400, 'invalid-username');
+        const name = normalizeUsername(body.username);
+        if ([...users.values()].some((other) => other.id !== current && !other.deleted && other.username.toLowerCase() === name.toLowerCase())) {
+          return fail(409, 'username-taken');
+        }
+      }
+      if (body.avatarId !== undefined && !isAvatarId(body.avatarId)) return fail(400, 'invalid-avatar');
+      if (body.fighterId !== undefined && (!isFighterId(body.fighterId) || !state.items.has(`fighter:${body.fighterId}`))) return fail(403, 'not-owned');
+      if (body.boosterIds !== undefined && (!isValidLoadout(body.boosterIds) || !body.boosterIds.every((id) => state.items.has(`booster:${id}`)))) {
+        return fail(403, 'not-owned');
+      }
+      if (typeof body.username === 'string') user.username = normalizeUsername(body.username);
+      if (typeof body.avatarId === 'string') user.avatarId = body.avatarId;
+      if (typeof body.fighterId === 'string') state.fighterId = body.fighterId;
+      if (Array.isArray(body.boosterIds)) state.boosterIds = [...body.boosterIds] as string[];
+      return json(200, { user, progression: progression(current) });
+    }
+    if (path === '/v1/matches' && method === 'GET') {
+      if (!current) return fail(401, 'invalid-access-token');
+      return json(200, { matches: (history.get(current) ?? []).map(visible) });
+    }
+    const opening = /^\/v1\/capsules\/([^/]+)\/open$/.exec(path);
+    if (opening && method === 'POST') {
+      if (!current) return fail(401, 'invalid-access-token');
+      if (pause.until) await pause.until;
+      if (outage.status) return fail(outage.status, 'unavailable');
+      const chest = chests.get(decodeURIComponent(opening[1]));
+      if (!chest || chest.userId !== current) return fail(404, 'capsule-not-found');
+      const state = progressOf(current);
+      let opened = false;
+      if (!chest.opened) {
+        const item = getCollectible(chest.collectibleId);
+        chest.duplicate = state.items.has(item.id);
+        chest.shards = chest.duplicate ? REWARD_RULES.shards[item.rarity] : 0;
+        chest.opened = opened = true;
+        state.shards += chest.shards;
+        state.items.add(item.id);
+      }
+      const record = history.get(current)!.find((entry) => entry.matchId === chest.matchId)!;
+      return json(200, { opened, record: visible(record), progression: progression(current) });
+    }
+    if (path === '/v1/dev/matches' && method === 'POST') {
+      if (!current) return fail(401, 'invalid-access-token');
+      counter += 1;
+      const record = grant(current, sampleSummary(`sample-${counter}`, users.get(current)!.username, Date.now()));
+      return json(201, { match: record, progression: progression(current) });
     }
     if (path === '/v1/me' && method === 'DELETE') {
       if (!current) return fail(401, 'invalid-access-token');
@@ -104,5 +210,46 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   };
 
   globalThis.fetch = jest.fn((url: string | URL | Request, init?: RequestInit) => handle(String(url), init)) as unknown as typeof fetch;
-  return { users, identities, requests, sha256 };
+  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf };
+}
+
+/**
+ * A connected guest whose progression has loaded from a fresh fake server (Phase 6: the server owns
+ * it). `own` adds collectibles to the account on the server first; `progress` overrides its level,
+ * XP, coins or shards; `username` renames it.
+ */
+export async function onlineProgression(options: {
+  own?: CollectibleId[]; progress?: Partial<Omit<Progress, 'items'>>; username?: string;
+} = {}) {
+  const api = fakeApi({});
+  const { useAccountStore } = jest.requireActual<typeof import('../src/store/account-store')>('../src/store/account-store');
+  const { usePlayerStore } = jest.requireActual<typeof import('../src/store/player-store')>('../src/store/player-store');
+  await useAccountStore.getState().connect();
+  const userId = useAccountStore.getState().user!.id;
+  const state = api.progressOf(userId);
+  for (const item of options.own ?? []) state.items.add(item);
+  Object.assign(state, options.progress);
+  if (options.username) api.users.get(userId)!.username = options.username;
+  await usePlayerStore.getState().hydrate();
+  await usePlayerStore.getState().refresh();
+  return { api, userId };
+}
+
+/** A record computed with the shared reward rules, in the shape the app gets from the server. */
+export function toMatchRecord(record: RewardRecord): MatchRecord {
+  return { ...record, mode: 'sample', capsule: record.capsule ? { ...record.capsule, id: `chest-${record.matchId}` } : null };
+}
+
+/** A finished knockout win for the player, as the server would record it from a match. */
+export function sampleSummary(matchId: string, name = 'You', endedAtMs = 1_000, patch: Partial<MatchSummary> = {}): MatchSummary {
+  const stats = (correct: number, damage: number) => ({ correct, wrong: 3, timeouts: 1, damageDealt: damage, attacksBlocked: 0, correctTimeMs: 40_000 });
+  return {
+    matchId, seed: 99, endedAtMs, startingHp: 100,
+    outcome: { winner: 'player', reason: 'knockout', atMs: endedAtMs },
+    fighters: {
+      player: { name, fighterId: 'arcane', hp: 40, score: 100, stats: stats(11, 100), bestCombo: 5, boostersUsed: [] },
+      opponent: { name: 'Training Bot', fighterId: 'frost', hp: 0, score: 60, stats: stats(7, 60), bestCombo: 3, boostersUsed: [] },
+    },
+    ...patch,
+  };
 }

@@ -1,5 +1,4 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Asset } from 'expo-asset';
 import { AccessibilityInfo, AppState } from 'react-native';
@@ -19,6 +18,7 @@ import { availableCategories } from '../src/features/category-draft/draft';
 import { useMatchSetupStore } from '../src/features/match-setup/store';
 import { beginCareerSession, freshCareerRecord, markCareerPresented, milestonesCompletedBy } from '../src/features/progression/celebrations';
 import { grantMatch, summarizeMatch } from '../src/game/rewards';
+import { onlineProgression, toMatchRecord } from './fake-api';
 import { resolveMockMatch } from '../src/services/mock-matchmaking';
 import { usePlayerStore } from '../src/store/player-store';
 import { manualBattle, ok, play, withHp } from './battle/continuous-fixtures';
@@ -53,9 +53,10 @@ function beginDraft(matchId: string) {
   setup.matchFound({ ...resolveMockMatch({ modeId: 'practice', seed: 1 }), matchId });
 }
 
-function failNextSave() {
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Storage full'));
+/** The server takes the next save badly (an outage); the one after succeeds. */
+function failNextSave(api: { outage: { status: number } }) {
+  api.outage.status = 503;
+  return () => { api.outage.status = 0; };
 }
 
 test('draft stamps attribute every commitment and assemble the actual five-category belt', async () => {
@@ -104,14 +105,14 @@ test('reduced motion presents settled draft stamps without starting commitment c
 
 test('the equip seal is a receipt of a successful save, never of the tap', async () => {
   motionOn();
-  await usePlayerStore.getState().hydrate();
-  usePlayerStore.setState({ collectionIds: [...usePlayerStore.getState().collectionIds, 'fighter:shadow'] });
+  const { api } = await onlineProgression({ own: ['fighter:shadow'] });
   await render(<Brawlers />);
   await fireEvent.press(screen.getByRole('radio', { name: 'Nightblade' }));
-  failNextSave();
+  const recover = failNextSave(api);
   await fireEvent.press(screen.getByRole('button', { name: 'Equip Nightblade' }));
   expect(usePlayerStore.getState().fighterId).toBe('arcane');
   expect(screen.queryByTestId('saved-seal-EQUIPPED', hidden)).toBeNull();
+  recover();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Equip Nightblade' }));
   expect(usePlayerStore.getState().fighterId).toBe('shadow');
@@ -121,15 +122,15 @@ test('the equip seal is a receipt of a successful save, never of the tap', async
 
 test('a power seats with LOCKED IN only for the loadout that actually saved', async () => {
   motionOn();
-  await usePlayerStore.getState().hydrate();
-  usePlayerStore.setState({ collectionIds: [...usePlayerStore.getState().collectionIds, 'booster:double-damage'] });
+  const { api } = await onlineProgression({ own: ['booster:double-damage'] });
   const before = usePlayerStore.getState().boosterIds;
   await render(<Armory />);
   await fireEvent.press(screen.getByRole('radio', { name: 'Double Damage' }));
-  failNextSave();
+  const recover = failNextSave(api);
   await fireEvent.press(screen.getByRole('button', { name: 'Fit socket 1' }));
   expect(usePlayerStore.getState().boosterIds).toEqual(before);
   expect(screen.queryByTestId('saved-seal-LOCKED IN', hidden)).toBeNull();
+  recover();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Fit socket 1' }));
   expect(usePlayerStore.getState().boosterIds[0]).toBe('double-damage');
@@ -139,7 +140,8 @@ test('a power seats with LOCKED IN only for the loadout that actually saved', as
 
 test('only the first fresh view of a real level change stamps the level-up medallion', async () => {
   motionOn();
-  const leveled = grantMatch({ ...DEMO_PLAYER, xp: 390 }, summarizeMatch(finished('medal-up')));
+  const granted = grantMatch({ ...DEMO_PLAYER, xp: 390 }, summarizeMatch(finished('medal-up')));
+  const leveled = { ...granted, record: toMatchRecord(granted.record) };
   expect(leveled.record.levelAfter).toBeGreaterThan(leveled.record.levelBefore);
   const app = await render(<ResultTableau record={leveled.record} fresh account={leveled.profile} />);
   expect(screen.getByTestId('level-up-medallion', hidden)).toBeTruthy();
@@ -147,10 +149,11 @@ test('only the first fresh view of a real level change stamps the level-up medal
 
   await render(<ResultTableau record={leveled.record} fresh account={leveled.profile} />);
   expect(screen.queryByTestId('level-up-medallion', hidden)).toBeNull();
-  const history = grantMatch({ ...DEMO_PLAYER, xp: 390 }, summarizeMatch(finished('medal-history'))).record;
+  const history = toMatchRecord(grantMatch({ ...DEMO_PLAYER, xp: 390 }, summarizeMatch(finished('medal-history'))).record);
   await render(<ResultTableau record={history} fresh={false} />);
   expect(screen.queryByTestId('level-up-medallion', hidden)).toBeNull();
-  const steady = grantMatch(DEMO_PLAYER, summarizeMatch(finished('medal-steady', false)));
+  const steadyGrant = grantMatch(DEMO_PLAYER, summarizeMatch(finished('medal-steady', false)));
+  const steady = { ...steadyGrant, record: toMatchRecord(steadyGrant.record) };
   expect(steady.record.levelAfter).toBe(steady.record.levelBefore);
   await render(<ResultTableau record={steady.record} fresh account={steady.profile} />);
   expect(screen.queryByTestId('level-up-medallion', hidden)).toBeNull();
@@ -160,7 +163,7 @@ test('Career presents a result earned this session once, with the milestones it 
   motionOn();
   await usePlayerStore.getState().hydrate();
   const { record, profile } = grantMatch(usePlayerStore.getState().profile, summarizeMatch(finished('career-fresh')));
-  const fresh = { ...record, endedAtMs: Date.now() };
+  const fresh = { ...toMatchRecord(record), endedAtMs: Date.now() };
   usePlayerStore.setState({ matches: [fresh], profile });
   const app = await render(<Career />);
   expect(screen.getByText(`+${fresh.xp} XP SAVED`)).toBeTruthy();
@@ -171,14 +174,14 @@ test('Career presents a result earned this session once, with the milestones it 
   await render(<Career />);
   expect(screen.queryByText(`+${fresh.xp} XP SAVED`)).toBeNull();
   expect(screen.queryByLabelText(/Milestone achieved/)).toBeNull();
-  expect(screen.getByText('Real local records. Milestones are recognition only, with no extra reward claims.')).toBeTruthy();
+  expect(screen.getByText('Records saved to your account. Milestones are recognition only, with no extra reward claims.')).toBeTruthy();
 });
 
 test('Career never celebrates older results, forfeits or roster size', () => {
-  const won = grantMatch(DEMO_PLAYER, summarizeMatch(finished('career-unit'))).record;
+  const won = toMatchRecord(grantMatch(DEMO_PLAYER, summarizeMatch(finished('career-unit'))).record);
   expect(freshCareerRecord([{ ...won, endedAtMs: 100 }], 200)).toBeNull();
   expect(freshCareerRecord([{ ...won, endedAtMs: 300 }], 200)?.matchId).toBe('career-unit');
-  const forfeit = grantMatch(DEMO_PLAYER, summarizeMatch(ok(manualBattle({ matchId: 'career-forfeit' }), { type: 'forfeit', side: 'player', atMs: 0 }))).record;
+  const forfeit = toMatchRecord(grantMatch(DEMO_PLAYER, summarizeMatch(ok(manualBattle({ matchId: 'career-forfeit' }), { type: 'forfeit', side: 'player', atMs: 0 }))).record);
   expect(freshCareerRecord([{ ...forfeit, endedAtMs: 300 }], 200)).toBeNull();
   markCareerPresented('career-unit');
   expect(freshCareerRecord([{ ...won, endedAtMs: 300 }], 200)).toBeNull();
@@ -221,7 +224,7 @@ test('the VS poster carries the brand type beat and the attributed draft belt', 
 test('the boot-time session start wins over a late-loading Career route', () => {
   beginCareerSession(500);
   beginCareerSession(900);
-  const won = grantMatch(DEMO_PLAYER, summarizeMatch(finished('career-boot'))).record;
+  const won = toMatchRecord(grantMatch(DEMO_PLAYER, summarizeMatch(finished('career-boot'))).record);
   expect(freshCareerRecord([{ ...won, endedAtMs: 600 }])?.matchId).toBe('career-boot');
   expect(freshCareerRecord([{ ...won, endedAtMs: 400 }])).toBeNull();
 });

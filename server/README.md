@@ -37,7 +37,12 @@ their sessions: refresh tokens are opaque and stored as hashes.
 | `POST /v1/auth/logout` `{ refreshToken }` | none | Revoke the session. Idempotent; returns 204. |
 | `POST /v1/auth/google` `{ idToken, mode? }` | optional Bearer | Sign in with Google, or link it to the presented account. See "Linking" below. |
 | `POST /v1/auth/apple` `{ idToken, rawNonce, authorizationCode?, fullName?, mode? }` | optional Bearer | Sign in with Apple, or link it. The token's `nonce` claim must equal SHA-256(`rawNonce`). |
-| `GET /v1/me` | Bearer | The account and its sign-in providers |
+| `GET /v1/me` | Bearer | The account, its sign-in providers and its `progression` (Phase 6) |
+| `PUT /v1/me` `{ username?, avatarId?, fighterId?, boosterIds? }` | Bearer | Rename, change avatar, equip an owned Brawler or an owned loadout of three distinct boosters. Returns `{ user, progression }`. |
+| `GET /v1/matches` `?limit=&before=` | Bearer | Finished matches, newest first, from the caller's side |
+| `GET /v1/matches/:id` | Bearer | One of the caller's matches (404 for anyone else's) |
+| `POST /v1/capsules/:id/open` | Bearer | Opens a chest once. Returns `{ opened, record, progression }`. |
+| `POST /v1/dev/matches` `{ result: 'win' \| 'loss' \| 'draw' }` | Bearer | Not in production: a finished match against a bot with real rewards (see below) |
 | `DELETE /v1/me` | Bearer | In-app account deletion (see below) |
 | `GET /v1/config` | none | `minAppVersion`, `protocolVersion`, `environment` |
 
@@ -68,14 +73,44 @@ the route returns `503 provider-not-configured`.
 2. Soft-deletes the user and frees the username (it becomes `deleted-<id>`).
 3. Removes the sign-in identities, so the same Google or Apple ID can start afresh.
 4. Revokes every session.
-5. Anonymises match history (`Deleted player`) and drops profile, inventory and ratings.
+5. Anonymises match history (`Deleted player`) and drops profile, inventory, chests, the reward ledger and ratings.
 
 **Phase 5 setup** (client IDs, Apple key, secrets): see [docs/online/PHASE_5_SETUP.md](../docs/online/PHASE_5_SETUP.md).
+
+## Progression (Phase 6)
+
+The server is the only source of truth for level, XP, coins, shards, the collection, the equipped
+Brawler and loadout, match history and chests. The code is in `src/progression/`; the reward rules
+themselves are the app's (`src/game/rewards.ts`, `src/data/*`), imported through
+`src/progression/shared.ts`, so the app and the server cannot disagree.
+
+- **A new account** gets level 1, nothing earned, the starter collection and the default loadout the
+  first time it is read. The old on-device demo progression is not migrated.
+- **Names** are 2-24 characters, unique ignoring case, and pass a small filter
+  (`src/progression/profanity.ts`). A taken name is `409 username-taken`; an offensive one is
+  `400 username-not-allowed`.
+- **Equipment** must be owned: `403 not-owned` otherwise.
+- **Grants.** `recordMatch()` writes the match, both seats and each human player's rewards. Phase 7's
+  match finish calls it; in Phase 6 test fixtures and the dev endpoint do. A grant happens at most
+  once per (user, match), however often or concurrently it is called: the `reward_ledger` row is the
+  claim, and the profile and chest are written in the same transaction only if the claim went in.
+- **Chests.** A chest's contents are rolled when it is earned, from a seed that is
+  HMAC-SHA256(`JWT_SECRET`, user and match), so nobody can predict a drop from the match seed. The
+  API sends a chest's `collectibleId` only after it is opened. Opening is once only, even for
+  simultaneous requests (`open_token`): a new item joins the collection; an owned one becomes shards
+  (5 common, 15 rare, 40 epic).
+- **The dev endpoint** `POST /v1/dev/matches` records a match against a bot with real rewards. It
+  exists so the app's result, chest and Career screens can be tried on staging before online
+  matches (Phase 7). Production answers 404. The app shows it as a development-only button in
+  Settings, Account.
+- **Practice** (the offline AI duel) earns nothing and is never sent to the server.
 
 ## Schema
 
 `migrations/0001_init.sql` creates `users`, `auth_identities`, `refresh_tokens`, `profiles`,
 `inventory`, `seasons`, `ratings`, `matches`, `match_players`, `reward_ledger`, `capsules`, `questions`
 and `question_reports`. `0002_provider_tokens.sql` stores Apple's refresh token per Apple identity, so
-the account can be revoked on deletion. Times are epoch milliseconds. `reward_ledger` is unique per
+the account can be revoked on deletion. `0003_progression.sql` (Phase 6) adds what match history
+shows (`matches.starting_hp`, `matches.decided_by`), the level before and after each grant, and the
+chest's `open_token`. Times are epoch milliseconds. `reward_ledger` is unique per
 (user, match, kind), which makes reward grants idempotent.

@@ -9,6 +9,7 @@ import { PagedItems } from '../src/components/ui/PagedItems';
 import { normalizeUsername, PLAYER_AVATARS, usernameError } from '../src/data/player';
 import type { AvatarId, PlayerSettings } from '../src/game/types/player';
 import { routes } from '../src/navigation/routes';
+import { grantSampleMatch } from '../src/services/progression';
 import { useAccountStore } from '../src/store/account-store';
 import { usePlayerStore } from '../src/store/player-store';
 import { colors, layout, radii, spacing, typography } from '../src/theme';
@@ -34,7 +35,7 @@ export default function Settings() {
   return (
     <Screen
       title="Settings"
-      description="Identity and preferences are saved on this device. Your online account is under Account."
+      description="Your name and avatar are saved to your account. Preferences stay on this device."
       backHref={routes.career}
       previewLabel={null}
       footer={player.status === 'ready' ? <Button label="Save identity" loading={busy === 'identity'} disabled={!changed || problem !== null || busy !== null} onPress={async () => {
@@ -137,6 +138,7 @@ function AccountCard() {
       ? <Button label="Link Google account" variant="secondary" loading={account.busy} onPress={() => void account.signInWith('google')} />
       : null}
     {online && account.error ? <AppText accessibilityRole="alert">{account.error}</AppText> : null}
+    {__DEV__ && online ? <SampleMatch /> : null}
 
     {online && !confirmDelete ? <Button label="Delete account" variant="secondary" disabled={account.busy}
       onPress={() => setConfirmDelete(true)} /> : null}
@@ -152,6 +154,33 @@ function AccountCard() {
       </View>
     </View> : null}
   </Card>;
+}
+
+/**
+ * Development builds only: until online matches exist (Phase 7), this asks the staging server for a
+ * finished match against a bot with real rewards, so XP, coins, chests and Career can be tried.
+ * The production server refuses it.
+ */
+function SampleMatch() {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  return <View testID="sample-match" style={styles.notice}>
+    <AppText variant="caption" tone="secondary">Development: test rewards</AppText>
+    <Button label="Add a test match win" variant="secondary" loading={busy} onPress={async () => {
+      setBusy(true);
+      setMessage('');
+      try {
+        const { match } = await grantSampleMatch('win');
+        await usePlayerStore.getState().refresh();
+        setMessage(`Test win saved: +${match.xp} XP, +${match.coins} coins and a chest in the Vault.`);
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'The server did not add a test match.');
+      } finally {
+        setBusy(false);
+      }
+    }} />
+    {message ? <AppText accessibilityLiveRegion="polite">{message}</AppText> : null}
+  </View>;
 }
 
 function Preference({ label, description, value, disabled, onPress }: {

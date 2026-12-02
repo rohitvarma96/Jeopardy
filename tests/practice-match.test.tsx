@@ -86,7 +86,7 @@ test('Practice is the offline mode', () => {
   expect(GAME_MODES.find((mode) => mode.id === 'practice')).toMatchObject({ name: 'Practice', available: true });
 });
 
-test('a Practice match won by knockout saves its rewards and chest exactly once', async () => {
+test('a Practice match won by knockout shows its result, and earns and saves nothing', async () => {
   const app = await openPractice('practice-ko');
   expect(screen.getByTestId('question-progress').props.children.join('')).toBe('Q 1/15');
   for (let turn = 0; turn < 15 && !battle().outcome; turn++) await tapAnswer('correct');
@@ -101,19 +101,16 @@ test('a Practice match won by knockout saves its rewards and chest exactly once'
   expect(screen.getByRole('header', { name: 'VICTORY' })).toBeTruthy();
   expect(screen.getByTestId('result-decision').props.children).toBe('KNOCKOUT');
 
-  // Reopening the result and claiming again never grants twice; the chest opens once.
+  // Practice earns nothing (Phase 6: rewards come only from matches the server records), and no chest.
+  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open earned chest' })).toBeNull();
+  const { matches, profile } = usePlayerStore.getState();
+  expect(matches).toHaveLength(0);
+  // Reopening the result changes nothing.
   await result.unmount();
   await render(<Result />);
-  await act(() => usePlayerStore.getState().claimMatch(battle()));
-  const { matches, profile } = usePlayerStore.getState();
-  expect(matches.filter((match) => match.matchId === 'practice-ko')).toHaveLength(1);
-  expect(matches[0].capsule).toMatchObject({ opened: false });
-  const [first, second] = await act(() => Promise.all([
-    usePlayerStore.getState().openCapsule('practice-ko'), usePlayerStore.getState().openCapsule('practice-ko'),
-  ]));
-  expect(first).toEqual(second);
-  expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
-  expect(usePlayerStore.getState().profile.coins).toBe(profile.coins);
+  expect(usePlayerStore.getState().profile).toEqual(profile);
+  expect(usePlayerStore.getState().matches).toHaveLength(0);
 });
 
 test('with reduced motion the knockout result shows at once', async () => {
@@ -142,10 +139,11 @@ test('a Practice match decided after question 15: overdrive, waiting for the riv
   await showResult(app);
   expect(screen.getByRole('header', { name: 'VICTORY' })).toBeTruthy();
   expect(screen.getByTestId('result-decision').props.children).toBe('DECISION ON HEALTH');
-  expect(usePlayerStore.getState().matches[0]).toMatchObject({ matchId: 'practice-decision', xp: 105, coins: 50 });
+  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(usePlayerStore.getState().matches).toHaveLength(0);
 });
 
-test('a Practice match level on everything is a draw, with draw rewards and a chest', async () => {
+test('a Practice match level on everything is a draw, and like all Practice earns nothing', async () => {
   const app = await openPractice('practice-draw');
   for (let turn = 0; turn < 15; turn++) await tapAnswer('wrong');
   for (let turn = 0; turn < 15; turn++) await rivalAnswers('wrong');
@@ -154,10 +152,11 @@ test('a Practice match level on everything is a draw, with draw rewards and a ch
   await showResult(app);
   expect(screen.getByRole('header', { name: 'DRAW' })).toBeTruthy();
   expect(screen.getByText(/You drew with Rival/)).toBeTruthy();
-  expect(usePlayerStore.getState().matches[0]).toMatchObject({ xp: 75, coins: 35, capsule: expect.objectContaining({ opened: false }) });
+  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(usePlayerStore.getState().matches).toHaveLength(0);
 });
 
-test('a forfeited Practice match records the loss without rewards', async () => {
+test('a forfeited Practice match shows the loss and saves nothing', async () => {
   const app = await openPractice('practice-forfeit');
   await tapAnswer('correct');
   await fireEvent.press(screen.getByRole('button', { name: 'Forfeit' }));
@@ -165,7 +164,7 @@ test('a forfeited Practice match records the loss without rewards', async () => 
   expect(battle().outcome).toMatchObject({ winner: 'opponent', reason: 'forfeit' });
   await showResult(app);
   expect(screen.getByRole('header', { name: 'FORFEIT' })).toBeTruthy();
-  expect(usePlayerStore.getState().matches[0]).toMatchObject({ matchId: 'practice-forfeit', xp: 0, coins: 0, capsule: null });
+  expect(usePlayerStore.getState().matches).toHaveLength(0);
 });
 
 test('the answer flash fits inside the next-question gap, then the next question slides in', async () => {

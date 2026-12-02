@@ -1,21 +1,25 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import Arena from '../app/(tabs)/arena';
 import Result from '../app/battle/result';
 import Rewards from '../app/battle/rewards';
-import { COLLECTIBLES, getCollectible, type CollectibleId } from '../src/data/collectibles';
+import { HeroPicker } from '../src/components/fighters/HeroPicker';
+import { COLLECTIBLES, getCollectible, STARTER_COLLECTION } from '../src/data/collectibles';
 import { DEFAULT_LOADOUT } from '../src/data/boosters';
 import { DEMO_PLAYER } from '../src/data/player';
-import { addXp, grantMatch, revealCapsule, rollCollectible, summarizeMatch, xpForLevel, type RewardRecord } from '../src/game/rewards';
-import { parsePlayerData, PLAYER_DATA_KEY } from '../src/services/player-storage';
-import { usePlayerStore } from '../src/store/player-store';
+import { addXp, grantMatch, revealCapsule, rollCollectible, summarizeMatch, xpForLevel } from '../src/game/rewards';
+import { parseCache, PROGRESSION_CACHE_KEY } from '../src/services/progression-cache';
+import { OFFLINE_SAVE_MESSAGE, SERVER_TOO_OLD_MESSAGE, usePlayerStore } from '../src/store/player-store';
+import { useAccountStore } from '../src/store/account-store';
 import { useBattleStore } from '../src/features/battle/store';
 import { leaveBattle } from '../src/features/battle/session';
+import type { BoosterLoadout } from '../src/game/types/booster';
 import type { MatchSetup } from '../src/game/types/match';
 import { resolveMockMatch } from '../src/services/mock-matchmaking';
 import { manualBattle, ok, play, withHp } from './battle/continuous-fixtures';
+import { fakeApi, sampleSummary } from './fake-api';
 
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -28,16 +32,28 @@ jest.mock('expo-router', () => {
 
 afterEach(() => { jest.restoreAllMocks(); });
 
+/** The starter loadout in another order: a change the server must accept. */
+const REVERSED: BoosterLoadout = ['mind-shield', 'extra-time', '50-50'];
+
 const finished = (matchId = 'fixture', won = true) =>
   play(withHp(manualBattle({ matchId }), won ? { opponent: 1 } : { player: 1 }),
     won ? { player: 'correct', opponent: 'wrong' } : { player: 'wrong', opponent: 'correct' });
 
-async function rewardWithItem(id: CollectibleId, matchId: string) {
-  const record = await usePlayerStore.getState().claimMatch(finished(matchId));
-  if (!record?.capsule) throw new Error('Expected a capsule.');
-  const fixture: RewardRecord = { ...record, capsule: { collectibleId: id, opened: false, duplicate: false, shards: 0 } };
-  usePlayerStore.setState((state) => ({ matches: state.matches.map((entry) => entry.matchId === matchId ? fixture : entry) }));
-  return fixture;
+/** A connected guest account whose progression has loaded from the (fake) server. */
+async function online() {
+  const api = fakeApi({});
+  await useAccountStore.getState().connect();
+  await usePlayerStore.getState().hydrate();
+  await usePlayerStore.getState().refresh();
+  const userId = useAccountStore.getState().user!.id;
+  return { api, userId };
+}
+
+/** A cold restart: the stores forget everything; the device copy and the account remain. */
+async function restart() {
+  usePlayerStore.setState(usePlayerStore.getInitialState(), true);
+  useAccountStore.setState(useAccountStore.getInitialState(), true);
+  await usePlayerStore.getState().hydrate();
 }
 
 test.each([
@@ -70,28 +86,6 @@ test('a draw grants 75 XP and 35 coins plus correct answers, and still earns a c
   expect(decision.record).toMatchObject({ xp: 120, coins: 50 });
 });
 
-test('saved draws and decisions validate; an impossible ending fails closed', async () => {
-  await usePlayerStore.getState().hydrate();
-  const record = await usePlayerStore.getState().claimMatch(drawn());
-  expect(record?.outcome).toMatchObject({ winner: null, reason: 'draw' });
-  expect(record?.fighters.player.stats.correctTimeMs).toBe(0);
-  const raw = (await AsyncStorage.getItem(PLAYER_DATA_KEY))!;
-  expect(parsePlayerData(raw).matches[0].outcome.reason).toBe('draw');
-  const tamper = (outcome: object) => {
-    const data = JSON.parse(raw);
-    data.matches[0].outcome = outcome;
-    return JSON.stringify(data);
-  };
-  expect(parsePlayerData(tamper({ winner: 'opponent', reason: 'decision', decidedBy: 'speed', atMs: 5 })).matches[0].outcome.decidedBy).toBe('speed');
-  for (const outcome of [
-    { winner: 'player', reason: 'draw', atMs: 5 },
-    { winner: null, reason: 'knockout', atMs: 5 },
-    { winner: 'player', reason: 'decision', atMs: 5 },
-    { winner: 'player', reason: 'decision', decidedBy: 'luck', atMs: 5 },
-    { winner: 'player', reason: 'knockout', decidedBy: 'hp', atMs: 5 },
-  ]) expect(() => parsePlayerData(tamper(outcome))).toThrow('malformed');
-});
-
 test('XP thresholds preserve the remainder and support more than one level-up', () => {
   expect(xpForLevel(3)).toBe(400);
   expect(addXp(DEMO_PLAYER, 160)).toMatchObject({ level: 4, xp: 0, xpForNextLevel: 500 });
@@ -100,7 +94,7 @@ test('XP thresholds preserve the remainder and support more than one level-up', 
   expect(() => addXp(DEMO_PLAYER, -1)).toThrow(RangeError);
 });
 
-test('capsule generation is deterministic and returns only the existing common/rare/epic catalogue', () => {
+test('capsule generation is deterministic, uses only the catalogue, and follows the given seed', () => {
   const rarities = new Set<string>();
   for (let seed = 1; seed <= 100; seed++) {
     const id = rollCollectible(seed, `match-${seed}`);
@@ -109,6 +103,10 @@ test('capsule generation is deterministic and returns only the existing common/r
     rarities.add(getCollectible(id).rarity);
   }
   expect([...rarities].sort()).toEqual(['common', 'epic', 'rare']);
+  // The server rolls from its own secret seed, not the match's.
+  const summary = summarizeMatch(finished('seeded'));
+  const rolls = new Set(Array.from({ length: 40 }, (_, seed) => grantMatch(DEMO_PLAYER, summary, seed).record.capsule?.collectibleId));
+  expect(rolls.size).toBeGreaterThan(1);
 });
 
 test.each([
@@ -121,108 +119,148 @@ test.each([
   expect(revealCapsule(reveal.record, reveal.collectionIds).shards).toBe(0);
 });
 
-test('concurrent grants, screen reopen and restart cannot grant the same match twice', async () => {
-  await usePlayerStore.getState().hydrate();
-  const id = await usePlayerStore.getState().reserveMatchId();
-  if (!id) throw new Error('Expected a durable match ID.');
-  const battle = finished(id);
-  const [first, second] = await Promise.all([usePlayerStore.getState().claimMatch(battle), usePlayerStore.getState().claimMatch(battle)]);
-  expect(first).toEqual(second);
-  const original = usePlayerStore.getState().profile;
-  expect(usePlayerStore.getState().matches).toHaveLength(1);
-  expect(original.coins).toBe(DEMO_PLAYER.coins + 50);
-  const app = await render(<Result />);
-  expect(screen.getByText('+105 XP / +50 coins')).toBeTruthy();
-  await app.unmount();
-  usePlayerStore.setState(usePlayerStore.getInitialState(), true);
-  await usePlayerStore.getState().hydrate();
-  await usePlayerStore.getState().claimMatch(battle);
-  expect(usePlayerStore.getState().profile).toEqual(original);
-  expect(usePlayerStore.getState().matches).toHaveLength(1);
-  expect(await usePlayerStore.getState().reserveMatchId()).not.toBe(id);
+test('a new account starts from the server: level 1, nothing earned, the starter set', async () => {
+  await online();
+  const state = usePlayerStore.getState();
+  expect(state).toMatchObject({ status: 'ready', sync: 'live', fighterId: 'arcane', boosterIds: DEFAULT_LOADOUT, matches: [] });
+  expect(state.profile).toMatchObject({ level: 1, xp: 0, coins: 0, shards: 0, username: useAccountStore.getState().user!.username });
+  expect([...state.collectionIds].sort()).toEqual([...STARTER_COLLECTION].sort());
 });
 
-test('new heroes can be equipped on Arena, persist, and a later duplicate adds shards only', async () => {
-  await usePlayerStore.getState().hydrate();
+test('a match the server records is granted once, and shows its rewards', async () => {
+  const { api, userId } = await online();
+  api.grant(userId, sampleSummary('server-win'));
+  api.grant(userId, sampleSummary('server-win'));
+  await usePlayerStore.getState().refresh();
+  const state = usePlayerStore.getState();
+  expect(state.matches).toHaveLength(1);
+  expect(state.profile).toMatchObject({ xp: 155, coins: 50 });
+  // Its chest waits, its contents still secret.
+  expect(state.matches[0].capsule).toMatchObject({ opened: false, collectibleId: null });
+  const app = await render(<Result />);
+  expect(screen.getByText('+155 XP / +50 coins')).toBeTruthy();
+  await app.unmount();
+});
+
+test('chests open once on the server; new heroes equip and persist; a later duplicate adds shards only', async () => {
+  const { api, userId } = await online();
   await expect(usePlayerStore.getState().saveFighter('shadow')).rejects.toThrow('Collect');
-  await rewardWithItem('fighter:shadow', 'first-shadow');
+  api.grant(userId, sampleSummary('first-shadow', 'You', 1_000), 'fighter:shadow');
+  await usePlayerStore.getState().refresh();
   await Promise.all([usePlayerStore.getState().openCapsule('first-shadow'), usePlayerStore.getState().openCapsule('first-shadow')]);
   expect(usePlayerStore.getState().collectionIds.filter((id) => id === 'fighter:shadow')).toHaveLength(1);
-  expect(usePlayerStore.getState().profile.shards).toBe(40);
-  const arena = await render(<Arena />);
-  await fireEvent.press(screen.getByRole('button', { name: 'Change Brawler' }));
+  expect(usePlayerStore.getState().profile.shards).toBe(0);
+  const picker = await render(<HeroPicker onClose={jest.fn()} />);
   await fireEvent.press(screen.getByRole('radio', { name: 'Nightblade', disabled: false }));
   await fireEvent.press(screen.getByRole('button', { name: 'Equip Nightblade' }));
   expect(usePlayerStore.getState().fighterId).toBe('shadow');
-  await arena.unmount();
-  usePlayerStore.setState(usePlayerStore.getInitialState(), true);
-  await usePlayerStore.getState().hydrate();
-  expect(usePlayerStore.getState().fighterId).toBe('shadow');
+  expect(api.progressOf(userId).fighterId).toBe('shadow');
+  await picker.unmount();
+  await restart();
+  // The device copy shows at once after a restart; the server then confirms it.
+  expect(usePlayerStore.getState()).toMatchObject({ fighterId: 'shadow', status: 'ready' });
+  await useAccountStore.getState().connect();
+  await usePlayerStore.getState().refresh();
   expect(usePlayerStore.getState().collectionIds).toContain('fighter:shadow');
-  await usePlayerStore.getState().openCapsule('first-shadow');
-  expect(usePlayerStore.getState().profile.shards).toBe(40);
-  await rewardWithItem('fighter:shadow', 'second-shadow');
+  api.grant(userId, sampleSummary('second-shadow', 'You', 2_000), 'fighter:shadow');
+  await usePlayerStore.getState().refresh();
   await usePlayerStore.getState().openCapsule('second-shadow');
-  expect(usePlayerStore.getState().profile.shards).toBe(55);
+  expect(usePlayerStore.getState().profile.shards).toBe(15);
   await usePlayerStore.getState().openCapsule('second-shadow');
-  expect(usePlayerStore.getState().profile.shards).toBe(55);
+  expect(usePlayerStore.getState().profile.shards).toBe(15);
   const rewards = await render(<Rewards />);
-  expect(screen.getByText('Duplicate converted')).toBeTruthy();
-  expect(screen.getByText('Already owned: +15 shards saved.')).toBeTruthy();
+  expect(screen.getByText('DUPLICATE BRAWLER', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByText('+15 SHARDS', { includeHiddenElements: true })).toBeTruthy();
   await rewards.unmount();
-  const raw = await AsyncStorage.getItem(PLAYER_DATA_KEY);
-  if (!raw) throw new Error('Expected persisted player data.');
-  expect(parsePlayerData(raw).profile.shards).toBe(55);
+  expect(parseCache(await AsyncStorage.getItem(PROGRESSION_CACHE_KEY))?.progression.shards).toBe(15);
 });
 
-test('failed writes do not publish balances or claims, and retry grants exactly once', async () => {
-  await usePlayerStore.getState().hydrate();
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-  const before = usePlayerStore.getState().profile;
-  jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('Disk full'));
-  expect(await usePlayerStore.getState().claimMatch(finished('retry'))).toBeNull();
-  expect(usePlayerStore.getState().profile).toEqual(before);
-  expect(usePlayerStore.getState().matches).toHaveLength(0);
-  expect(usePlayerStore.getState().error).toContain('retry');
-  expect(warn).toHaveBeenCalled();
-  expect(await usePlayerStore.getState().claimMatch(finished('retry'))).not.toBeNull();
+test('a change the server refuses or cannot take is not shown, and a retry saves it', async () => {
+  const { api } = await online();
+  jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const before = usePlayerStore.getState().boosterIds;
+  const reordered = REVERSED;
+  api.outage.status = 503;
+  expect(await usePlayerStore.getState().saveLoadout(reordered)).toBe(false);
+  expect(usePlayerStore.getState().boosterIds).toEqual(before);
+  expect(usePlayerStore.getState().error).toBeTruthy();
+  api.outage.status = 0;
+  expect(await usePlayerStore.getState().saveLoadout(reordered)).toBe(true);
+  expect(usePlayerStore.getState()).toMatchObject({ boosterIds: reordered, error: null });
+});
+
+test('offline, the device copy shows and changes wait for the account to reconnect', async () => {
+  const { api, userId } = await online();
+  api.grant(userId, sampleSummary('cached'));
+  await usePlayerStore.getState().refresh();
+  await restart();
+  // No server: the account cannot connect, but the copy of the progression is there.
+  globalThis.fetch = jest.fn(() => Promise.reject(new TypeError('Network request failed'))) as unknown as typeof fetch;
+  await useAccountStore.getState().connect();
+  expect(useAccountStore.getState().status).toBe('offline');
+  expect(usePlayerStore.getState()).toMatchObject({ status: 'ready', profile: { coins: 50 } });
   expect(usePlayerStore.getState().matches).toHaveLength(1);
+  expect(await usePlayerStore.getState().saveLoadout(REVERSED)).toBe(false);
+  expect(usePlayerStore.getState().error).toBe(OFFLINE_SAVE_MESSAGE);
+  expect(await usePlayerStore.getState().openCapsule('cached')).toBeNull();
 });
 
-test('malformed persisted data fails closed and retains the original claim storage', async () => {
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  await AsyncStorage.setItem(PLAYER_DATA_KEY, '{broken');
+test('a server from before Phase 6 keeps the device copy and says why, without breaking the app', async () => {
+  const api = fakeApi({});
+  // The old server answers /v1/me without progression and has no history endpoint.
+  const fetch = globalThis.fetch;
+  globalThis.fetch = jest.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    const response = await fetch(url, init);
+    if (String(url).endsWith('/v1/me') && (init?.method ?? 'GET') === 'GET') {
+      const body = await response.json() as Record<string, unknown>;
+      return { ...response, ok: true, status: 200, json: async () => ({ user: body.user, providers: body.providers }) } as Response;
+    }
+    return response;
+  }) as unknown as typeof globalThis.fetch;
+  await useAccountStore.getState().connect();
   await usePlayerStore.getState().hydrate();
-  expect(usePlayerStore.getState().status).toBe('error');
-  expect(await AsyncStorage.getItem(PLAYER_DATA_KEY)).toBe('{broken');
-  const app = await render(<Arena />);
-  expect(screen.getByText(/Unable to load player data/)).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Retry loading player data' })).toBeTruthy();
-  await app.unmount();
+  expect(await usePlayerStore.getState().refresh()).toBe(false);
+  expect(usePlayerStore.getState()).toMatchObject({ status: 'ready', sync: 'offline', error: SERVER_TOO_OLD_MESSAGE, profile: { level: 1 } });
+  expect(api.requests.some((request) => request.path === '/v1/matches')).toBe(false);
 });
 
-test('an unsaved finished match remains retryable after leaving and gates the next battle', async () => {
-  await usePlayerStore.getState().hydrate();
+test("an unreadable device copy is ignored, and another account's copy is never shown", async () => {
   jest.spyOn(console, 'warn').mockImplementation(() => {});
-  const battle = finished('unsaved');
+  await AsyncStorage.setItem(PROGRESSION_CACHE_KEY, '{broken');
+  await usePlayerStore.getState().hydrate();
+  expect(usePlayerStore.getState()).toMatchObject({ status: 'ready', matches: [], profile: { level: 1 } });
+  const { api, userId } = await online();
+  api.grant(userId, sampleSummary('mine'));
+  await usePlayerStore.getState().refresh();
+  expect(parseCache(await AsyncStorage.getItem(PROGRESSION_CACHE_KEY))?.accountId).toBe(userId);
+  // The account is deleted: the new guest starts from its own (empty) progression.
+  await useAccountStore.getState().deleteAccount();
+  await usePlayerStore.getState().refresh();
+  expect(useAccountStore.getState().user?.id).not.toBe(userId);
+  expect(usePlayerStore.getState()).toMatchObject({ matches: [], profile: { coins: 0 } });
+});
+
+test('a Practice duel earns nothing, is never saved, and never blocks the next one', async () => {
+  await online();
+  const battle = finished('practice-duel');
   useBattleStore.setState({ battle });
-  jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('Disk full'));
-  await usePlayerStore.getState().claimMatch(battle);
+  const app = await render(<Result />);
+  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.getByText('Practice match')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Arena home' })).toBeTruthy();
+  await app.unmount();
+  expect(usePlayerStore.getState().matches).toHaveLength(0);
+  expect(usePlayerStore.getState().profile.coins).toBe(0);
   const nextSetup: MatchSetup = {
     ...resolveMockMatch({ modeId: 'practice', seed: 2 }),
     categories: battle.setup.categoryIds.map((categoryId) => ({ categoryId, source: 'system' as const })),
     fighterId: 'arcane', boosterIds: DEFAULT_LOADOUT,
   };
-  expect(() => useBattleStore.getState().start(nextSetup)).toThrow('Save the finished match');
   leaveBattle();
-  expect(useBattleStore.getState().battle).toBe(battle);
-  const app = await render(<Arena />);
-  expect(screen.getByRole('button', { name: 'Play' }).props.accessibilityState.disabled).toBe(true);
-  await fireEvent.press(screen.getByRole('button', { name: 'Retry saving finished match' }));
-  await act(async () => { await usePlayerStore.getState().claimMatch(battle); });
-  expect(usePlayerStore.getState().matches).toHaveLength(1);
-  expect(screen.getByRole('button', { name: 'Play' }).props.accessibilityState.disabled).toBe(false);
-  await app.unmount();
+  expect(useBattleStore.getState().battle).toBeNull();
+  const arena = await render(<Arena />);
+  expect(screen.getByRole('button', { name: 'Duel' }).props.accessibilityState.disabled).toBe(false);
+  await arena.unmount();
   useBattleStore.getState().start(nextSetup);
-  expect(useBattleStore.getState().battle?.phase).toBe('open');
+  expect(useBattleStore.getState().battle?.phase).toBe('live');
 });

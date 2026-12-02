@@ -7,7 +7,7 @@ import { COMMIT_MS, span, useCommitProgress } from '../../src/components/world/C
 import { FIGHTERS, getFighter } from '../../src/data/fighters';
 import { brawlerRecord, careerMilestones, careerStats } from '../../src/features/progression/career';
 import { freshCareerRecord, markCareerPresented, milestonesCompletedBy } from '../../src/features/progression/celebrations';
-import type { RewardRecord } from '../../src/game/rewards';
+import type { MatchRecord } from '../../src/game/rewards';
 import { usePlayerStore } from '../../src/store/player-store';
 import { routes } from '../../src/navigation/routes';
 import { volt } from '../../src/theme';
@@ -32,7 +32,7 @@ export default function Career() {
   const brawler = brawlerRecord(player.matches, player.fighterId);
   // Tabs stay mounted, so each focus decides afresh: a newly earned result is presented once,
   // and any later visit shows plain receipts.
-  const [fresh, setFresh] = useState<RewardRecord | null>(null);
+  const [fresh, setFresh] = useState<MatchRecord | null>(null);
   const [completed, setCompleted] = useState<ReturnType<typeof milestonesCompletedBy>>([]);
   useFocusEffect(useCallback(() => {
     const state = usePlayerStore.getState();
@@ -70,7 +70,7 @@ export default function Career() {
     {player.status === 'ready' ? section === 'progress' ? <View style={styles.progress}>
       <View style={styles.identity}>
         <Animated.View style={[styles.medallion, medallion]}><AppText style={styles.level}>{level}</AppText><AppText style={styles.levelLabel}>{leveled ? 'LEVEL UP' : 'LEVEL'}</AppText></Animated.View>
-        <View style={styles.identityCopy}><AppText style={styles.name}>{player.profile.username}</AppText><SceneText muted>Demo rank: {player.profile.rank}</SceneText></View>
+        <View style={styles.identityCopy}><AppText style={styles.name}>{player.profile.username}</AppText><SceneText muted>Rank: {player.profile.rank}</SceneText></View>
       </View>
       <View style={styles.xpRow}>
         <SceneText>{xp} / {next} XP to level {level + 1}</SceneText>
@@ -93,7 +93,7 @@ export default function Career() {
         <WorldIcon name="equip" size={20} color={worldColors.ink} />
         <AppText allowFontScaling={false} style={styles.milestoneStampText}>MILESTONE / {completed.map((entry) => entry.label.toUpperCase()).join(' + ')}</AppText>
       </Animated.View>
-        : <SceneText muted style={styles.disclaimer}>Real local records. Milestones are recognition only, with no extra reward claims.</SceneText>}
+        : <SceneText muted style={styles.disclaimer}>Records saved to your account. Milestones are recognition only, with no extra reward claims.</SceneText>}
     </View> : section === 'record' ? <View style={styles.record}>
       <AppText style={styles.sectionTitle}>MATCH RECORD</AppText>
       {player.matches.length ? <PagedItems items={player.matches.slice(0, 30)} keyExtractor={(match) => match.matchId} label="Records" itemHeight={70}

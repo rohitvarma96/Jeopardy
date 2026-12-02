@@ -92,7 +92,8 @@ describe('access tokens and /v1/me', () => {
     const { session } = await guest();
     const response = await call('/v1/me', { token: session.accessToken });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ user: session.user, providers: ['guest'] });
+    // Phase 6 adds the account's progression (tested in progression.test.ts).
+    expect(await response.json()).toEqual({ user: session.user, providers: ['guest'], progression: expect.objectContaining({ level: 1 }) });
   });
 
   it('missing, malformed, forged and expired access tokens are rejected', async () => {

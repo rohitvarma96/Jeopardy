@@ -5,7 +5,7 @@ import { act, fireEvent, renderRouter, screen, testRouter } from 'expo-router/te
 
 import { useMatchSetupStore } from '../../src/features/match-setup/store';
 import { usePlayerStore } from '../../src/store/player-store';
-import { PLAYER_DATA_KEY } from '../../src/services/player-storage';
+import { LEGACY_PLAYER_DATA_KEY as PLAYER_DATA_KEY } from '../../src/services/progression-cache';
 import { useBattleStore } from '../../src/features/battle/store';
 import { selectBattleView } from '../../src/game/battle';
 import { REWARD_RULES } from '../../src/game/rewards';

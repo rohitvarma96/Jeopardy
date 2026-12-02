@@ -3,7 +3,6 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { getFighter } from '../../src/data/fighters';
-import { useBattleStore } from '../../src/features/battle/store';
 import { preparationError } from '../../src/features/loadout/preparation';
 import { useMatchSetupStore } from '../../src/features/match-setup/store';
 import { usePlayerStore } from '../../src/store/player-store';
@@ -19,7 +18,6 @@ import { WorldScene } from '../../src/components/world/WorldScene';
 export default function Arena() {
   const router = useRouter();
   const player = usePlayerStore();
-  const battle = useBattleStore((state) => state.battle);
   const { width, height, fontScale } = useWindowDimensions();
   const [modes, setModes] = useState(false);
   const performance = useRef<BrawlerPerformanceHandle>(null);
@@ -29,9 +27,8 @@ export default function Arena() {
   const wide = width >= 850 && fontScale < 1.5;
   const pending = player.matches.filter((match) => match.capsule && !match.capsule.opened).length;
   const problem = preparationError(player);
-  const unsaved = !!battle?.outcome && !player.matches.some((record) => record.matchId === battle.setup.matchId);
   const deploy = () => {
-    if (problem || unsaved) return;
+    if (problem) return;
     performance.current?.ready();
     useMatchSetupStore.getState().beginSetup('practice');
     router.push(routes.matchmaking);
@@ -42,7 +39,7 @@ export default function Arena() {
       <View><AppText maxFontSizeMultiplier={1.2} style={styles.modeName}>AI DUEL</AppText><AppText allowFontScaling={false} style={styles.micro}>OFFLINE / 1V1</AppText></View>
     </Pressable>
     <SceneAction label={problem ? 'Repair kit' : 'Duel'} icon={problem ? 'armory' : 'deploy'}
-      variant={problem ? 'primary' : 'signal'} disabled={!ready || unsaved} style={styles.deploy}
+      variant={problem ? 'primary' : 'signal'} disabled={!ready} style={styles.deploy}
       onPress={problem ? () => router.navigate(routes.armory) : deploy} />
   </View> : undefined}>
     {ready ? <>
@@ -92,7 +89,7 @@ export default function Arena() {
           </View> : null}
         </View>
       </View>
-      <AppText allowFontScaling={false} style={styles.local}>LOCAL PROGRESSION / {player.profile.rank} IS A DEMO RANK</AppText>
+      <AppText allowFontScaling={false} style={styles.local}>SAVED TO YOUR ACCOUNT / {player.profile.rank.toUpperCase()}</AppText>
     </> : <View style={styles.loading}><SceneText>Your Brawler appears when local data is ready.</SceneText></View>}
     {modes ? <WorldOverlay title="Game modes" onClose={() => setModes(false)}>
       <WorldIcon name="arena" size={56} color={worldColors.acid} />

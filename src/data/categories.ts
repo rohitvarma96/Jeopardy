@@ -1,4 +1,3 @@
-import type { IconName } from '../components/ui/IconSlot';
 import type { Category, CategoryId } from '../game/types/match';
 
 // Text labels with generic Ionicons UI glyphs; category artwork is excluded per docs/ASSET_MANIFEST.md.
@@ -11,7 +10,7 @@ export const CATEGORIES = [
   { id: 'technology', name: 'Technology', icon: 'hardware-chip-outline' },
   { id: 'geography', name: 'Geography', icon: 'earth-outline' },
   { id: 'music', name: 'Music', icon: 'musical-notes-outline' },
-] as const satisfies readonly (Category & { icon: IconName })[];
+] as const satisfies readonly (Category & { icon: string })[];
 
 export const CATEGORY_IDS: readonly CategoryId[] = CATEGORIES.map((category) => category.id);
 

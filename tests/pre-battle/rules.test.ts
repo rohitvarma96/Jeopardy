@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { DEFAULT_LOADOUT } from '../../src/data/boosters';
 import { CATEGORY_IDS } from '../../src/data/categories';
@@ -15,18 +14,13 @@ import { isValidLoadout, loadoutError, toggleBooster } from '../../src/features/
 import { useMatchSetupStore, validateMatchSetup } from '../../src/features/match-setup/store';
 import type { BoosterId } from '../../src/game/types/booster';
 import type { Opponent } from '../../src/game/types/match';
-import { PLAYER_DATA_KEY } from '../../src/services/player-storage';
 import {
   createMockMatchmakingService,
   MatchmakingCancelledError,
   resolveMockMatch,
 } from '../../src/services/mock-matchmaking';
-import {
-  DEFAULT_SELECTIONS,
-  parseStoredSelections,
-  PLAYER_SELECTIONS_KEY,
-  usePlayerStore,
-} from '../../src/store/player-store';
+import { usePlayerStore } from '../../src/store/player-store';
+import { onlineProgression } from '../fake-api';
 
 const nightQuill: Opponent = OPPONENTS[0];
 
@@ -163,60 +157,26 @@ describe('match setup store', () => {
   });
 });
 
-describe('persisted player selections', () => {
-  const stored = (value: object) => JSON.stringify({ version: 1, ...value });
-
-  test.each([
-    ['missing', null, DEFAULT_SELECTIONS, false],
-    ['malformed', '{', DEFAULT_SELECTIONS, true],
-    ['non-object', '"titan"', DEFAULT_SELECTIONS, true],
-    ['outdated', JSON.stringify({ version: 0, ...DEFAULT_SELECTIONS }), DEFAULT_SELECTIONS, true],
-    [
-      'partially invalid',
-      stored({ fighterId: 'titan', boosterIds: ['50-50', '50-50', 'extra-time'] }),
-      { fighterId: 'titan', boosterIds: DEFAULT_LOADOUT },
-      true,
-    ],
-    [
-      'valid',
-      stored({ fighterId: 'sylva', boosterIds: ['second-chance', 'streak-saver', 'double-damage'] }),
-      { fighterId: 'sylva', boosterIds: ['second-chance', 'streak-saver', 'double-damage'] },
-      false,
-    ],
-  ])('%s data loads safely', (_label, raw, selections, repaired) => {
-    expect(parseStoredSelections(raw)).toEqual({ selections, repaired });
-  });
-
-  test('hydrates once, repairs corrupt storage and saves validated selections', async () => {
-    await AsyncStorage.setItem(PLAYER_SELECTIONS_KEY, stored({ fighterId: 'ghost', boosterIds: [] }));
+describe('saved equipment (the account owns it from Phase 6)', () => {
+  test('a new player shows the starter kit at once, with or without a connection', async () => {
     await Promise.all([usePlayerStore.getState().hydrate(), usePlayerStore.getState().hydrate()]);
-    expect(AsyncStorage.getItem).toHaveBeenCalledTimes(2);
-    expect(usePlayerStore.getState()).toMatchObject({ ...DEFAULT_SELECTIONS, status: 'ready' });
-    expect(JSON.parse((await AsyncStorage.getItem(PLAYER_DATA_KEY)) ?? '')).toMatchObject({
-      version: 3,
-      ...DEFAULT_SELECTIONS,
-    });
-
-    usePlayerStore.setState((state) => ({ collectionIds: [...state.collectionIds, 'fighter:shadow', 'booster:streak-saver'] }));
-    await expect(usePlayerStore.getState().saveFighter('shadow')).resolves.toBe(true);
-    await expect(usePlayerStore.getState().saveLoadout(['streak-saver', '50-50', 'extra-time']))
-      .resolves.toBe(true);
-    await expect(usePlayerStore.getState().saveLoadout(['50-50'] as never)).rejects.toThrow('exactly three');
-    expect(JSON.parse((await AsyncStorage.getItem(PLAYER_DATA_KEY)) ?? '')).toMatchObject({
-      version: 3,
-      fighterId: 'shadow',
-      boosterIds: ['streak-saver', '50-50', 'extra-time'],
-    });
+    expect(usePlayerStore.getState()).toMatchObject({ fighterId: 'arcane', boosterIds: DEFAULT_LOADOUT, status: 'ready' });
   });
 
-  test('storage failures stay visible and do not publish unpersisted equipment', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error('disk unavailable'));
-    jest.mocked(AsyncStorage.setItem).mockRejectedValueOnce(new Error('disk full'));
-    await usePlayerStore.getState().hydrate();
-    expect(usePlayerStore.getState()).toMatchObject({ ...DEFAULT_SELECTIONS, status: 'error' });
-    await expect(usePlayerStore.getState().saveFighter('arcane')).resolves.toBe(false);
+  test('equipment saves to the account; a malformed loadout is refused before it is sent', async () => {
+    const { api, userId } = await onlineProgression({ own: ['fighter:shadow', 'booster:streak-saver'] });
+    await expect(usePlayerStore.getState().saveFighter('shadow')).resolves.toBe(true);
+    await expect(usePlayerStore.getState().saveLoadout(['streak-saver', '50-50', 'extra-time'])).resolves.toBe(true);
+    await expect(usePlayerStore.getState().saveLoadout(['50-50'] as never)).rejects.toThrow('exactly three');
+    expect(api.progressOf(userId)).toMatchObject({ fighterId: 'shadow', boosterIds: ['streak-saver', '50-50', 'extra-time'] });
+    expect(usePlayerStore.getState()).toMatchObject({ fighterId: 'shadow', boosterIds: ['streak-saver', '50-50', 'extra-time'] });
+  });
+
+  test('a save the server cannot take stays visible and does not publish the equipment', async () => {
+    const { api } = await onlineProgression({ own: ['fighter:shadow'] });
+    api.outage.status = 503;
+    await expect(usePlayerStore.getState().saveFighter('shadow')).resolves.toBe(false);
     expect(usePlayerStore.getState().fighterId).toBe('arcane');
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(usePlayerStore.getState().error).toBeTruthy();
   });
 });

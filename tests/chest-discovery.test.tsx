@@ -1,13 +1,13 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { findEventHandler } from '@testing-library/react-native/dist/events/propagation';
 
 import Rewards from '../app/battle/rewards';
 import ChestForge from '../app/chest-forge';
 import { CHESTS, CHEST_FAMILIES } from '../src/assets/chests';
 import { usePlayerStore } from '../src/store/player-store';
-import { manualBattle, play, withHp } from './battle/continuous-fixtures';
+import type { CollectibleId } from '../src/data/collectibles';
+import { onlineProgression, sampleSummary } from './fake-api';
 
 const mockId = 'opening-sequence';
 const mockSkip = jest.fn();
@@ -35,20 +35,18 @@ afterEach(() => {
   delete mockParams.family; delete mockParams.discovery; mockParams.matchId = mockId;
 });
 
-async function earned() {
-  await usePlayerStore.getState().hydrate();
-  const battle = play(withHp(manualBattle({ matchId: mockId }), { opponent: 1 }), { player: 'correct', opponent: 'wrong' });
-  const record = await usePlayerStore.getState().claimMatch(battle);
-  if (!record?.capsule) throw new Error('Expected an earned chest fixture.');
-  usePlayerStore.setState({
-    matches: [{ ...record, capsule: { ...record.capsule, collectibleId: 'fighter:arcane' } }],
-  });
+/** An earned, unopened chest on the account (the server keeps it); it holds `item` (a duplicate by default). */
+async function earned(item: CollectibleId = 'fighter:arcane') {
+  const { api, userId } = await onlineProgression();
+  api.grant(userId, sampleSummary(mockId), item);
+  await usePlayerStore.getState().refresh();
+  const opens = () => api.requests.filter((request) => request.path.endsWith('/open')).length;
+  return { api, opens };
 }
 
 test('settlement happens once and repeated taps cannot skip the reference open-state hold', async () => {
-  await earned();
+  const { opens } = await earned();
   const before = usePlayerStore.getState().profile.shards;
-  const writes = jest.spyOn(AsyncStorage, 'setItem'), beforeWrites = writes.mock.calls.length;
   await render(<Rewards />);
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
@@ -56,17 +54,16 @@ test('settlement happens once and repeated taps cannot skip the reference open-s
   expect(screen.queryByText('+5 SHARDS')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Chest discovery pending', disabled: true }));
   expect(mockSkip).not.toHaveBeenCalled();
-  expect(writes.mock.calls.length).toBe(beforeWrites + 1);
+  expect(opens()).toBe(1);
   await act(() => mockFinish?.());
   expect(screen.getByText('+5 SHARDS')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open reward chest' })).toBeNull();
 });
 
-test('repeated taps during a slow write cannot settle or reveal twice', async () => {
-  await earned();
+test('repeated taps during a slow save cannot settle or reveal twice', async () => {
+  const { api, opens } = await earned();
   let release!: () => void;
-  const pending = new Promise<void>((resolve) => { release = resolve; });
-  jest.spyOn(AsyncStorage, 'setItem').mockImplementationOnce(() => pending);
+  api.pause.until = new Promise<void>((resolve) => { release = resolve; });
   await render(<Rewards />);
   const { handler } = findEventHandler(screen.getByRole('button', { name: 'Open reward chest' }), 'press', { bubbles: true });
   if (!handler) throw new Error('Expected the chest opening handler.');
@@ -77,19 +74,20 @@ test('repeated taps during a slow write cannot settle or reveal twice', async ()
     await fireEvent.press(screen.getByRole('button', { name: 'Securing chest reward' }));
     expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(false);
     expect(mockSkip).not.toHaveBeenCalled();
-  } finally { await act(async () => { release(); await request; }); }
+  } finally { await act(async () => { api.pause.until = null; release(); await request; }); }
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
+  expect(opens()).toBe(1);
   expect(screen.queryByText('+5 SHARDS')).toBeNull();
 });
 
 test('failed save stays closed and retries the real transaction rather than a success animation', async () => {
-  await earned();
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Disk full'));
+  const { api } = await earned();
+  api.outage.status = 503;
   await render(<Rewards />);
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(false);
+  api.outage.status = 0;
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(screen.getByRole('button', { name: 'Chest discovery pending', disabled: true })).toBeTruthy();
   await act(() => mockFinish?.());
@@ -143,12 +141,7 @@ test('the practice duplicate matches the board receipt without adding shards or 
 });
 
 test('a real new-Brawler discovery still explicitly persists equip after the saved grant', async () => {
-  await earned();
-  usePlayerStore.setState(state => ({
-    matches: state.matches.map(record => record.capsule ? {
-      ...record, capsule: { ...record.capsule, collectibleId: 'fighter:shadow' },
-    } : record),
-  }));
+  await earned('fighter:shadow');
   await render(<Rewards />);
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   await act(() => mockFinish?.());
@@ -160,12 +153,7 @@ test('a real new-Brawler discovery still explicitly persists equip after the sav
 });
 
 test('a saved power waits through the same presentation before exposing its real Armory action', async () => {
-  await earned();
-  usePlayerStore.setState(state => ({
-    matches: state.matches.map(record => record.capsule ? {
-      ...record, capsule: { ...record.capsule, collectibleId: 'booster:double-damage' },
-    } : record),
-  }));
+  await earned('booster:double-damage');
   await render(<Rewards />);
   await fireEvent.press(screen.getByRole('button', { name: 'Open reward chest' }));
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);

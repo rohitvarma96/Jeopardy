@@ -34,7 +34,8 @@ function RewardScene({ matchId }: { matchId?: string }) {
   }, []);
   const record = player.matches.find((match) => match.matchId === matchId);
   const capsule = record?.capsule;
-  const item = capsule?.opened ? getCollectible(capsule.collectibleId) : null;
+  // The server reveals a chest's contents only once it is opened.
+  const item = capsule?.opened && capsule.collectibleId ? getCollectible(capsule.collectibleId) : null;
   const open = async () => {
     if (!record || opening.current) return;
     opening.current = true;
@@ -47,7 +48,7 @@ function RewardScene({ matchId }: { matchId?: string }) {
   };
   if (!record || !capsule || player.status !== 'ready') return <WorldScene title="Reward chest"
     utilities={false} onBack={returnToVault} backLabel="Return to Vault">
-    {!record ? <View style={styles.center}><SceneText>No reward yet. Finish a duel to earn a chest.</SceneText>
+    {!record ? <View style={styles.center}><SceneText>No chest here yet. Chests come from matches saved to your account.</SceneText>
       <SceneAction label="Arena home" icon="arena" onPress={leaveBattle} /></View>
       : !capsule ? <View style={styles.center}><SceneText>This forfeited match does not grant a chest.</SceneText></View> : null}
   </WorldScene>;

@@ -16,7 +16,7 @@ import { LobbyPaint } from '../src/components/world/LobbyPaint';
 import { SagePaint, sageAtlasSource, sageRestSource, type SageLayer } from '../src/components/world/SagePaint';
 import { sagePose, sageStageLayout, type SageClip } from '../src/components/world/sage-performance';
 import { getFighter } from '../src/data/fighters';
-import type { RewardRecord } from '../src/game/rewards';
+import type { MatchRecord } from '../src/game/rewards';
 import type { FighterId } from '../src/game/types/fighter';
 import type { PlayerProfile } from '../src/game/types/player';
 
@@ -115,12 +115,12 @@ export function ResultStage({ elapsed, reduced, fighterId, rival, won }: Pick<Cl
   fighterId: FighterId; rival: FighterId; won: boolean;
 }) {
   const progress = useDerivedValue(() => 1 - (1 - (reduced ? 1 : Math.min(1, elapsed.get() / (won ? 820 : 520)))) ** 3);
-  const record = useMemo<RewardRecord>(() => {
+  const record = useMemo<MatchRecord>(() => {
     const player = { name: getFighter(won ? fighterId : rival).name, fighterId: won ? fighterId : rival,
       hp: won ? 42 : 0, score: 72, bestCombo: 3, boostersUsed: [],
       stats: { correct: 5, wrong: 2, timeouts: 1, attacksBlocked: 0, damageDealt: 72 } };
     const opponent = { ...player, name: getFighter(won ? rival : fighterId).name, fighterId: won ? rival : fighterId, hp: won ? 0 : 42 };
-    return { matchId: 'workbench-result', seed: 1, endedAtMs: 1, outcome: { winner: won ? 'player' : 'opponent', reason: 'knockout', atMs: 1 },
+    return { matchId: 'workbench-result', mode: 'workbench', seed: 1, endedAtMs: 1, outcome: { winner: won ? 'player' : 'opponent', reason: 'knockout', atMs: 1 },
       startingHp: 100, fighters: { player, opponent }, xp: 120, coins: 40, levelBefore: 3, levelAfter: 4, capsule: null };
   }, [fighterId, rival, won]);
   const account: PlayerProfile = { id: 'preview', username: 'Preview', level: 4, xp: 35, xpForNextLevel: 500, rank: 'Bronze II', coins: 40, shards: 0 };

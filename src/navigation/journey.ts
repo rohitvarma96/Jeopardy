@@ -29,14 +29,14 @@ export const journey = [
     id: 'fighterSelect',
     href: routes.fighterSelect,
     title: 'Brawler selection',
-    description: 'Choose your Brawler. Your choice is saved on this device.',
+    description: 'Choose your Brawler. Your choice is saved to your account.',
     icon: 'person-outline',
   },
   {
     id: 'loadout',
     href: routes.loadout,
     title: 'Booster loadout',
-    description: 'Equip exactly three distinct boosters. Your loadout is saved on this device.',
+    description: 'Equip exactly three distinct boosters. Your loadout is saved to your account.',
     icon: 'shield-outline',
   },
   {

@@ -33,6 +33,14 @@ export type RewardRecord = MatchSummary & {
   capsule: Capsule | null;
 };
 
+/** A chest in the player's history (server-owned). Its contents are known only once it is opened. */
+export type ChestState = { id: string; opened: boolean; duplicate: boolean; shards: number; collectibleId: CollectibleId | null };
+/**
+ * A finished match from the player's side, as the app shows it: the server's history, or a Practice
+ * match (mode 'practice'), which earns nothing and has no chest.
+ */
+export type MatchRecord = Omit<RewardRecord, 'capsule'> & { mode: string; capsule: ChestState | null };
+
 export function xpForLevel(level: number) {
   if (!Number.isSafeInteger(level) || level < 1 || !Number.isSafeInteger(100 * (level + 1))) throw new RangeError('Level is outside the supported safe-integer range.');
   return 100 * (level + 1);
@@ -73,7 +81,11 @@ export function summarizeMatch(battle: BattleState): MatchSummary {
   };
 }
 
-export function grantMatch(profile: PlayerProfile, match: MatchSummary): { profile: PlayerProfile; record: RewardRecord } {
+/**
+ * The rewards for one finished match. The chest's contents are rolled from `capsuleSeed`: the server
+ * passes a seed derived from its own secret, so a drop cannot be predicted from the match seed.
+ */
+export function grantMatch(profile: PlayerProfile, match: MatchSummary, capsuleSeed = match.seed): { profile: PlayerProfile; record: RewardRecord } {
   const forfeit = match.outcome.reason === 'forfeit';
   const result = match.outcome.winner === null ? 'draw' : match.outcome.winner === 'player' ? 'win' : 'loss';
   const xp = forfeit ? 0 : (result === 'win' ? REWARD_RULES.winXp : result === 'draw' ? REWARD_RULES.drawXp : REWARD_RULES.lossXp)
@@ -85,7 +97,7 @@ export function grantMatch(profile: PlayerProfile, match: MatchSummary): { profi
     profile: { ...next, coins: next.coins + coins },
     record: {
       ...match, xp, coins, levelBefore: profile.level, levelAfter: next.level,
-      capsule: forfeit ? null : { collectibleId: rollCollectible(match.seed, match.matchId), opened: false, duplicate: false, shards: 0 },
+      capsule: forfeit ? null : { collectibleId: rollCollectible(capsuleSeed, match.matchId), opened: false, duplicate: false, shards: 0 },
     },
   };
 }

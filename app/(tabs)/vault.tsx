@@ -38,7 +38,7 @@ export default function Vault() {
       </View>
       <View style={styles.heading}>
         <AppText style={styles.headline}>{practice ? 'TRY THE HARDWARE.' : record ? 'EARNED. NOT BOUGHT.' : 'YOUR NEXT DISCOVERY.'}</AppText>
-        <SceneText muted>{practice ? 'Four repeatable test chests. No account rewards.' : `${pending.length} unopened ${pending.length === 1 ? 'chest' : 'chests'} / saved on this device`}</SceneText>
+        <SceneText muted>{practice ? 'Four repeatable test chests. No account rewards.' : `${pending.length} unopened ${pending.length === 1 ? 'chest' : 'chests'} / saved to your account`}</SceneText>
       </View>
       {practice ? <RewardChest key={family} family={family} opened={false} preview onOpen={preview} />
         : record ? <RewardChest family={chestFamilyFor(record.seed, record.matchId)} opened={false}

@@ -10,6 +10,9 @@ export const PLAYER_AVATARS = [
 export const DEFAULT_PLAYER_SETTINGS: PlayerSettings = { soundEnabled: false, reducedMotion: false };
 export const isAvatarId = (value: unknown): value is AvatarId =>
   PLAYER_AVATARS.some((avatar) => avatar.id === value);
+export const isPlayerSettings = (value: unknown): value is PlayerSettings =>
+  typeof value === 'object' && value !== null && typeof (value as PlayerSettings).soundEnabled === 'boolean'
+  && typeof (value as PlayerSettings).reducedMotion === 'boolean';
 export const normalizeUsername = (value: string) => value.trim().replace(/\s+/g, ' ');
 export function usernameError(value: string): string | null {
   const name = normalizeUsername(value);

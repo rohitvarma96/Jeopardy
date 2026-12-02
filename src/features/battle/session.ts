@@ -7,17 +7,11 @@ import { useBattleStore } from './store';
 import { usePlayerStore } from '../../store/player-store';
 import { preparationError } from '../loadout/preparation';
 
-function clearSavedBattle() {
-  const battle = useBattleStore.getState().battle;
-  // Keep a failed grant retryable when navigation leaves the result screen.
-  if (battle?.outcome && !usePlayerStore.getState().matches.some((match) => match.matchId === battle.setup.matchId)) return;
-  useBattleStore.getState().reset();
-}
-
 /** Ends the battle session and returns to Arena home without stale battle history. */
 function finishSession(destination: TabHref) {
   exitPreview(destination);
-  clearSavedBattle();
+  // Practice is never saved (rewards come only from server-recorded matches), so nothing waits.
+  useBattleStore.getState().reset();
   useMatchSetupStore.getState().reset();
 }
 
@@ -29,19 +23,14 @@ export function returnToVault() {
   finishSession(routes.vault);
 }
 
-/** Starts setup again; only a durably recorded finished battle is discarded. */
+/** Starts setup again for another Practice duel. */
 export function playAgain() {
-  const battle = useBattleStore.getState().battle;
-  if (battle?.outcome && !usePlayerStore.getState().matches.some((match) => match.matchId === battle.setup.matchId)) {
-    router.replace(routes.result);
-    return;
-  }
   const error = preparationError(usePlayerStore.getState());
   if (error) {
     finishSession(routes.armory);
     return;
   }
-  clearSavedBattle();
+  useBattleStore.getState().reset();
   useMatchSetupStore.getState().beginSetup('practice');
   router.dismissAll();
   router.push(routes.matchmaking);

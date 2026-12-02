@@ -67,10 +67,6 @@ export const useBattleStore = create<BattleStoreState & BattleStoreActions>()((s
   return {
     ...initialState,
     start: (setup) => {
-      const previous = get().battle;
-      if (previous?.outcome && !usePlayerStore.getState().matches.some((match) => match.matchId === previous.setup.matchId)) {
-        throw new Error('Save the finished match rewards before starting another battle.');
-      }
       const atMs = Date.now();
       set({ ...initialState, battle: createBattle(toBattleSetup(setup), atMs), nowMs: atMs });
     },

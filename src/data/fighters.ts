@@ -1,4 +1,3 @@
-import type { IconName } from '../components/ui/IconSlot';
 import type { Fighter, FighterId } from '../game/types/fighter';
 
 export const DEFAULT_FIGHTER_ID: FighterId = 'arcane';
@@ -84,7 +83,7 @@ export const FIGHTERS = [
       amount: 3,
     },
   },
-] as const satisfies readonly (Fighter & { icon: IconName })[];
+] as const satisfies readonly (Fighter & { icon: string })[];
 
 export function isFighterId(value: unknown): value is FighterId {
   return FIGHTERS.some((fighter) => fighter.id === value);

@@ -1,4 +1,3 @@
-import type { IconName } from '../components/ui/IconSlot';
 import type { GameMode, GameModeId } from '../game/types/match';
 
 export const GAME_MODES = [
@@ -23,7 +22,7 @@ export const GAME_MODES = [
     available: false,
     icon: 'people-outline',
   },
-] as const satisfies readonly (GameMode & { icon: IconName })[];
+] as const satisfies readonly (GameMode & { icon: string })[];
 
 export function isAvailableMode(id: unknown): id is GameModeId {
   return GAME_MODES.some((mode) => mode.id === id && mode.available);

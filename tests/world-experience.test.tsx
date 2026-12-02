@@ -21,6 +21,7 @@ import { resolveMockMatch } from '../src/services/mock-matchmaking';
 import { usePlayerStore } from '../src/store/player-store';
 import { routes } from '../src/navigation/routes';
 import { manualBattle, play, withHp } from './battle/continuous-fixtures';
+import { onlineProgression, sampleSummary } from './fake-api';
 
 const mockRouter = { push: jest.fn(), navigate: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => false };
 jest.mock('expo-router', () => {
@@ -65,25 +66,26 @@ test('a legacy incompatible kit is visibly repairable and cannot deploy', async 
   expect(mockRouter.push).not.toHaveBeenCalled();
 });
 
-test('a pending unsaved result disables deployment and offers explicit save retry', async () => {
+test('a finished Practice duel is never saved and never holds up the next deployment', async () => {
   await usePlayerStore.getState().hydrate();
   useBattleStore.setState({ battle: play(withHp(manualBattle(), { opponent: 1 }), { player: 'correct', opponent: 'wrong' }) });
   await render(<Arena />);
-  expect(screen.getByRole('button', { name: 'Duel', disabled: true })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Retry saving finished match' }));
   expect(screen.getByRole('button', { name: 'Duel', disabled: false })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Retry saving/ })).toBeNull();
 });
 
 test('locked Brawlers can be inspected but not equipped; owned saves remain authoritative', async () => {
-  await usePlayerStore.getState().hydrate();
+  const { api, userId } = await onlineProgression();
   await render(<Brawlers />);
   await fireEvent.press(screen.getByRole('radio', { name: 'Nightblade' }));
   expect(screen.getByRole('button', { name: 'Locked', disabled: true })).toBeTruthy();
   expect(usePlayerStore.getState().fighterId).toBe('arcane');
-  await act(() => { usePlayerStore.setState((state) => ({ collectionIds: [...state.collectionIds, 'fighter:shadow'] })); });
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Disk full'));
+  api.progressOf(userId).items.add('fighter:shadow');
+  await act(async () => { await usePlayerStore.getState().refresh(); });
+  // The server is down: the Brawler stays unequipped and the failure shows.
+  api.outage.status = 503;
   await fireEvent.press(screen.getByRole('button', { name: 'Equip Nightblade' }));
+  api.outage.status = 0;
   expect(screen.getByRole('alert')).toBeTruthy();
   expect(usePlayerStore.getState().fighterId).toBe('arcane');
   await fireEvent.press(screen.getByRole('button', { name: 'Equip Nightblade' }));
@@ -92,18 +94,17 @@ test('locked Brawlers can be inspected but not equipped; owned saves remain auth
 });
 
 test('three-socket Armory prevents duplicates and rolls back a failed replacement', async () => {
-  await usePlayerStore.getState().hydrate();
-  usePlayerStore.setState((state) => ({ collectionIds: [...state.collectionIds, 'booster:double-damage'] }));
+  const { api } = await onlineProgression({ own: ['booster:double-damage'] });
   await render(<Armory />);
   await fireEvent.press(screen.getByRole('radio', { name: 'Power socket 2: Extra Time' }));
   await fireEvent.press(screen.getByRole('radio', { name: '50:50' }));
   expect(screen.getByRole('button', { name: 'Fit socket 2', disabled: true })).toBeTruthy();
   await fireEvent.press(screen.getByRole('radio', { name: 'Double Damage' }));
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Disk full'));
+  api.outage.status = 503;
   await fireEvent.press(screen.getByRole('button', { name: 'Fit socket 2' }));
   expect(usePlayerStore.getState().boosterIds).toEqual(['50-50', 'extra-time', 'mind-shield']);
   expect(screen.getByRole('alert')).toBeTruthy();
+  api.outage.status = 0;
   await fireEvent.press(screen.getByRole('button', { name: 'Fit socket 2' }));
   expect(usePlayerStore.getState().boosterIds).toEqual(['50-50', 'double-damage', 'mind-shield']);
 });
@@ -135,16 +136,16 @@ test('one-for-one replacement validates socket, compatibility and uniqueness', (
 });
 
 test('Vault lists only genuinely unopened earned chests', async () => {
-  await usePlayerStore.getState().hydrate();
-  const battle = play(withHp(manualBattle(), { opponent: 1 }), { player: 'correct', opponent: 'wrong' });
-  await usePlayerStore.getState().claimMatch(battle);
+  const { api, userId } = await onlineProgression();
+  api.grant(userId, sampleSummary('earned-win'));
+  await usePlayerStore.getState().refresh();
   await render(<Vault />);
-  expect(screen.getByText('1 unopened chest / saved on this device')).toBeTruthy();
+  expect(screen.getByText('1 unopened chest / saved to your account')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Inspect earned chest' }));
-  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: routes.rewards, params: { matchId: battle.setup.matchId } });
-  await act(async () => { await usePlayerStore.getState().openCapsule(battle.setup.matchId); });
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: routes.rewards, params: { matchId: 'earned-win' } });
+  await act(async () => { await usePlayerStore.getState().openCapsule('earned-win'); });
   await fireEvent.press(screen.getByRole('tab', { name: 'Earned chests' }));
-  expect(screen.getByText('0 unopened chests / saved on this device')).toBeTruthy();
+  expect(screen.getByText('0 unopened chests / saved to your account')).toBeTruthy();
 });
 
 test('an empty Vault starts with four repeatable practice chests instead of an empty screen', async () => {
@@ -165,7 +166,7 @@ test('an empty Vault starts with four repeatable practice chests instead of an e
 test('Career and milestones are derived recognition, not fake rewards or rank', async () => {
   await usePlayerStore.getState().hydrate();
   await render(<Career />);
-  expect(screen.getByText('Demo rank: Bronze II')).toBeTruthy();
+  expect(screen.getByText('Rank: Unranked')).toBeTruthy();
   await fireEvent.press(screen.getByRole('tab', { name: 'milestones' }));
   expect(screen.getByText('First full duel')).toBeTruthy();
   expect(careerMilestones([], 1)[0].value).toBe(0);

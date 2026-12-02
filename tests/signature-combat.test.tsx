@@ -1,6 +1,5 @@
 import { afterEach, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { render, renderHook, screen } from '@testing-library/react-native';
 import { AccessibilityInfo, AppState } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
@@ -19,6 +18,7 @@ import { getFighter, FIGHTERS } from '../src/data/fighters';
 import { DEMO_PLAYER } from '../src/data/player';
 import { useBattleStore } from '../src/features/battle/store';
 import { grantMatch, summarizeMatch } from '../src/game/rewards';
+import { toMatchRecord } from './fake-api';
 import { usePlayerStore } from '../src/store/player-store';
 import { manualBattle, ok, play, withHp } from './battle/continuous-fixtures';
 
@@ -149,7 +149,8 @@ test.each([true, false])('saved tableau uses the real winning Brawler and exact 
   AppState.currentState = 'active';
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   const timing = jest.spyOn(Reanimated, 'withTiming');
-  const { record, profile } = grantMatch({ ...DEMO_PLAYER, xp: 390 }, summarizeMatch(finished(`tableau-${won}`, won)));
+  const granted = grantMatch({ ...DEMO_PLAYER, xp: 390 }, summarizeMatch(finished(`tableau-${won}`, won)));
+  const record = toMatchRecord(granted.record), profile = granted.profile;
   const before = usePlayerStore.getState();
   const app = await render(<ResultTableau record={record} fresh account={profile} />);
   const winner = getFighter(record.fighters[record.outcome.winner ?? 'player'].fighterId);
@@ -171,29 +172,25 @@ test('history and forfeit remain static receipts, not another earned celebration
   AppState.currentState = 'active';
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   const timing = jest.spyOn(Reanimated, 'withTiming');
-  const history = grantMatch(DEMO_PLAYER, summarizeMatch(finished('history-only'))).record;
+  const history = toMatchRecord(grantMatch(DEMO_PLAYER, summarizeMatch(finished('history-only'))).record);
   const app = await render(<ResultTableau record={history} fresh={false} />);
   expect(timing).not.toHaveBeenCalled();
-  const forfeit = grantMatch(DEMO_PLAYER, summarizeMatch(ok(manualBattle(), { type: 'forfeit', side: 'player', atMs: 0 }))).record;
+  const forfeit = toMatchRecord(grantMatch(DEMO_PLAYER, summarizeMatch(ok(manualBattle(), { type: 'forfeit', side: 'player', atMs: 0 }))).record);
   await app.rerender(<ResultTableau key="forfeit" record={forfeit} fresh />);
   expect(screen.getByRole('header', { name: 'FORFEIT' })).toBeTruthy();
   expect(screen.getByText('+0 XP / +0 coins')).toBeTruthy();
   expect(timing).not.toHaveBeenCalled();
 });
 
-test('failed result persistence cannot show a hero tableau or optimistic rewards', async () => {
+test('a finished Practice duel shows its result without rewards and changes no progression', async () => {
   await usePlayerStore.getState().hydrate();
-  const battle = finished('save-before-hero');
+  const battle = finished('practice-tableau');
   useBattleStore.setState({ battle });
   const before = usePlayerStore.getState().profile;
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Disk full'));
   await render(<Result />);
-  expect(screen.getByRole('alert')).toBeTruthy();
-  expect(screen.queryByTestId('result-tableau')).toBeNull();
-  expect(usePlayerStore.getState().profile).toEqual(before);
-  await fireEvent.press(screen.getByRole('button', { name: 'Retry saving finished match' }));
-  await act(async () => {});
   expect(screen.getByTestId('result-tableau')).toBeTruthy();
-  expect(usePlayerStore.getState().matches.filter(record => record.matchId === battle.setup.matchId)).toHaveLength(1);
+  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(usePlayerStore.getState().profile).toEqual(before);
+  expect(usePlayerStore.getState().matches).toHaveLength(0);
 });
