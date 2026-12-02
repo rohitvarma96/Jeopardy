@@ -1,222 +1,136 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { PlayerAvatar } from '../src/components/player/PlayerAvatar';
-import { PlayerDataNotice } from '../src/components/player/PlayerDataNotice';
-import { AppText, Button, Card, IconSlot, LoadingState, Screen, SelectableCard } from '../src/components/ui';
-import { PagedItems } from '../src/components/ui/PagedItems';
+import { AccountPanel } from '../src/components/settings/AccountPanel';
+import { SettingsHeading, SettingsNotice, ToggleRow } from '../src/components/settings/SettingsParts';
+import { AppText } from '../src/components/ui';
+import { SceneAction, SceneTabs, SceneText, worldColors } from '../src/components/world/SceneControls';
+import { WorldScene } from '../src/components/world/WorldScene';
 import { normalizeUsername, PLAYER_AVATARS, usernameError } from '../src/data/player';
 import type { AvatarId, PlayerSettings } from '../src/game/types/player';
 import { routes } from '../src/navigation/routes';
-import { runningCodeLabel } from '../src/services/app-updates';
-import { grantSampleMatch } from '../src/services/progression';
-import { useTestTools } from '../src/services/test-tools';
-import { useAccountStore } from '../src/store/account-store';
 import { usePlayerStore } from '../src/store/player-store';
-import { colors, layout, radii, spacing, typography } from '../src/theme';
+import { volt } from '../src/theme';
 
+type SettingsTab = 'profile' | 'account' | 'preferences';
+const TABS = [
+  { id: 'profile', label: 'Profile' },
+  { id: 'account', label: 'Account' },
+  { id: 'preferences', label: 'Preferences' },
+] as const;
+
+const PREFERENCES = [
+  { key: 'reducedMotion', label: 'Reduce motion', description: "Calmer battles: less shaking and flashing. If your phone's own Reduce Motion is on, the game always follows it." },
+  { key: 'soundEnabled', label: 'Sound effects', description: 'For sounds still to come. The game is silent for now.' },
+] as const;
+
+/**
+ * Settings: three tabs under one title, each a single fixed screen. Profile (name and avatar, saved
+ * to the account with one button), Account (sign-in, tester tools, deletion) and Preferences (saved
+ * at once, on this phone only). Unsaved profile edits survive switching tabs.
+ */
 export default function Settings() {
+  const router = useRouter();
   const player = usePlayerStore();
+  const [tab, setTab] = useState<SettingsTab>('profile');
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftAvatar, setDraftAvatar] = useState<AvatarId | null>(null);
-  const [busy, setBusy] = useState<'identity' | 'preference' | null>(null);
-  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState<'profile' | 'preference' | null>(null);
+  const [notice, setNotice] = useState<{ tab: SettingsTab; text: string } | null>(null);
   const username = draftName ?? player.profile.username;
   const avatarId = draftAvatar ?? player.avatarId;
   const problem = usernameError(username);
   const changed = normalizeUsername(username) !== player.profile.username || avatarId !== player.avatarId;
-  const savePreference = async (key: keyof PlayerSettings) => {
-    setBusy('preference');
-    setNotice('');
+  const leave = () => router.canGoBack() ? router.back() : router.replace(routes.arena);
+
+  const saveProfile = async () => {
+    setBusy('profile');
+    setNotice(null);
     try {
-      if (await player.saveSettings({ ...player.settings, [key]: !player.settings[key] })) setNotice('Preference saved.');
+      if (await player.saveIdentity(username, avatarId)) {
+        setDraftName(null);
+        setDraftAvatar(null);
+        setNotice({ tab: 'profile', text: 'Profile saved.' });
+      }
+    } finally { setBusy(null); }
+  };
+  const togglePreference = async (key: keyof PlayerSettings) => {
+    setBusy('preference');
+    setNotice(null);
+    try {
+      if (await player.saveSettings({ ...player.settings, [key]: !player.settings[key] })) setNotice({ tab: 'preferences', text: 'Preference saved.' });
     } finally { setBusy(null); }
   };
 
-  return (
-    <Screen
-      title="Settings"
-      description="Your name and avatar are saved to your account. Preferences stay on this device."
-      backHref={routes.career}
-      previewLabel={null}
-      footer={player.status === 'ready' ? <Button label="Save identity" loading={busy === 'identity'} disabled={!changed || problem !== null || busy !== null} onPress={async () => {
-        setBusy('identity');
-        setNotice('');
-        try {
-          if (await player.saveIdentity(username, avatarId)) {
-            setDraftName(null); setDraftAvatar(null); setNotice('Identity saved.');
-          }
-        } finally { setBusy(null); }
-      }} /> : null}
-      pages={player.status === 'ready' ? [
-      { id: 'identity', label: 'Name', content: <Card title="Player identity" style={styles.page}>
-        <PlayerAvatar username={username} avatarId={avatarId} />
-        <AppText variant="label" nativeID="player-name-label">Player name</AppText>
-        <TextInput
-          accessibilityLabel="Player name"
-          accessibilityHint="Between 2 and 24 characters. Use Save identity to apply changes."
-          value={username}
-          onChangeText={(value) => { setDraftName(value); setNotice(''); }}
-          editable={busy === null}
-          maxLength={24}
-          autoCorrect={false}
-          autoCapitalize="words"
-          returnKeyType="done"
-          selectionColor={colors.gold}
-          style={styles.input}
-        />
-        {problem ? <AppText accessibilityRole="alert">{problem}</AppText> : null}
-      </Card> },
-      { id: 'avatar', label: 'Avatar', content: <>
-        <AppText variant="label">Avatar</AppText>
-        <PagedItems items={PLAYER_AVATARS} keyExtractor={(item) => item.id} label="Avatars" columns={2} itemHeight={104}
-          renderItem={(avatar) => (
-            <SelectableCard key={avatar.id} label={`${avatar.label} avatar`} selected={avatar.id === avatarId}
-              disabled={busy !== null} onPress={() => { setDraftAvatar(avatar.id); setNotice(''); }} style={styles.avatarChoice}>
-              <IconSlot name={avatar.icon} size="small" />
-              <AppText variant="label">{avatar.label}</AppText>
-            </SelectableCard>
-          )} />
-      </> },
-      { id: 'account', label: 'Account', content: <AccountCard /> },
-      { id: 'preferences', label: 'Preferences', content: <>
-        <PagedItems items={[
-          { key: 'soundEnabled', label: 'Sound effects', description: 'Future audio only. This prototype is silent.' },
-          { key: 'reducedMotion', label: 'Reduce motion', description: 'Disable combat motion. System reduction always takes priority.' },
-        ] as const} keyExtractor={(item) => item.key} label="Preferences" itemHeight={130}
-          renderItem={(item) => <Preference label={item.label} description={item.description}
-            value={player.settings[item.key]} disabled={busy !== null} onPress={() => void savePreference(item.key)} />} />
-        {busy === 'preference' ? <LoadingState label="Saving preference..." /> : null}
-        <AppText variant="caption" tone="secondary">Preferences save immediately.</AppText>
-      </> },
-      ] : undefined}
-    >
-      <PlayerDataNotice />
-      {notice ? <AppText accessibilityLiveRegion="polite">{notice}</AppText> : null}
-    </Screen>
-  );
-}
+  return <WorldScene title="Settings" utilities={false} onBack={leave} backLabel="Back"
+    footer={tab === 'profile' && player.status === 'ready' ? <SceneAction label="Save profile" icon="equip"
+      disabled={!changed || problem !== null || busy !== null} loading={busy === 'profile'} onPress={saveProfile} /> : null}>
+    <SceneTabs label="Settings sections" tabs={TABS} selected={tab} onSelect={(next) => { setTab(next); setNotice(null); }} />
+    <View testID={`settings-${tab}`} style={styles.panel}>
+      {tab === 'profile' ? <>
+        <View style={styles.identity}>
+          <PlayerAvatar username={username} avatarId={avatarId} appearance="volt" />
+          <View style={styles.identityCopy}>
+            <AppText numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.name}>{normalizeUsername(username) || 'Your name'}</AppText>
+            <SceneText muted>{changed ? 'Not saved yet' : 'How opponents see you'}</SceneText>
+          </View>
+        </View>
 
-const PROVIDER_LABELS: Record<string, string> = { guest: 'This device', google: 'Google', apple: 'Apple' };
+        <View style={styles.group}>
+          <SettingsHeading nativeID="player-name-label">Player name</SettingsHeading>
+          <TextInput accessibilityLabel="Player name" accessibilityHint="Between 2 and 24 characters. Use Save profile to apply changes."
+            value={username} onChangeText={(value) => { setDraftName(value); setNotice(null); }}
+            editable={busy === null} maxLength={24} autoCorrect={false} autoCapitalize="words" returnKeyType="done"
+            selectionColor={worldColors.acid} style={styles.input} />
+          {problem ? <SettingsNotice problem>{problem}</SettingsNotice> : <SceneText muted style={styles.hint}>2 to 24 characters</SceneText>}
+        </View>
 
-/** The online account behind this install: link Apple/Google, switch accounts, or delete it. */
-function AccountCard() {
-  const account = useAccountStore();
-  const testTools = useTestTools();
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const connecting = account.status === 'connecting' || account.status === 'idle';
-  const online = account.status === 'online' && account.user !== null;
-  const linkable = account.available.filter((provider) => !account.providers.includes(provider));
-  const linked = account.providers.filter((provider) => provider !== 'guest');
-  return <Card title="Online account" style={styles.page}>
-    {account.user ? <>
-      <AppText testID="account-username" variant="heading">{account.user.username}</AppText>
-      <AppText tone="secondary">{linked.length
-        ? `Signed in with ${linked.map((provider) => PROVIDER_LABELS[provider] ?? provider).join(' and ')}`
-        : 'Guest account on this device. Link Apple or Google to keep it if you change phones.'}</AppText>
-    </> : null}
-    <AppText testID="account-status" accessibilityLiveRegion="polite" tone={online ? 'accent' : 'secondary'}>
-      {online ? 'Connected' : connecting ? 'Connecting...' : account.error}
-    </AppText>
-    {account.status === 'offline' || account.status === 'error'
-      ? <Button label="Retry connection" variant="secondary" onPress={() => void account.connect()} /> : null}
-
-    {account.conflict ? <View testID="account-conflict" style={styles.notice}>
-      <AppText accessibilityRole="alert">
-        {`That account is already used by ${account.conflict.existingUsername ?? 'another player'}. Switch to it? This device's guest progress stays with the guest.`}
-      </AppText>
-      <View style={styles.row}>
-        <Button label={`Switch to ${account.conflict.existingUsername ?? 'that account'}`} loading={account.busy}
-          onPress={() => void account.switchAccount()} />
-        <Button label="Cancel" variant="secondary" disabled={account.busy} onPress={account.cancelSwitch} />
-      </View>
-    </View> : null}
-
-    {online && !account.conflict && linkable.includes('apple') ? <AppleAuthentication.AppleAuthenticationButton
-      testID="link-apple" buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-      buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE} cornerRadius={radii.medium}
-      style={styles.appleButton} onPress={() => void account.signInWith('apple')} /> : null}
-    {online && !account.conflict && linkable.includes('google')
-      ? <Button label="Link Google account" variant="secondary" loading={account.busy} onPress={() => void account.signInWith('google')} />
-      : null}
-    {online && account.error ? <AppText accessibilityRole="alert">{account.error}</AppText> : null}
-    {testTools && online ? <SampleMatch /> : null}
-
-    {online && !confirmDelete ? <Button label="Delete account" variant="secondary" disabled={account.busy}
-      onPress={() => setConfirmDelete(true)} /> : null}
-    {online && confirmDelete ? <View testID="account-delete-confirm" style={styles.notice}>
-      <AppText accessibilityRole="alert">
-        Delete your online account? This removes the account, its Apple and Google sign-in links and its match
-        history. It cannot be undone.
-      </AppText>
-      <View style={styles.row}>
-        <Button label="Delete permanently" loading={account.busy}
-          onPress={async () => { if (await account.deleteAccount()) setConfirmDelete(false); }} />
-        <Button label="Keep account" variant="secondary" disabled={account.busy} onPress={() => setConfirmDelete(false)} />
-      </View>
-    </View> : null}
-    <AppText testID="running-code" variant="caption" tone="secondary">{runningCodeLabel()}</AppText>
-  </Card>;
-}
-
-/**
- * Development builds, and builds on a non-production server (useTestTools): until online matches exist (Phase 7), this asks the
- * staging server for a finished match against a bot with real rewards, so XP, coins, chests and
- * Career can be tried. The production server refuses it.
- */
-function SampleMatch() {
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  return <View testID="sample-match" style={styles.notice}>
-    <AppText variant="caption" tone="secondary">Testing: rewards before online matches</AppText>
-    <Button label="Add a test match win" variant="secondary" loading={busy} onPress={async () => {
-      setBusy(true);
-      setMessage('');
-      try {
-        const { match } = await grantSampleMatch('win');
-        await usePlayerStore.getState().refresh();
-        setMessage(`Test win saved: +${match.xp} XP, +${match.coins} coins and a chest in the Vault.`);
-      } catch (error) {
-        setMessage(error instanceof Error ? error.message : 'The server did not add a test match.');
-      } finally {
-        setBusy(false);
-      }
-    }} />
-    {message ? <AppText accessibilityLiveRegion="polite">{message}</AppText> : null}
-  </View>;
-}
-
-function Preference({ label, description, value, disabled, onPress }: {
-  label: string; description: string; value: boolean; disabled: boolean; onPress: () => void;
-}) {
-  return (
-    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={description}
-      accessibilityState={{ checked: value, disabled }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.preference, pressed && !disabled && styles.pressed]}>
-      <View style={styles.preferenceText}>
-        <AppText variant="label">{label}</AppText>
-        <AppText variant="caption" tone="secondary">{description}</AppText>
-      </View>
-      <AppText variant="label" tone="accent">{value ? 'On' : 'Off'}</AppText>
-      <IconSlot name={value ? 'checkmark-circle' : 'ellipse-outline'} size="small" />
-    </Pressable>
-  );
+        <View style={styles.group}>
+          <SettingsHeading>Avatar</SettingsHeading>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Avatars" style={styles.avatars}>
+            {PLAYER_AVATARS.map((avatar) => {
+              const selected = avatar.id === avatarId;
+              return <Pressable key={avatar.id} accessibilityRole="radio" accessibilityLabel={`${avatar.label} avatar`}
+                accessibilityState={{ checked: selected, disabled: busy !== null }} disabled={busy !== null}
+                onPress={() => { setDraftAvatar(avatar.id); setNotice(null); }}
+                style={({ pressed }) => [styles.avatar, selected && styles.avatarSelected, pressed && styles.pressed]}>
+                <Ionicons name={avatar.icon} size={26} color={selected ? worldColors.ink : worldColors.acid} />
+                <AppText allowFontScaling={false} style={[styles.avatarLabel, selected && styles.avatarLabelSelected]}>{avatar.label.toUpperCase()}</AppText>
+              </Pressable>;
+            })}
+          </View>
+        </View>
+      </> : tab === 'account' ? <AccountPanel /> : <>
+        {PREFERENCES.map((item) => <ToggleRow key={item.key} label={item.label} description={item.description}
+          value={player.settings[item.key]} disabled={busy !== null} onPress={() => void togglePreference(item.key)} />)}
+        <SceneText muted style={styles.hint}>Preferences save straight away and stay on this phone.</SceneText>
+      </>}
+      {notice?.tab === tab ? <SettingsNotice>{notice.text}</SettingsNotice> : null}
+    </View>
+  </WorldScene>;
 }
 
 const styles = StyleSheet.create({
+  panel: { flex: 1, minHeight: 0, gap: 18 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  identityCopy: { flex: 1, minWidth: 0 },
+  name: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 30, lineHeight: 33 },
+  group: { gap: 8 },
   input: {
-    minHeight: layout.touchTarget, color: colors.text, backgroundColor: colors.background,
-    borderColor: colors.textSecondary, borderWidth: 1, borderRadius: radii.medium,
-    padding: spacing.small, fontSize: typography.body,
+    minHeight: 52, paddingHorizontal: 14, color: worldColors.paper, fontSize: 17,
+    backgroundColor: '#10131AEE', borderWidth: 1, borderColor: '#677183', borderLeftWidth: 3, borderLeftColor: worldColors.pink,
   },
-  avatars: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small },
-  avatarChoice: { minWidth: 0 },
-  page: { flex: 1, minHeight: 0, gap: spacing.small, padding: spacing.small, justifyContent: 'space-evenly' },
-  preference: { minHeight: layout.touchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.small, paddingVertical: spacing.small },
-  preferenceText: { flex: 1, minWidth: 0, gap: spacing.xsmall },
-  pressed: { opacity: 0.8 },
-  notice: { gap: spacing.small, padding: spacing.small, borderRadius: radii.medium, borderWidth: 1, borderColor: colors.border },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small },
-  appleButton: { height: layout.touchTarget, width: '100%' },
+  hint: { fontSize: 12, lineHeight: 17 },
+  avatars: { flexDirection: 'row', gap: 8 },
+  avatar: {
+    flex: 1, minHeight: 76, alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: '#10131ADD', borderWidth: 1, borderColor: '#677183',
+  },
+  avatarSelected: { backgroundColor: worldColors.acid, borderColor: worldColors.acid },
+  avatarLabel: { color: worldColors.paper, fontFamily: volt.font.technical, fontSize: 9, letterSpacing: 0.5 },
+  avatarLabelSelected: { color: worldColors.ink },
+  pressed: { transform: [{ translateY: 2 }], opacity: 0.85 },
 });

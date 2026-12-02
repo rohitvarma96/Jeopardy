@@ -130,8 +130,9 @@ back to Arena on direct entry.
 - Arena and Profile retain the two-tab bottom navigation.
 - Setup pins its primary action and exposes Back/Leave match at the bottom;
   leaving clears setup rather than bypassing ownership or prerequisites.
-- Profile has Player, Statistics and History sections. Settings separates Name,
-  Avatar and Preferences while preserving unsaved identity edits between panels.
+- Profile has Player, Statistics and History sections. Settings is a scene with a
+  back arrow and three tabs (Profile, Account, Preferences), each one fixed panel;
+  unsaved profile edits survive switching tabs. Career and Settings share `SceneTabs`.
 - Categories, fighters, powers, history and statistics are paged collections,
   not hidden/clipped long lists. Loadout includes a separate readable power guide.
 - Results separate outcome, final scores/HP, each side's statistics and rewards.
@@ -140,7 +141,8 @@ back to Arena on direct entry.
 - The design and combat labs use the same fixed/paged controls. No screen imports
   a `ScrollView` or `FlatList`.
 - The existing context-specific Back, cancel, retry and save-error behaviors stay
-  explicit. Keyboard avoidance remains active for identity editing.
+  explicit. The player-name field sits at the top of Settings, Profile, so the
+  keyboard never covers it.
 
 ## Focused checks
 

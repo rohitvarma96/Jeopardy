@@ -173,7 +173,8 @@ describe('account deletion', () => {
     await store().connect();
     await store().playAsGuest();
     await render(<Settings />);
-    while (!screen.queryByText('Online account')) await fireEvent.press(screen.getByRole('button', { name: 'Next section' }));
+    expect(screen.queryByTestId('account-username')).toBeNull();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Account' }));
     expect(screen.getByTestId('account-username').props.children).toBe(store().user!.username);
     await act(async () => { await fireEvent.press(screen.getByRole('button', { name: 'Continue with Apple' })); });
     expect(store().providers).toEqual(['guest', 'apple']);

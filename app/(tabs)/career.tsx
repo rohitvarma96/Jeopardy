@@ -13,11 +13,12 @@ import { routes } from '../../src/navigation/routes';
 import { volt } from '../../src/theme';
 import { AppText } from '../../src/components/ui';
 import { PagedItems } from '../../src/components/ui/PagedItems';
-import { SceneText, SigilButton, worldColors } from '../../src/components/world/SceneControls';
+import { SceneTabs, SceneText, SigilButton, worldColors } from '../../src/components/world/SceneControls';
 import { WorldScene } from '../../src/components/world/WorldScene';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
 
 type CareerSection = 'progress' | 'record' | 'milestones';
+const SECTIONS = (['progress', 'record', 'milestones'] as const).map((id) => ({ id, label: id }));
 const resultWord = (winner: 'player' | 'opponent' | null) => winner === 'player' ? 'Victory' : winner === null ? 'Draw' : 'Defeat';
 
 export default function Career() {
@@ -60,13 +61,7 @@ export default function Career() {
     return { opacity: p, transform: [{ scale: 1.25 - p * .25 }, { rotate: '-2deg' }] };
   });
   return <WorldScene title="Career" tab>
-    <View accessibilityRole="tablist" accessibilityLabel="Career sections" style={styles.sections}>
-      {(['progress', 'record', 'milestones'] as const).map((id) => <Pressable key={id} accessibilityRole="tab"
-        accessibilityLabel={id} accessibilityState={{ selected: section === id }} onPress={() => setSection(id)}
-        style={[styles.section, section === id && styles.activeSection]}>
-        <AppText allowFontScaling={false} style={styles.sectionText}>{id.toUpperCase()}</AppText>
-      </Pressable>)}
-    </View>
+    <SceneTabs label="Career sections" tabs={SECTIONS} selected={section} onSelect={setSection} />
     {player.status === 'ready' ? section === 'progress' ? <View style={styles.progress}>
       <View style={styles.identity}>
         <Animated.View style={[styles.medallion, medallion]}><AppText style={styles.level}>{level}</AppText><AppText style={styles.levelLabel}>{leveled ? 'LEVEL UP' : 'LEVEL'}</AppText></Animated.View>
@@ -117,10 +112,6 @@ export default function Career() {
   </WorldScene>;
 }
 const styles = StyleSheet.create({
-  sections: { flexDirection: 'row', gap: 5, marginBottom: 12 },
-  section: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, borderBottomColor: '#677183', backgroundColor: '#10131ACC' },
-  activeSection: { borderBottomColor: worldColors.pink, backgroundColor: '#FF287B22' },
-  sectionText: { color: worldColors.paper, fontSize: 9, fontFamily: volt.font.technical },
   progress: { flex: 1, minHeight: 0, justifyContent: 'space-evenly', gap: 6 },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   identityCopy: { flex: 1, minWidth: 0 },

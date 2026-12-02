@@ -13,6 +13,19 @@ export function SceneText({ children, muted = false, style }: {
   return <AppText style={[{ color: muted ? worldColors.muted : worldColors.paper, fontSize: 13, lineHeight: 19 }, style]}>{children}</AppText>;
 }
 
+/** Section tabs under a scene's title (Career, Settings): every section in view, the current one marked. */
+export function SceneTabs<T extends string>({ label, tabs, selected, onSelect }: {
+  label: string; tabs: readonly { id: T; label: string }[]; selected: T; onSelect: (id: T) => void;
+}) {
+  return <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.tabs}>
+    {tabs.map((tab) => <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label}
+      accessibilityState={{ selected: selected === tab.id }} onPress={() => onSelect(tab.id)}
+      style={({ pressed }) => [styles.tab, selected === tab.id && styles.activeTab, pressed && styles.pressed]}>
+      <AppText allowFontScaling={false} style={[styles.tabText, selected === tab.id && styles.activeTabText]}>{tab.label.toUpperCase()}</AppText>
+    </Pressable>)}
+  </View>;
+}
+
 export function SigilButton({ icon, label, onPress, disabled = false, selected = false, badge, size = 48 }: {
   icon: WorldIconName; label: string; onPress: () => void; disabled?: boolean;
   selected?: boolean; badge?: number; size?: number;
@@ -93,6 +106,11 @@ export function SceneAction({ label, accessibilityLabel = label, icon = 'deploy'
 }
 
 const styles = StyleSheet.create({
+  tabs: { flexDirection: 'row', gap: 5, marginBottom: 12 },
+  tab: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, borderBottomColor: '#677183', backgroundColor: '#10131ACC' },
+  activeTab: { borderBottomColor: worldColors.pink, backgroundColor: '#FF287B22' },
+  tabText: { color: worldColors.muted, fontSize: 10, letterSpacing: 0.6, fontFamily: volt.font.technical },
+  activeTabText: { color: worldColors.paper },
   sigil: { position: 'relative', alignItems: 'center', justifyContent: 'center', backgroundColor: '#10131ACA', borderWidth: 1, borderColor: '#677183' },
   selected: { backgroundColor: worldColors.acid, borderColor: worldColors.acid },
   focused: { borderWidth: 2, borderColor: worldColors.paper },
