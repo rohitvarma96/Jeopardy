@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { getFighter } from '../../src/data/fighters';
 import { preparationError } from '../../src/features/loadout/preparation';
 import { useMatchSetupStore } from '../../src/features/match-setup/store';
+import { accountSummary, useAccountStore } from '../../src/store/account-store';
 import { usePlayerStore } from '../../src/store/player-store';
 import { routes } from '../../src/navigation/routes';
 import { volt } from '../../src/theme';
@@ -18,6 +19,7 @@ import { WorldScene } from '../../src/components/world/WorldScene';
 export default function Arena() {
   const router = useRouter();
   const player = usePlayerStore();
+  const account = useAccountStore();
   const { width, height, fontScale } = useWindowDimensions();
   const [modes, setModes] = useState(false);
   const performance = useRef<BrawlerPerformanceHandle>(null);
@@ -27,6 +29,9 @@ export default function Arena() {
   const wide = width >= 850 && fontScale < 1.5;
   const pending = player.matches.filter((match) => match.capsule && !match.capsule.opened).length;
   const problem = preparationError(player);
+  // Who is playing, and whether the account is connected: always visible on the Arena.
+  const name = account.user?.username ?? player.profile.username;
+  const summary = accountSummary(account);
   const deploy = () => {
     if (problem) return;
     performance.current?.ready();
@@ -44,10 +49,15 @@ export default function Arena() {
   </View> : undefined}>
     {ready ? <>
       <View style={styles.identity}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Open Career" onPress={() => router.navigate(routes.career)} style={styles.player}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Open Career. Playing as ${name}, ${summary.text.toLowerCase()}`}
+          onPress={() => router.navigate(routes.career)} style={styles.player}>
           <View accessible accessibilityLabel={`Level ${player.profile.level}`} style={styles.crest}><AppText style={styles.level}>{player.profile.level}</AppText></View>
           <View style={styles.playerCopy}>
-            <SceneText>{player.profile.username}</SceneText>
+            <AppText testID="arena-player-name" numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.playerName}>{name}</AppText>
+            <View style={styles.statusRow}>
+              <View style={[styles.statusDot, styles[summary.tone]]} />
+              <AppText testID="arena-account-status" allowFontScaling={false} style={styles.status}>{summary.text}</AppText>
+            </View>
             <AppText allowFontScaling={false} style={styles.micro}>{player.profile.xp} / {player.profile.xpForNextLevel} XP</AppText>
             <View accessible accessibilityRole="progressbar" accessibilityLabel={`XP to level ${player.profile.level + 1}`}
               accessibilityValue={{ min: 0, max: player.profile.xpForNextLevel, now: player.profile.xp }} style={styles.xpTrack}>
@@ -90,7 +100,7 @@ export default function Arena() {
         </View>
       </View>
       <AppText allowFontScaling={false} style={styles.local}>SAVED TO YOUR ACCOUNT / {player.profile.rank.toUpperCase()}</AppText>
-    </> : <View style={styles.loading}><SceneText>Your Brawler appears when local data is ready.</SceneText></View>}
+    </> : <View style={styles.loading}><SceneText>Your Brawler appears when your progress loads.</SceneText></View>}
     {modes ? <WorldOverlay title="Game modes" onClose={() => setModes(false)}>
       <WorldIcon name="arena" size={56} color={worldColors.acid} />
       <AppText style={styles.overlayTitle}>AI DUEL</AppText>
@@ -106,7 +116,14 @@ const styles = StyleSheet.create({
   player: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
   crest: { width: 38, height: 44, backgroundColor: worldColors.paper, borderBottomWidth: 5, borderBottomColor: worldColors.pink, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-4deg' }] },
   level: { fontFamily: volt.font.display, fontSize: 27, lineHeight: 30, color: worldColors.ink },
-  playerCopy: { flex: 1, maxWidth: 230, gap: 2 },
+  playerCopy: { flex: 1, maxWidth: 260, gap: 2 },
+  playerName: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 22, lineHeight: 24 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
+  online: { backgroundColor: worldColors.acid },
+  connecting: { backgroundColor: worldColors.muted },
+  offline: { backgroundColor: worldColors.pink },
+  status: { color: worldColors.paper, fontFamily: volt.font.technical, fontSize: 9, lineHeight: 13, letterSpacing: 0.8 },
   micro: { color: worldColors.muted, fontFamily: volt.font.technical, fontSize: 8, lineHeight: 13, letterSpacing: 0.6 },
   xpTrack: { backgroundColor: '#050A13', height: 3, width: '100%' },
   xp: { backgroundColor: worldColors.acid, height: 3 },

@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react-native';
 
 import Arena from '../app/(tabs)/arena';
 import { usePlayerStore } from '../src/store/player-store';
+import { accountSummary, useAccountStore } from '../src/store/account-store';
 import { onlineProgression } from './fake-api';
 
 jest.mock('expo-router', () => {
@@ -44,4 +45,23 @@ test('an unreadable device copy never blocks play: the starter kit deploys and t
   await render(<Arena />);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.getByRole('button', { name: 'Duel', disabled: false })).toBeTruthy();
+});
+
+test('the Arena always shows who is playing and whether the account is connected', async () => {
+  await onlineProgression();
+  const app = await render(<Arena />);
+  const username = useAccountStore.getState().user!.username;
+  expect(screen.getByTestId('arena-player-name').props.children).toBe(username);
+  expect(screen.getByTestId('arena-account-status').props.children).toBe('GUEST · ONLINE');
+  await app.unmount();
+  // No server: the guest plays Practice offline, and the Arena says so.
+  useAccountStore.setState({ status: 'offline' });
+  await render(<Arena />);
+  expect(screen.getByTestId('arena-account-status').props.children).toBe('OFFLINE · PRACTICE STILL WORKS');
+});
+
+test('a linked Apple or Google account shows instead of GUEST', () => {
+  expect(accountSummary({ status: 'online', providers: ['guest', 'apple'] }).text).toBe('APPLE · ONLINE');
+  expect(accountSummary({ status: 'online', providers: ['google'] }).text).toBe('GOOGLE · ONLINE');
+  expect(accountSummary({ status: 'connecting', providers: [] })).toMatchObject({ text: 'CONNECTING…', tone: 'connecting' });
 });

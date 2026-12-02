@@ -37,6 +37,21 @@ type AccountStore = {
   deleteAccount: () => Promise<boolean>;
 };
 
+/**
+ * A short account line for the Arena: how the account is held (GUEST, or the linked providers) and
+ * whether it is connected. `tone` drives the status dot.
+ */
+export function accountSummary(account: Pick<AccountStore, 'status' | 'providers'>) {
+  if (account.status === 'online') {
+    const linked = account.providers.filter((provider): provider is ProviderId => provider === 'apple' || provider === 'google');
+    const kind = linked.length ? linked.map((provider) => PROVIDER_NAMES[provider].toUpperCase()).join(' + ') : 'GUEST';
+    return { text: `${kind} · ONLINE`, tone: 'online' as const };
+  }
+  if (account.status === 'offline' || account.status === 'error') return { text: 'OFFLINE · PRACTICE STILL WORKS', tone: 'offline' as const };
+  if (account.status === 'welcome') return { text: 'NOT SIGNED IN', tone: 'offline' as const };
+  return { text: 'CONNECTING…', tone: 'connecting' as const };
+}
+
 let pending: Promise<void> | null = null;
 
 const messageOf = (error: unknown, fallback: string) => isNetworkError(error)
