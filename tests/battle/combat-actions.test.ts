@@ -11,15 +11,24 @@ import reference from '../../src/components/fighters/combat/reference.json';
 import { COMBAT_ROSTER } from '../../src/components/fighters/combat/roster';
 import { COLLECTIBLES } from '../../src/data/collectibles';
 import { FIGHTERS, isFighterId } from '../../src/data/fighters';
-import { ATTACK_LEAD_MS } from '../../src/components/battle/combatQueue';
+import { ATTACK_LEAD_MS, RECOIL_GAP_MS } from '../../src/components/battle/combatQueue';
+import { stageFrame } from '../../src/components/battle/choreography';
+import { BLOCK_CONTACT_MS, isMove, moveBeats, PREVIEW_ACTIONS } from '../../src/components/battle/moves';
 import { SIDES } from '../../src/game/battle';
 import { KO_END_MS } from '../../src/components/battle/signature-motion';
 
 const ids = FIGHTERS.map((fighter) => fighter.id);
-/** One exchange stays short, so own-pace strikes rarely back up the queue. */
+/** One move and its reaction stay short, so own-pace strikes rarely back up the queue. */
 const EXCHANGE_BUDGET_MS = 2200;
-/** Two back-to-back strikes, the heaviest case, still fit the former reveal-plus-hold budget. */
-const TWO_STRIKE_BUDGET_MS = 3200;
+/** Both sides' moves, one after the other. */
+const TWO_MOVE_BUDGET_MS = 3800;
+/**
+ * A move and then a finisher: the full signature cut (up to 2.35 s to contact) and its knockout.
+ * Only the match's last blow is a finisher, so this never backs up a question.
+ */
+const FINISHER_BUDGET_MS = 5100;
+/** The attack lead, a signature, and then the finishing blow with its knockout: the heaviest case. */
+const TWO_STRIKE_BUDGET_MS = 5300;
 
 test('six complete designs have different silhouettes, weapons and elemental palettes', () => {
   expect(ids).toHaveLength(6);
@@ -81,26 +90,29 @@ describe.each(ids)('%s action library', (id) => {
   });
 });
 
-test('all 36 character pairings compose every combination of six independent actions', () => {
+test('all 36 character pairings compose every combination of the atelier actions', () => {
+  const context = { reach: { punch: 180, kick: 180 }, scale: .44 };
   for (const player of ids) for (const opponent of ids) {
-    for (const left of COMBAT_ACTIONS) for (const right of COMBAT_ACTIONS) {
+    for (const left of PREVIEW_ACTIONS) for (const right of PREVIEW_ACTIONS) {
       const presentation = actionPresentation({ player, opponent }, { player: left, opponent: right }, 1);
-      for (const side of SIDES) {
-        expect(sampleTimeline(presentation.fighters[side], presentation.commands[side], 500).every(Number.isFinite)).toBe(true);
+      for (const side of SIDES) for (const time of [0, 300, 700, 1300]) {
+        const frame = stageFrame(presentation.fighters[side], presentation.commands[side], time, 0, context, true, presentation.defeats[side]);
+        expect([...Object.values(frame.pose.angles), ...Object.values(frame.body)].every(Number.isFinite)).toBe(true);
       }
-      expect(presentation.endMs).toBeLessThan(EXCHANGE_BUDGET_MS);
+      expect(presentation.endMs).toBeLessThan(left === 'finisher' || right === 'finisher' ? FINISHER_BUDGET_MS
+        : isMove(left) && isMove(right) ? TWO_MOVE_BUDGET_MS : EXCHANGE_BUDGET_MS);
+      // A finisher always knocks its rival out, and a knocked-out side never strikes back.
+      if (left === 'finisher') expect(presentation.cues.map((cue) => cue.attacker)).toEqual(['player']);
+      if (left === 'finisher' || right === 'finisher') expect(Object.keys(presentation.defeats)).toHaveLength(1);
       for (const cue of presentation.cues) {
-        expect(cue.contactMs).toBe(cue.delayMs + actionContact(presentation.fighters[cue.attacker], cue.action));
-        if (cue.blocked) {
-          expect(presentation.commands[cue.target][0].atMs +
-            actionContact(presentation.fighters[cue.target], 'block')).toBe(cue.contactMs);
-        }
+        expect(cue.contactMs).toBe(cue.delayMs + moveBeats(presentation.fighters[cue.attacker], cue.move).contact);
+        if (cue.blocked) expect(presentation.commands[cue.target][0]).toEqual({ action: 'block', atMs: cue.contactMs - BLOCK_CONTACT_MS });
       }
     }
   }
 });
 
-test('two queued specials, reactions, particles and damage labels stay inside the two-strike budget for every pairing', () => {
+test('a signature then a finisher, reactions, particles and damage labels stay inside the two-strike budget for every pairing', () => {
   const base = ANIMATION_PREVIEWS[1].view;
   const event = base.events[0];
   const hit = event.hit!;
@@ -115,11 +127,12 @@ test('two queued specials, reactions, particles and damage labels stay inside th
     };
     const before = JSON.stringify(view);
     const presentation = battlePresentation(view);
-    expect(presentation.cues.map((cue) => cue.action)).toEqual(['special', 'special']);
+    expect(presentation.cues.map((cue) => cue.move)).toEqual(['signature', 'finisher']);
     expect(presentation.cues[0].contactMs).toBeGreaterThanOrEqual(ATTACK_LEAD_MS);
     expect(presentation.endMs).toBeLessThan(TWO_STRIKE_BUDGET_MS);
     expect(presentation.defeats.player).toBe(presentation.cues[1].contactMs);
     expect(presentation.commands.player.some(command => command.action === 'fall')).toBe(false);
+    expect(presentation.cues[1].delayMs).toBe(presentation.cues[0].contactMs + presentation.cues[0].hitStopMs + RECOIL_GAP_MS);
     expect(JSON.stringify(view)).toBe(before);
   }
 });

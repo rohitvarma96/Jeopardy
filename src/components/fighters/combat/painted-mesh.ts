@@ -16,7 +16,18 @@ export type PaintedMesh = {
   bind: Point[]; textures: Point[]; indices: number[];
   weights: Weight[][]; bones: Bone[]; rest: HumanPose;
   support: Point;
+  /** `indices` without the front leg's triangles. */
+  body: number[];
+  /**
+   * The front leg as its own layer, so a kick can swing it further than the painting bends (see
+   * `swingLeg`). `vertices` are mesh vertex ids; `indices` and `textures` are local to the layer.
+   */
+  leg: { vertices: number[]; indices: number[]; textures: Point[] };
 };
+
+const FRONT_LEG: readonly HumanJoint[] = ['frontThigh', 'frontShin', 'frontFoot'];
+const BACK_LEG: readonly HumanJoint[] = ['backThigh', 'backShin', 'backFoot'];
+const ARMS: readonly HumanJoint[] = ['backArm', 'backForearm', 'backHand', 'frontArm', 'frontForearm', 'frontHand'];
 
 /** Source-specific anatomy in normalized coordinates of the actual selection paintings. */
 export const PAINTED_ANATOMY: Record<FighterId, Anatomy> = {
@@ -69,6 +80,15 @@ export const PAINTED_ANATOMY: Record<FighterId, Anatomy> = {
   },
 };
 
+/** Passes of neighbour averaging over the free skin weights. */
+const SKIN_SMOOTHING = 16;
+/** The most each joint turns from the painting (radians), approached softly. */
+export const JOINT_CAPS: Record<HumanJoint, number> = {
+  torso: .35, head: .3,
+  backArm: .5, backForearm: .6, backHand: .9, frontArm: .55, frontForearm: .6, frontHand: .9,
+  backThigh: .5, backShin: .6, backFoot: .6, frontThigh: .8, frontShin: .7, frontFoot: .6,
+};
+
 function distance(point: Point, from: Point, to: Point) {
   const dx = to.x - from.x, dy = to.y - from.y;
   const t = Math.max(0, Math.min(1, ((point.x - from.x) * dx + (point.y - from.y) * dy) / Math.max(1, dx * dx + dy * dy)));
@@ -101,39 +121,90 @@ export function createPaintedMesh(fighterId: FighterId, imageWidth: number, imag
   if (mask.width !== imageWidth || mask.height !== imageHeight) throw new Error('Painted source dimensions changed. Rebuild painted coverage.');
   const { columns, rows } = mask;
   const visible = new Set(mask.cells);
-  const bind: Point[] = [], textures: Point[] = [], indices: number[] = [], weights: Weight[][] = [];
+  const bind: Point[] = [], textures: Point[] = [], indices: number[] = [];
+  const count = bones.length, stride = columns + 1;
+  const dense = new Float64Array((rows + 1) * stride * count);
+  /** Vertices held rigid to one bone: the face, a held prop and the torso core. */
+  const pinned = new Uint8Array((rows + 1) * stride);
   for (let row = 0; row <= rows; row++) {
     for (let column = 0; column <= columns; column++) {
-      const x = column / columns, y = row / rows, vertex = point([x, y]);
+      const x = column / columns, y = row / rows, vertex = point([x, y]), index = row * stride + column;
       const torsoProgress = Math.max(0, Math.min(1, (y - anatomy.neck[1]) / (anatomy.hip[1] - anatomy.neck[1])));
       const torsoLeft = (anatomy.backArm[0][0] + .09) * (1 - torsoProgress) + (anatomy.backLeg[0][0] - .10) * torsoProgress;
       const torsoRight = (anatomy.frontArm[0][0] - .09) * (1 - torsoProgress) + (anatomy.frontLeg[0][0] + .10) * torsoProgress;
       const attached = anatomy.attachment;
       bind.push(vertex);
       textures.push({ x: x * imageWidth, y: y * imageHeight });
+      const rigid = (bone: number) => { dense[index * count + bone] = 1; pinned[index] = 1; };
       // Faces remain one rigid painted piece rather than bending across neighbouring arm weights.
-      if (y <= anatomy.neck[1] && Math.abs(x - anatomy.neck[0]) < .2) {
-        weights.push([{ bone: 1, amount: 1 }]);
-      } else if (attached && x >= attached.bounds[0] && y >= attached.bounds[1] && x <= attached.bounds[2] && y <= attached.bounds[3]) {
-        weights.push([{ bone: bones.findIndex((bone) => bone.joint === attached.joint), amount: 1 }]);
-      } else if (y > anatomy.neck[1] && y < anatomy.hip[1] + .025 && x > torsoLeft && x < torsoRight) {
-        weights.push([{ bone: 0, amount: 1 }]);
-      } else {
+      if (y <= anatomy.neck[1] && Math.abs(x - anatomy.neck[0]) < .2) rigid(1);
+      else if (attached && x >= attached.bounds[0] && y >= attached.bounds[1] && x <= attached.bounds[2] && y <= attached.bounds[3]) {
+        rigid(bones.findIndex((bone) => bone.joint === attached.joint));
+      } else if (y > anatomy.neck[1] && y < anatomy.hip[1] + .025 && x > torsoLeft && x < torsoRight) rigid(0);
+      else {
         const belowHands = y > Math.max(anatomy.backArm[3][1], anatomy.frontArm[3][1], anatomy.hip[1]) + .06;
-        const candidates = bones.map((bone, index) => ({ bone: index, score: distance(vertex, bone.pivot, bone.end) }))
+        const candidates = bones.map((entry, bone) => ({ bone, score: distance(vertex, entry.pivot, entry.end) }))
           .filter((candidate) => !belowHands || candidate.bone === 0 || candidate.bone >= 8)
-          .sort((a, b) => a.score - b.score).slice(0, 2);
+          .sort((a, b) => a.score - b.score).slice(0, 3);
         const scores = candidates.map((candidate) => 1 / (candidate.score + 25) ** 2);
-        const sum = scores[0] + scores[1];
-        weights.push(candidates.map((candidate, index) => ({ bone: candidate.bone, amount: scores[index] / sum })));
+        const sum = scores.reduce((total, score) => total + score, 0);
+        candidates.forEach((candidate, rank) => { dense[index * count + candidate.bone] = scores[rank] / sum; });
       }
       if (row < rows && column < columns && visible.has(row * columns + column)) {
-        const a = row * (columns + 1) + column, b = a + 1, c = a + columns + 1, d = c + 1;
+        const a = row * stride + column, b = a + 1, c = a + stride, d = c + 1;
         indices.push(a, b, c, b, d, c);
       }
     }
   }
-  return { bind, textures, indices, weights, bones, rest: sampleHumanPose('idle', 0, 3000, 0), support: point(anatomy.backLeg[3]) };
+  // Smooth the free weights across neighbouring grid points, so a joint bends a band of paint
+  // instead of shearing it along a seam where the nearest bone changes.
+  let current = dense, next = new Float64Array(dense.length);
+  for (let pass = 0; pass < SKIN_SMOOTHING; pass++) {
+    for (let row = 0; row <= rows; row++) {
+      for (let column = 0; column <= columns; column++) {
+        const index = row * stride + column;
+        if (pinned[index]) {
+          for (let bone = 0; bone < count; bone++) next[index * count + bone] = current[index * count + bone];
+          continue;
+        }
+        const around = [index];
+        if (column > 0) around.push(index - 1);
+        if (column < columns) around.push(index + 1);
+        if (row > 0) around.push(index - stride);
+        if (row < rows) around.push(index + stride);
+        for (let bone = 0; bone < count; bone++) {
+          let total = 0;
+          for (const other of around) total += current[other * count + bone];
+          next[index * count + bone] = total / around.length;
+        }
+      }
+    }
+    [current, next] = [next, current];
+  }
+  const weights: Weight[][] = [];
+  for (let index = 0; index < bind.length; index++) {
+    const ranked = Array.from({ length: count }, (_, bone) => ({ bone, amount: current[index * count + bone] }))
+      .filter((weight) => weight.amount > .01).sort((a, b) => b.amount - a.amount).slice(0, 4);
+    const sum = ranked.reduce((total, weight) => total + weight.amount, 0);
+    weights.push(ranked.map((weight) => ({ bone: weight.bone, amount: weight.amount / sum })));
+  }
+  // The front leg layer: every triangle below the front hip that rides the front leg more than the
+  // back leg or the arms. Its top edge runs through the hip, so swinging it opens only a small notch.
+  const hipY = bones.find((bone) => bone.joint === 'frontThigh')!.pivot.y;
+  const share = (corners: readonly number[], joints: readonly HumanJoint[]) => corners.reduce((total, vertex) =>
+    total + weights[vertex].reduce((sum, weight) => sum + (joints.includes(bones[weight.bone].joint) ? weight.amount : 0), 0), 0);
+  const body: number[] = [], legTriangles: number[] = [];
+  for (let index = 0; index < indices.length; index += 3) {
+    const corners = [indices[index], indices[index + 1], indices[index + 2]];
+    const front = share(corners, FRONT_LEG);
+    const below = corners.reduce((total, vertex) => total + bind[vertex].y, 0) / 3 > hipY;
+    (below && front > share(corners, BACK_LEG) && front > share(corners, ARMS) ? legTriangles : body).push(...corners);
+  }
+  const legVertices = [...new Set(legTriangles)], local = new Map(legVertices.map((vertex, index) => [vertex, index]));
+  return {
+    bind, textures, indices, weights, bones, rest: sampleHumanPose('idle', 0, 3000, 0), support: point(anatomy.backLeg[3]), body,
+    leg: { vertices: legVertices, indices: legTriangles.map((vertex) => local.get(vertex)!), textures: legVertices.map((vertex) => textures[vertex]) },
+  };
 }
 
 function transform(matrix: Matrix, point: Point): Point {
@@ -146,16 +217,9 @@ function paintedTransforms(mesh: PaintedMesh, pose: HumanPose) {
   const matrices: Matrix[] = [];
   for (const bone of mesh.bones) {
     const parent = bone.parent < 0 ? { a: 1, b: 0, c: 0, d: 1, x: 0, y: 0 } : matrices[bone.parent];
-    let delta = pose.angles[bone.joint] - mesh.rest.angles[bone.joint];
-    if (pose.action === 'attack' && (bone.joint === 'frontArm' || bone.joint === 'frontForearm')) {
-      const desired = Math.PI / 2 + pose.angles.torso + pose.angles.frontArm
-        + (bone.joint === 'frontForearm' ? pose.angles.frontForearm : 0);
-      const source = Math.atan2(bone.end.y - bone.pivot.y, bone.end.x - bone.pivot.x);
-      let aimed = desired - source - Math.atan2(parent.b, parent.a);
-      while (aimed > Math.PI) aimed -= Math.PI * 2;
-      while (aimed < -Math.PI) aimed += Math.PI * 2;
-      delta += (aimed - delta) * pose.effort;
-    }
+    // Each joint turns only as far as the painting carries; the rest of a big move is the body's.
+    const cap = JOINT_CAPS[bone.joint], raw = pose.angles[bone.joint] - mesh.rest.angles[bone.joint];
+    const delta = cap * Math.tanh(raw / cap);
     const cos = Math.cos(delta), sin = Math.sin(delta);
     const a = parent.a * cos + parent.c * sin, b = parent.b * cos + parent.d * sin;
     const c = parent.c * cos - parent.a * sin, d = parent.d * cos - parent.b * sin;
@@ -170,17 +234,55 @@ function paintedTransforms(mesh: PaintedMesh, pose: HumanPose) {
   return { matrices, collapse, correctionX, correctionY };
 }
 
-export function paintedAnchor(mesh: PaintedMesh, pose: HumanPose, joint: HumanJoint, along = 1): Point {
+/** `point` turned by `angle` about `about` (negative swings a leg forward and up, like the joints). */
+function turned(point: Point, about: Point, angle: number): Point {
+  'worklet';
+  const cos = Math.cos(angle), sin = Math.sin(angle), x = point.x - about.x, y = point.y - about.y;
+  return { x: about.x + x * cos - y * sin, y: about.y + x * sin + y * cos };
+}
+
+/**
+ * Where a point of the painting (bind space) is drawn when it rides `joint`, e.g. a held prop. A
+ * front-leg joint also follows the leg layer's `swing` (see `swingLeg`).
+ */
+export function paintedPoint(mesh: PaintedMesh, pose: HumanPose, joint: HumanJoint, bindPoint: Point, swing = 0): Point {
   'worklet';
   const index = mesh.bones.findIndex(bone => bone.joint === joint);
   if (index < 0) throw new Error(`Missing painted joint: ${joint}`);
-  const bone = mesh.bones[index];
   const { matrices, correctionX, correctionY } = paintedTransforms(mesh, pose);
-  const point = transform(matrices[index], {
+  const drawn = (bone: number, at: Point) => {
+    const point = transform(matrices[bone], at);
+    return { x: point.x + pose.x + correctionX, y: point.y + pose.y + correctionY };
+  };
+  const point = drawn(index, bindPoint);
+  if (!swing || !FRONT_LEG.includes(joint)) return point;
+  const thigh = mesh.bones.findIndex(bone => bone.joint === 'frontThigh');
+  return turned(point, drawn(thigh, mesh.bones[thigh].pivot), swing);
+}
+
+export function paintedAnchor(mesh: PaintedMesh, pose: HumanPose, joint: HumanJoint, along = 1, swing = 0): Point {
+  'worklet';
+  const bone = mesh.bones.find(entry => entry.joint === joint);
+  if (!bone) throw new Error(`Missing painted joint: ${joint}`);
+  return paintedPoint(mesh, pose, joint, {
     x: bone.pivot.x + (bone.end.x - bone.pivot.x) * along,
     y: bone.pivot.y + (bone.end.y - bone.pivot.y) * along,
-  });
-  return { x: point.x + pose.x + correctionX, y: point.y + pose.y + correctionY };
+  }, swing);
+}
+
+/**
+ * The front leg layer's vertices (in `mesh.leg` order): the deformed painting `vertices`, turned a
+ * further `swing` radians about the front hip. The painting bends a joint only so far before the
+ * paint tears (JOINT_CAPS); a kick swings the whole leg past that as one rigid piece instead. With no
+ * swing the layer sits exactly on the painting.
+ */
+export function swingLeg(mesh: PaintedMesh, pose: HumanPose, vertices: readonly Point[], swing: number): Point[] {
+  'worklet';
+  const ids = mesh.leg.vertices;
+  if (!swing) return ids.map((id) => vertices[id]);
+  const thigh = mesh.bones.find(bone => bone.joint === 'frontThigh')!;
+  const hip = paintedPoint(mesh, pose, 'frontThigh', thigh.pivot);
+  return ids.map((id) => turned(vertices[id], hip, swing));
 }
 
 export function deformPaintedMesh(mesh: PaintedMesh, pose: HumanPose): Point[] {

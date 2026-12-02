@@ -1,7 +1,7 @@
 import type { Side } from '../../game/battle/types';
 import type { BattleView } from '../../game/battle/view';
-import type { CombatAction } from '../fighters/combat/actions';
 import { combatWindow, type EventArrivals } from './combatQueue';
+import type { MoveKind } from './moves';
 
 export type CombatCue = {
   key: string;
@@ -10,9 +10,15 @@ export type CombatCue = {
   damage: number;
   blocked: boolean;
   finishing: boolean;
+  move: MoveKind;
+  /** The move starts here; the blow lands at `contactMs`, the single time the HP, number, shake and recoil key off. */
   delayMs: number;
   contactMs: number;
-  action: Extract<CombatAction, 'attack' | 'special'>;
+  hitStopMs: number;
+  /** The attacker's body is free again. */
+  bodyEndMs: number;
+  /** The move's effects have finished. */
+  fxEndMs: number;
 };
 
 export function impactWords(cues: readonly CombatCue[], preview = false) {

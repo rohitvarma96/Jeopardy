@@ -2,6 +2,7 @@ import {
   BlendMode, BlurStyle, ClipOp, PaintStyle, Skia, StrokeCap, StrokeJoin, type SkCanvas,
 } from '@shopify/react-native-skia';
 
+import type { FighterId } from '../../game/types/fighter';
 import {
   BULWARK_ARRIVE, BULWARK_IMPACT, HOME_RIG_ART, HOME_RIG_SPECS, SOLAR_LANCE, THORN_VOLLEY, apply, homeRigBodyPoint,
   homeRigPose, homeRigTransforms, type HomeRigFighter, type HomeRigPose,
@@ -25,6 +26,21 @@ import {
 type Point = { x: number; y: number };
 /** The part of the canvas the player can see, in the Brawler's stage pixels. */
 export type View = { left: number; right: number; top: number };
+/** Where the rival stands, in the attacker's coordinates: its centre line, floor, chest, head and the sky above. */
+export type Opponent = { x: number; floor: number; chest: number; head: number; top: number };
+/** The prop or hand an attack fires from, the way it points, and its drawn scale. */
+export type Emitter = { at: Point; angle: number; scale: number };
+/**
+ * Everything an attack effect needs from whoever performs it. The home screen builds it from a
+ * home-rig pose; the battle arena builds it from the painted mesh and its choreography. All in the
+ * attacker's own coordinates, with the rival on +x.
+ */
+export type AttackStage = {
+  /** The emitter `atMs` into the attack: now, or in the past (where an earlier shot left from). */
+  emitter: (atMs: number) => Emitter;
+  feet: Point; floor: number;
+  opponent: Opponent;
+};
 const TAU = Math.PI * 2;
 const GROUND = 490;
 
@@ -186,15 +202,22 @@ function leafShell(canvas: SkCanvas, x: number, y: number, size: number, angle: 
   canvas.restore();
 }
 
-function thornVolley(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
+/** A cut of Thorn Volley: the charge window, its motes (start, stagger, life), the shots (the last is charged) and where each lands. */
+export type ThornCut = {
+  charge: readonly [number, number, number, number]; motes: readonly [number, number, number];
+  shots: readonly number[]; spread: readonly number[];
+};
+const THORN_HOME: ThornCut = { charge: [120, 680, 700, 760], motes: [120, 45, 420], shots: THORN_VOLLEY.shots, spread: [-62, -8, 46, -10] };
+
+export function thornVolley(canvas: SkCanvas, t: number, stage: AttackStage, cut: ThornCut) {
   'worklet';
   const green = '#9BF06B', core = '#F4FFE6', deep = '#3E9E3A';
-  const now = thornMuzzle(pose);
+  const now = stage.emitter(t);
   // Charge: motes of green light spiral into the tip while the leaf folds in.
-  if (t < 760) {
-    const charge = span(t, 120, 680) * (1 - span(t, 700, 760));
+  if (t < cut.charge[3]) {
+    const charge = span(t, cut.charge[0], cut.charge[1]) * (1 - span(t, cut.charge[2], cut.charge[3]));
     for (let i = 0; i < 9; i++) {
-      const start = 120 + i * 45, p = span(t, start, start + 420);
+      const start = cut.motes[0] + i * cut.motes[1], p = span(t, start, start + cut.motes[2]);
       if (p <= 0 || p >= 1) continue;
       const a = i * TAU / 9 + p * 2.6, r = 40 * (1 - p * p);
       glow(canvas, now.at.x + Math.cos(a) * r, now.at.y + Math.sin(a) * r, 2.6, green, .95 * Math.sin(p * Math.PI));
@@ -203,11 +226,11 @@ function thornVolley(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View)
     dot(canvas, now.at.x, now.at.y, 1 + 1.8 * charge, core, charge);
   }
   // Head, chest, belly, then the charged shot centre-mass.
-  const opponent = homeOpponent('sylva', view), spread = [-62, -8, 46, -10];
-  for (let s = 0; s < THORN_VOLLEY.shots.length; s++) {
-    const fire = THORN_VOLLEY.shots[s], big = s === THORN_VOLLEY.shots.length - 1, local = t - fire;
+  const opponent = stage.opponent, spread = cut.spread;
+  for (let s = 0; s < cut.shots.length; s++) {
+    const fire = cut.shots[s], big = s === cut.shots.length - 1, local = t - fire;
     if (local < 0) continue;
-    const origin = thornMuzzle(homeRigPose('sylva', 'signature', fire));
+    const origin = stage.emitter(fire);
     const m = origin.at;
     // Muzzle flash: a hard four-point star, longest along the barrel.
     if (local < 120) {
@@ -306,24 +329,31 @@ function rubble(canvas: SkCanvas, seed: number, at: Point, spread: number, l: nu
   }
 }
 
-function bulwarkSlam(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
+/** A cut of Bulwark Slam: the gold motes (start, stagger, life), the charge, the slam, the shockwave's arrival and the crack's fade. */
+export type BulwarkCut = {
+  motes: readonly [number, number, number]; charge: readonly [number, number];
+  impact: number; arrive: number; crack: readonly [number, number];
+};
+const BULWARK_HOME: BulwarkCut = { motes: [120, 40, 380], charge: [200, 900], impact: BULWARK_IMPACT, arrive: BULWARK_ARRIVE, crack: [1500, 2100] };
+
+export function bulwarkSlam(canvas: SkCanvas, t: number, stage: AttackStage, cut: BulwarkCut) {
   'worklet';
   const gold = '#FFC860', core = '#FFF2C4';
-  const { stage } = HOME_RIG_ART.titan, floor = stage.height - 3, feet = { x: stage.width / 2, y: floor };
-  const opponent = homeOpponent('titan', view);
-  const shield = held('titan', pose, 'prop', { x: 44, y: 312 });
-  if (t < BULWARK_IMPACT + 40) {
+  const floor = stage.floor, feet = stage.feet;
+  const opponent = stage.opponent;
+  const shield = stage.emitter(t).at;
+  if (t < cut.impact + 40) {
     for (let i = 0; i < 12; i++) {
-      const start = 120 + i * 40, p = span(t, start, start + 380);
+      const start = cut.motes[0] + i * cut.motes[1], p = span(t, start, start + cut.motes[2]);
       if (p <= 0 || p >= 1) continue;
       const a = i * TAU / 12 + p * 1.8, r = 74 * (1 - p * p);
       glow(canvas, shield.x + Math.cos(a) * r, shield.y + Math.sin(a) * r * 1.3, 3.6, gold, .95 * Math.sin(p * Math.PI));
       dot(canvas, shield.x + Math.cos(a) * r, shield.y + Math.sin(a) * r * 1.3, 1.3, core, Math.sin(p * Math.PI));
     }
-    const charge = span(t, 200, 900);
+    const charge = span(t, cut.charge[0], cut.charge[1]);
     glow(canvas, shield.x, shield.y, 20 + 26 * charge, gold, .35 * charge);
   }
-  const l = t - BULWARK_IMPACT;
+  const l = t - cut.impact;
   if (l < 0) return;
   // The landing: a flash at his feet, short cracks and a little rubble.
   if (l < 240) {
@@ -333,8 +363,8 @@ function bulwarkSlam(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View)
   }
   rubble(canvas, 0, feet, 110, l, gold);
   // The shockwave runs along the floor to the opponent, tearing a glowing crack behind it.
-  const start = feet.x + 40, run = easeOut(span(t, BULWARK_IMPACT + 15, BULWARK_ARRIVE));
-  const front = start + (opponent.x - start) * run, crack = 1 - span(t, 1500, 2100);
+  const start = feet.x + 40, run = easeOut(span(t, cut.impact + 15, cut.arrive));
+  const front = start + (opponent.x - start) * run, crack = 1 - span(t, cut.crack[0], cut.crack[1]);
   if (run > 0) {
     let prev = { x: start, y: floor };
     for (let j = 1; j <= 16; j++) {
@@ -358,7 +388,7 @@ function bulwarkSlam(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View)
     }
   }
   // Pillars of gold light burst up from the floor beneath the opponent, hold, and fade.
-  const a = t - BULWARK_ARRIVE;
+  const a = t - cut.arrive;
   if (a >= 0) {
     const fade = 1 - span(a, 520, 870), top = opponent.top - 20;
     if (a < 260) {
@@ -394,15 +424,28 @@ function bulwarkSlam(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View)
 // Ember Sentinel — Solar Lance: the pulse is tossed high, hangs there, and burns a lance of fire
 // across into the opponent, who erupts in a fireball; then the pulse drops back into her palm.
 
-function solarLance(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
+/**
+ * A cut of Solar Lance: the charge (until, motes start/stagger/life, glow window), the toss (null when
+ * the lance fires from the palm), the apex, the lance's start and end, and the pulse's return glow.
+ */
+export type LanceCut = {
+  charge: { until: number; motes: readonly [number, number, number]; glow: readonly [number, number] };
+  toss: number | null; apex: number; start: number; end: number; back: readonly [number, number] | null;
+};
+const LANCE_HOME: LanceCut = {
+  charge: { until: 640, motes: [100, 50, 380], glow: [120, 600] }, toss: 600,
+  apex: SOLAR_LANCE.apex, start: SOLAR_LANCE.start, end: SOLAR_LANCE.end, back: [1700, 2000],
+};
+
+export function solarLance(canvas: SkCanvas, t: number, stage: AttackStage, cut: LanceCut) {
   'worklet';
-  const orange = '#FF8A2A', core = '#FFF0C8', red = '#FF4A1A', smoke = '#3B3434', pivot = HOME_RIG_SPECS.ember.spinPivot!;
-  const orb = (p: HomeRigPose) => held('ember', p, 'prop', pivot);
-  const opponent = homeOpponent('ember', view), target = { x: opponent.x - 10, y: opponent.chest };
-  if (t < 640) {
-    const c = orb(pose), charge = span(t, 120, 600);
+  const orange = '#FF8A2A', core = '#FFF0C8', red = '#FF4A1A', smoke = '#3B3434';
+  const orb = (at: number) => stage.emitter(at).at;
+  const opponent = stage.opponent, target = { x: opponent.x - 10, y: opponent.chest };
+  if (t < cut.charge.until) {
+    const c = orb(t), charge = span(t, cut.charge.glow[0], cut.charge.glow[1]);
     for (let i = 0; i < 8; i++) {
-      const start = 100 + i * 50, p = span(t, start, start + 380);
+      const start = cut.charge.motes[0] + i * cut.charge.motes[1], p = span(t, start, start + cut.charge.motes[2]);
       if (p <= 0 || p >= 1) continue;
       const a = i * TAU / 8 - p * 3, r = 34 * (1 - p * p);
       glow(canvas, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, 2.4, orange, .95 * Math.sin(p * Math.PI));
@@ -410,26 +453,27 @@ function solarLance(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) 
     glow(canvas, c.x, c.y, 14 + 10 * charge, red, .45 * charge);
   }
   // A comet tail behind the tossed pulse.
-  if (t > 600 && t < SOLAR_LANCE.apex + 40) {
+  const toss = cut.toss;
+  if (toss !== null && t > toss && t < cut.apex + 40) {
     for (let k = 1; k <= 7; k++) {
       const at = t - k * 26;
-      if (at < 600) break;
-      const ghost = homeRigPose('ember', 'signature', at), c = orb(ghost), w = 1 - k / 8;
-      glow(canvas, c.x, c.y, 10 * w * ghost.propScale + 2, k < 3 ? core : orange, .55 * w);
+      if (at < toss) break;
+      const ghost = stage.emitter(at), c = ghost.at, w = 1 - k / 8;
+      glow(canvas, c.x, c.y, 10 * w * ghost.scale + 2, k < 3 ? core : orange, .55 * w);
     }
   }
   // The pulse gathers itself at the apex...
   {
-    const p = span(t, SOLAR_LANCE.apex - 60, SOLAR_LANCE.start + 40);
+    const p = span(t, cut.apex - 60, cut.start + 40);
     if (p > 0 && p < 1) {
-      const c = orb(pose);
+      const c = orb(t);
       glow(canvas, c.x, c.y, 10 + 30 * Math.sin(p * Math.PI), core, Math.sin(p * Math.PI));
     }
   }
   // ...and burns a lance across to the opponent.
-  const on = easeOut(span(t, SOLAR_LANCE.start, SOLAR_LANCE.start + 90)), off = span(t, SOLAR_LANCE.end - 70, SOLAR_LANCE.end);
-  if (t >= SOLAR_LANCE.start && t < SOLAR_LANCE.end) {
-    const source = orb(pose), head = { x: source.x + (target.x - source.x) * on, y: source.y + (target.y - source.y) * on };
+  const on = easeOut(span(t, cut.start, cut.start + 90)), off = span(t, cut.end - 70, cut.end);
+  if (t >= cut.start && t < cut.end) {
+    const source = orb(t), head = { x: source.x + (target.x - source.x) * on, y: source.y + (target.y - source.y) * on };
     const dx = head.x - source.x, dy = head.y - source.y, length = Math.hypot(dx, dy) || 1, ux = dx / length, uy = dy / length;
     const width = (1 - off) * (1 + .14 * Math.sin(t * .05));
     line(canvas, source, head, 30 * width, red, .5, 8);
@@ -447,7 +491,7 @@ function solarLance(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) 
     }
     glow(canvas, source.x, source.y, 20 * width, core, .9);
     // The opponent burns while the lance holds.
-    const burn = span(t, SOLAR_LANCE.start + 70, SOLAR_LANCE.end);
+    const burn = span(t, cut.start + 70, cut.end);
     if (on >= 1) {
       glow(canvas, target.x, target.y, 18 + 20 * burn + 5 * Math.sin(t * .06), orange, .95);
       glow(canvas, target.x, target.y, 9 + 9 * burn, core, 1);
@@ -458,7 +502,7 @@ function solarLance(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) 
     }
   }
   // The explosion as the lance cuts out.
-  const l = t - (SOLAR_LANCE.end - 20);
+  const l = t - (cut.end - 20);
   if (l >= 0 && l < 760) {
     const p = l / 760, e = easeOut(p);
     glow(canvas, target.x, target.y, 34 + 80 * e, red, 1 - p);
@@ -479,10 +523,10 @@ function solarLance(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) 
     ellipse(canvas, opponent.x, opponent.floor - 2, 26 + 20 * e, 5, red, .55 * (1 - p), 2);
   }
   // A fresh glow as the pulse lands back in her palm.
-  {
-    const p = span(t, 1700, 2000);
+  if (cut.back) {
+    const p = span(t, cut.back[0], cut.back[1]);
     if (p > 0 && p < 1) {
-      const c = orb(pose);
+      const c = orb(t);
       glow(canvas, c.x, c.y, 6 + 22 * Math.sin(p * Math.PI), core, Math.sin(p * Math.PI));
     }
   }
@@ -497,16 +541,30 @@ const CRYSTALS = [
   { dx: 18, h: 140, tilt: .13, w: 24 }, { dx: 36, h: 80, tilt: .32, w: 16 },
 ];
 
-function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
+/**
+ * A cut of Cryo Lock: the data rings (in, out), the launch (start, landed, gone), the reticle (in, settle,
+ * locked, fade, gone), the lock flash, the eruption, the mist's life and the shatter.
+ */
+export type CryoCut = {
+  rings: readonly [number, number, number, number]; launch: readonly [number, number, number];
+  reticle: readonly [number, number, number, number, number]; lock: readonly [number, number];
+  erupt: number; mist: number; shatter: readonly [number, number];
+};
+const CRYO_HOME: CryoCut = {
+  rings: [100, 400, 850, 1000], launch: [850, 1000, 1080], reticle: [900, 960, 1060, 1250, 1450], lock: [1050, 1170],
+  erupt: 1100, mist: 600, shatter: [1880, 2320],
+};
+
+export function cryoLock(canvas: SkCanvas, t: number, stage: AttackStage, cut: CryoCut) {
   'worklet';
-  const cyan = '#7FE3FF', core = '#E6FBFF', ice = '#CFF6FF', shade = '#6FCBEF', pivot = HOME_RIG_SPECS.frost.spinPivot!;
-  const orb = held('frost', pose, 'prop', pivot), opponent = homeOpponent('frost', view);
+  const cyan = '#7FE3FF', core = '#E6FBFF', ice = '#CFF6FF', shade = '#6FCBEF';
+  const hologram = stage.emitter(t), orb = hologram.at, opponent = stage.opponent;
   const floor = opponent.floor - 2, target = { x: opponent.x, y: floor };
   // Data rings orbit the spinning hologram.
-  const rings = span(t, 100, 400) * (1 - span(t, 850, 1000));
+  const rings = span(t, cut.rings[0], cut.rings[1]) * (1 - span(t, cut.rings[2], cut.rings[3]));
   for (let k = 0; k < 2; k++) {
     if (rings <= 0) break;
-    const rx = (26 + k * 9) * pose.propScale, ry = rx * .32, turn = (k ? -1 : 1) * t * .006 + k;
+    const rx = (26 + k * 9) * hologram.scale, ry = rx * .32, turn = (k ? -1 : 1) * t * .006 + k;
     canvas.save();
     canvas.translate(orb.x, orb.y);
     canvas.rotate(turn * 180 / Math.PI * .25, 0, 0);
@@ -519,11 +577,11 @@ function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
   }
   // Launch: a streak from the hologram to the floor target.
   {
-    const p = span(t, 850, 1000);
-    if (p > 0 && t < 1080) {
-      const start = held('frost', homeRigPose('frost', 'signature', 850), 'prop', pivot), q = p * p;
+    const p = span(t, cut.launch[0], cut.launch[1]);
+    if (p > 0 && t < cut.launch[2]) {
+      const start = stage.emitter(cut.launch[0]).at, q = p * p;
       const head = { x: start.x + (target.x - start.x) * q, y: start.y + (target.y - 6 - start.y) * q };
-      const fade = 1 - span(t, 1000, 1080);
+      const fade = 1 - span(t, cut.launch[1], cut.launch[2]);
       line(canvas, start, head, 3.4, cyan, .75 * fade, 2);
       line(canvas, start, head, 1.1, core, fade);
       glow(canvas, head.x, head.y, 7, cyan, fade);
@@ -531,9 +589,9 @@ function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
   }
   // The reticle lands flat on the floor, closes, and locks.
   {
-    const a = span(t, 900, 960) * (1 - span(t, 1250, 1450));
+    const a = span(t, cut.reticle[0], cut.reticle[1]) * (1 - span(t, cut.reticle[3], cut.reticle[4]));
     if (a > 0) {
-      const settle = easeOut(span(t, 900, 1060)), s = 2.2 - 1.2 * settle, spin = (1 - settle) * Math.PI / 2;
+      const settle = easeOut(span(t, cut.reticle[0], cut.reticle[2])), s = 2.2 - 1.2 * settle, spin = (1 - settle) * Math.PI / 2;
       canvas.save();
       canvas.translate(target.x, target.y - 2);
       canvas.scale(1, .38);
@@ -550,7 +608,7 @@ function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
       }
       canvas.restore();
     }
-    const lock = span(t, 1050, 1170);
+    const lock = span(t, cut.lock[0], cut.lock[1]);
     if (lock > 0 && lock < 1) {
       glow(canvas, target.x, target.y - 8, 12 + 30 * lock, core, 1 - lock);
       ellipse(canvas, target.x, target.y - 2, 14 + 40 * easeOut(lock), (14 + 40 * easeOut(lock)) * .38, core, 1 - lock, .6, 2);
@@ -559,9 +617,9 @@ function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
   // Ice erupts at the lock, holds, and shatters.
   aboveGround(canvas, floor);
   for (let k = 0; k < CRYSTALS.length; k++) {
-    const c = CRYSTALS[k], x = target.x + c.dx, start = 1100 + Math.abs(k - 2) * 50;
+    const c = CRYSTALS[k], x = target.x + c.dx, start = cut.erupt + Math.abs(k - 2) * 50;
     const grow = easeOutBack(span(t, start, start + 170));
-    if (grow <= 0 || t >= 1880) continue;
+    if (grow <= 0 || t >= cut.shatter[0]) continue;
     const h = c.h * grow, tip = { x: x + Math.sin(c.tilt) * h, y: floor - Math.cos(c.tilt) * h };
     const left = { x: x - c.w / 2, y: floor + 2 }, right = { x: x + c.w / 2, y: floor + 2 }, ridge = { x: x + c.w * .12, y: floor + 2 };
     shape(canvas, [left, tip, right], cyan, .45, 4);
@@ -571,12 +629,12 @@ function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
   }
   canvas.restore();
   for (let k = 0; k < 5; k++) {
-    const p = span(t, 1100 + k * 40, 1700 + k * 40);
+    const p = span(t, cut.erupt + k * 40, cut.erupt + cut.mist + k * 40);
     if (p <= 0 || p >= 1) continue;
     dot(canvas, target.x + (k - 2) * 15, floor - 6 - 8 * p, 5 + 12 * easeOut(p), core, .3 * (1 - p), false);
   }
   {
-    const p = span(t, 1880, 2320), tau = (t - 1880) / 1000;
+    const p = span(t, cut.shatter[0], cut.shatter[1]), tau = (t - cut.shatter[0]) / 1000;
     if (p > 0 && p < 1) {
       for (let k = 0; k < CRYSTALS.length; k++) {
         const c = CRYSTALS[k], x = target.x + c.dx;
@@ -593,16 +651,35 @@ function cryoLock(canvas: SkCanvas, t: number, pose: HomeRigPose, view: View) {
   }
 }
 
+/** Each home rig's emitter at its rest scale: the scanner tip, the shield face, the pulse, the hologram. */
+function homeEmitter(fighter: HomeRigFighter, pose: HomeRigPose): Emitter {
+  'worklet';
+  if (fighter === 'sylva') return { ...thornMuzzle(pose), scale: pose.propScale };
+  const point = fighter === 'titan' ? { x: 44, y: 312 } : HOME_RIG_SPECS[fighter].spinPivot!;
+  return { at: held(fighter, pose, 'prop', point), angle: 0, scale: pose.propScale };
+}
+
+/** The home stage contract: the rig's own pose now, its authored signature at any other time, the imaginary opponent. */
+function homeStage(fighter: HomeRigFighter, pose: HomeRigPose, view: View): AttackStage {
+  'worklet';
+  const { stage } = HOME_RIG_ART[fighter], floor = stage.height - 3;
+  return {
+    emitter: (at: number) => homeEmitter(fighter, at === pose.attack ? pose : homeRigPose(fighter, 'signature', at)),
+    feet: { x: stage.width / 2, y: floor }, floor, opponent: homeOpponent(fighter, view),
+  };
+}
+
 /** One frame of a home rig's attack, in stage coordinates. Nothing is drawn outside the attack. */
 export function drawHomeRigAttack(canvas: SkCanvas, fighter: HomeRigFighter, pose: HomeRigPose, view: View, direction: Facing = 1) {
   'worklet';
   const t = pose.attack;
   if (t < 0) return;
   const seen = beginFacing(canvas, direction, HOME_RIG_ART[fighter].stage.width / 2, view);
-  if (fighter === 'sylva') thornVolley(canvas, t, pose, seen);
-  else if (fighter === 'titan') bulwarkSlam(canvas, t, pose, seen);
-  else if (fighter === 'ember') solarLance(canvas, t, pose, seen);
-  else cryoLock(canvas, t, pose, seen);
+  const stage = homeStage(fighter, pose, seen);
+  if (fighter === 'sylva') thornVolley(canvas, t, stage, THORN_HOME);
+  else if (fighter === 'titan') bulwarkSlam(canvas, t, stage, BULWARK_HOME);
+  else if (fighter === 'ember') solarLance(canvas, t, stage, LANCE_HOME);
+  else cryoLock(canvas, t, stage, CRYO_HOME);
   endFacing(canvas, direction);
 }
 
@@ -671,6 +748,99 @@ function crescent(canvas: SkCanvas, at: Point, heading: number, radius: number, 
   for (let i = 1; i < edge.length; i++) line(canvas, edge[i - 1], edge[i], 1.6, '#FFFFFF', alpha * Math.sin(i / 8 * Math.PI));
 }
 
+/**
+ * A cut of Crescent Storm: when the light leaves for the sky (and is gone), the rift (open, close),
+ * the rain (first blade, count, stagger) and the final crescent.
+ */
+export type StormCut = {
+  summon: number; gone: readonly [number, number]; rift: readonly [number, number, number, number];
+  rain: number; blades: number; stagger: number; finale: number;
+  /** Crescent scale; 1 on the home stage. */
+  size?: number;
+};
+const STORM_HOME: StormCut = {
+  summon: NIGHTBLADE_STORM.summon, gone: [1420, 1520], rift: [1380, 1500, 2350, 2600],
+  rain: NIGHTBLADE_STORM.rain, blades: 9, stagger: 75, finale: NIGHTBLADE_STORM.finale,
+};
+
+/** The storm itself: light flicked into the sky, a rift over the rival, crescents raining through them, a giant X. */
+export function crescentStorm(canvas: SkCanvas, t: number, stage: AttackStage, cut: StormCut) {
+  'worklet';
+  const red = '#FF2A4A', hot = '#FFD2CB', white = '#FFFFFF';
+  const opponent = stage.opponent, floor = stage.floor, size = cut.size ?? 1;
+  const sky = opponent.top - 40;
+  // The light leaves the blade for the sky above the opponent, and a red rift opens there.
+  {
+    const p = span(t, cut.summon, cut.summon + 150), gone = 1 - span(t, cut.gone[0], cut.gone[1]);
+    if (p > 0 && gone > 0) {
+      const from = stage.emitter(cut.summon).at;
+      const to = { x: opponent.x - 20, y: sky + 30 }, q = p * p;
+      const head = { x: from.x + (to.x - from.x) * q, y: from.y + (to.y - from.y) * q };
+      line(canvas, from, head, 7, red, .7 * gone, 3);
+      line(canvas, from, head, 2.2, white, gone);
+      glow(canvas, head.x, head.y, 9, hot, gone);
+    }
+    const rift = span(t, cut.rift[0], cut.rift[1]) * (1 - span(t, cut.rift[2], cut.rift[3]));
+    if (rift > 0) {
+      const y = opponent.top + 26;
+      ellipse(canvas, opponent.x, y, 70 * rift, 12 * rift, red, .55 * rift, 8);
+      ellipse(canvas, opponent.x, y, 54 * rift, 5 * rift, hot, .8 * rift, 1.5);
+    }
+  }
+  // Crescent blades rain down onto the opponent, cutting as they pass, and bite into the floor.
+  for (let i = 0; i < cut.blades; i++) {
+    const spawn = cut.rain + i * cut.stagger, fall = 250, l = t - spawn;
+    if (l < 0) continue;
+    const from = { x: opponent.x + 34 + (rand(i, 1) - .5) * 60, y: sky };
+    const to = { x: opponent.x + (rand(i, 2) - .5) * 80, y: floor - 4 };
+    const heading = Math.atan2(to.y - from.y, to.x - from.x), at = (u: number) => ({ x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u });
+    if (l < fall) {
+      const u = l / fall;
+      for (let k = 3; k >= 1; k--) if (u - k * .09 > 0) crescent(canvas, at(u - k * .09), heading, 18 * size, .25 / k);
+      crescent(canvas, at(u), heading, 18 * size, 1);
+    } else if (l < fall + 420) {
+      const p = (l - fall) / 420;
+      aboveGround(canvas, floor);
+      crescent(canvas, { x: to.x, y: to.y + 8 }, heading, 18 * size, 1 - p);
+      canvas.restore();
+      ellipse(canvas, to.x, floor, 10 + 18 * easeOut(p), 3, red, .8 * (1 - p), 1.5);
+      for (let k = 0; k < 4; k++) {
+        const a = -Math.PI / 2 + (rand(i, k + 4) - .5) * 2.4, v = 100 + 90 * rand(i, k + 8), s = (l - fall) / 1000;
+        dot(canvas, to.x + Math.cos(a) * v * s, floor - 2 + Math.sin(a) * v * s + 500 * s * s, 1.4, hot, 1 - p);
+      }
+    }
+    // Where a blade passes through the opponent's chest it leaves a cut.
+    const cross = (opponent.chest - from.y) / (to.y - from.y), gash = (l - cross * fall) / 180;
+    if (i % 2 === 0 && gash > 0 && gash < 1) {
+      const c = at(cross), a = 1 - gash, r = 14 + 8 * gash;
+      line(canvas, { x: c.x - r, y: c.y - r * .7 }, { x: c.x + r, y: c.y + r * .7 }, 2.2, white, a);
+      line(canvas, { x: c.x - r, y: c.y - r * .7 }, { x: c.x + r, y: c.y + r * .7 }, 6, red, .6 * a, 2);
+    }
+  }
+  // The final crescent drops straight through the opponent: a red X, a ring on the floor, sparks.
+  {
+    const l = t - cut.finale, fall = 200, from = { x: opponent.x, y: sky - 20 }, to = { x: opponent.x, y: floor - 8 };
+    if (l >= 0 && l < fall) {
+      const u = (l / fall) * (l / fall), at = { x: from.x, y: from.y + (to.y - from.y) * u };
+      for (let k = 3; k >= 1; k--) crescent(canvas, { x: at.x, y: at.y - k * 26 }, Math.PI / 2, 30 * size, .22 / k);
+      crescent(canvas, at, Math.PI / 2, 30 * size, 1);
+    } else if (l >= fall && l < fall + 520) {
+      const p = (l - fall) / 520, a = 1 - p, r = 46 + 10 * p, c = { x: opponent.x, y: opponent.chest };
+      glow(canvas, c.x, c.y, 30 + 50 * easeOut(p), red, .8 * a);
+      for (const s of [1, -1]) {
+        line(canvas, { x: c.x - r, y: c.y - s * r }, { x: c.x + r, y: c.y + s * r }, 9, red, .7 * a, 3);
+        line(canvas, { x: c.x - r, y: c.y - s * r }, { x: c.x + r, y: c.y + s * r }, 2.6, white, a);
+      }
+      ellipse(canvas, opponent.x, floor, 20 + 80 * easeOut(p), (20 + 80 * easeOut(p)) * .16, red, a, 1, 2.4 * a + .4);
+      for (let k = 0; k < 12; k++) {
+        const ang = rand(k, 11) * TAU, v = 140 + 160 * rand(k, 12), s = (l - fall) / 1000;
+        const at = { x: c.x + Math.cos(ang) * v * s, y: c.y + Math.sin(ang) * v * s + 400 * s * s };
+        line(canvas, at, { x: at.x - Math.cos(ang) * 6, y: at.y - Math.sin(ang) * 6 }, 1.4, k % 2 ? red : hot, a);
+      }
+    }
+  }
+}
+
 function nightbladeAttack(canvas: SkCanvas, pose: NightbladePose, view: View) {
   'worklet';
   const red = '#FF2A4A', hot = '#FFD2CB', white = '#FFFFFF';
@@ -701,78 +871,11 @@ function nightbladeAttack(canvas: SkCanvas, pose: NightbladePose, view: View) {
     slashTrail(canvas, t, [1, -.4], [1, 0], fade, red);
     slashTrail(canvas, t, [.99, -.04], [1.01, 0], fade, white);
   }
-  const { stage } = NIGHTBLADE_ART, opponent = opponentSpot(stage.width, stage.height, view), floor = stage.height - 3;
-  const sky = opponent.top - 40;
-  // The light leaves the blade for the sky above the opponent, and a red rift opens there.
-  {
-    const p = span(t, NIGHTBLADE_STORM.summon, NIGHTBLADE_STORM.summon + 150), gone = 1 - span(t, 1420, 1520);
-    if (p > 0 && gone > 0) {
-      const from = swept(nightbladePose('signature', NIGHTBLADE_SLASH.end).bracer, bladeTip(BLADE));
-      const to = { x: opponent.x - 20, y: sky + 30 }, q = p * p;
-      const head = { x: from.x + (to.x - from.x) * q, y: from.y + (to.y - from.y) * q };
-      line(canvas, from, head, 7, red, .7 * gone, 3);
-      line(canvas, from, head, 2.2, white, gone);
-      glow(canvas, head.x, head.y, 9, hot, gone);
-    }
-    const rift = span(t, 1380, 1500) * (1 - span(t, 2350, 2600));
-    if (rift > 0) {
-      const y = opponent.top + 26;
-      ellipse(canvas, opponent.x, y, 70 * rift, 12 * rift, red, .55 * rift, 8);
-      ellipse(canvas, opponent.x, y, 54 * rift, 5 * rift, hot, .8 * rift, 1.5);
-    }
-  }
-  // Crescent blades rain down onto the opponent, cutting as they pass, and bite into the floor.
-  for (let i = 0; i < 9; i++) {
-    const spawn = NIGHTBLADE_STORM.rain + i * 75, fall = 250, l = t - spawn;
-    if (l < 0) continue;
-    const from = { x: opponent.x + 34 + (rand(i, 1) - .5) * 60, y: sky };
-    const to = { x: opponent.x + (rand(i, 2) - .5) * 80, y: floor - 4 };
-    const heading = Math.atan2(to.y - from.y, to.x - from.x), at = (u: number) => ({ x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u });
-    if (l < fall) {
-      const u = l / fall;
-      for (let k = 3; k >= 1; k--) if (u - k * .09 > 0) crescent(canvas, at(u - k * .09), heading, 18, .25 / k);
-      crescent(canvas, at(u), heading, 18, 1);
-    } else if (l < fall + 420) {
-      const p = (l - fall) / 420;
-      aboveGround(canvas, floor);
-      crescent(canvas, { x: to.x, y: to.y + 8 }, heading, 18, 1 - p);
-      canvas.restore();
-      ellipse(canvas, to.x, floor, 10 + 18 * easeOut(p), 3, red, .8 * (1 - p), 1.5);
-      for (let k = 0; k < 4; k++) {
-        const a = -Math.PI / 2 + (rand(i, k + 4) - .5) * 2.4, v = 100 + 90 * rand(i, k + 8), s = (l - fall) / 1000;
-        dot(canvas, to.x + Math.cos(a) * v * s, floor - 2 + Math.sin(a) * v * s + 500 * s * s, 1.4, hot, 1 - p);
-      }
-    }
-    // Where a blade passes through the opponent's chest it leaves a cut.
-    const cross = (opponent.chest - from.y) / (to.y - from.y), cut = (l - cross * fall) / 180;
-    if (i % 2 === 0 && cut > 0 && cut < 1) {
-      const c = at(cross), a = 1 - cut, r = 14 + 8 * cut;
-      line(canvas, { x: c.x - r, y: c.y - r * .7 }, { x: c.x + r, y: c.y + r * .7 }, 2.2, white, a);
-      line(canvas, { x: c.x - r, y: c.y - r * .7 }, { x: c.x + r, y: c.y + r * .7 }, 6, red, .6 * a, 2);
-    }
-  }
-  // The final crescent drops straight through the opponent: a red X, a ring on the floor, sparks.
-  {
-    const l = t - NIGHTBLADE_STORM.finale, fall = 200, from = { x: opponent.x, y: sky - 20 }, to = { x: opponent.x, y: floor - 8 };
-    if (l >= 0 && l < fall) {
-      const u = (l / fall) * (l / fall), at = { x: from.x, y: from.y + (to.y - from.y) * u };
-      for (let k = 3; k >= 1; k--) crescent(canvas, { x: at.x, y: at.y - k * 26 }, Math.PI / 2, 30, .22 / k);
-      crescent(canvas, at, Math.PI / 2, 30, 1);
-    } else if (l >= fall && l < fall + 520) {
-      const p = (l - fall) / 520, a = 1 - p, r = 46 + 10 * p, c = { x: opponent.x, y: opponent.chest };
-      glow(canvas, c.x, c.y, 30 + 50 * easeOut(p), red, .8 * a);
-      for (const s of [1, -1]) {
-        line(canvas, { x: c.x - r, y: c.y - s * r }, { x: c.x + r, y: c.y + s * r }, 9, red, .7 * a, 3);
-        line(canvas, { x: c.x - r, y: c.y - s * r }, { x: c.x + r, y: c.y + s * r }, 2.6, white, a);
-      }
-      ellipse(canvas, opponent.x, floor, 20 + 80 * easeOut(p), (20 + 80 * easeOut(p)) * .16, red, a, 1, 2.4 * a + .4);
-      for (let k = 0; k < 12; k++) {
-        const ang = rand(k, 11) * TAU, v = 140 + 160 * rand(k, 12), s = (l - fall) / 1000;
-        const at = { x: c.x + Math.cos(ang) * v * s, y: c.y + Math.sin(ang) * v * s + 400 * s * s };
-        line(canvas, at, { x: at.x - Math.cos(ang) * 6, y: at.y - Math.sin(ang) * 6 }, 1.4, k % 2 ? red : hot, a);
-      }
-    }
-  }
+  const { stage } = NIGHTBLADE_ART, floor = stage.height - 3;
+  crescentStorm(canvas, t, {
+    emitter: () => ({ at: swept(nightbladePose('signature', NIGHTBLADE_SLASH.end).bracer, bladeTip(BLADE)), angle: 0, scale: 1 }),
+    feet: { x: stage.width / 2, y: floor }, floor, opponent: opponentSpot(stage.width, stage.height, view),
+  }, STORM_HOME);
 }
 
 /** One frame of Nightblade's crescents and attack, facing `direction`. */
@@ -794,29 +897,37 @@ export const SAGE_STRIKE = { launch: 1760, stagger: 50, flight: 230 } as const;
 /** Where each star lands on the opponent, from their chest, scattered over the upper body. */
 const SAGE_HITS = [{ x: -24, y: -70 }, { x: 22, y: -150 }, { x: 30, y: 10 }, { x: -30, y: 60 }, { x: 4, y: -20 }];
 
-function sageStrike(canvas: SkCanvas, t: number, view: View) {
+/**
+ * A cut of Constellation Strike: when the five stars launch, their stagger and flight, when the last
+ * glow fades, and the drawing scale (1 for Sage's 1000-unit home rig). `hits` scatter over the upper body.
+ */
+export type StrikeCut = { launch: number; stagger: number; flight: number; fade: number; size: number };
+const STRIKE_HOME: StrikeCut = { ...SAGE_STRIKE, fade: 2500, size: 1 };
+
+/** The five stars, from `stars` (where each one is when it launches), strike the opponent. */
+export function sageStrike(canvas: SkCanvas, t: number, stars: readonly Point[], opponent: Opponent, cut: StrikeCut) {
   'worklet';
-  const violet = '#A78CFF', core = '#F6F0FF', opponent = opponentSpot(SAGE_FIGURE.right, SAGE_FIGURE.floor, view);
-  for (let i = 0; i < SAGE_STARS.length; i++) {
-    const star = SAGE_STARS[i], l = t - SAGE_STRIKE.launch - i * SAGE_STRIKE.stagger;
+  const violet = '#A78CFF', core = '#F6F0FF', k = cut.size;
+  for (let i = 0; i < stars.length; i++) {
+    const star = stars[i], l = t - cut.launch - i * cut.stagger;
     if (l < 0) continue;
-    const target = { x: opponent.x + SAGE_HITS[i].x, y: opponent.chest + SAGE_HITS[i].y };
+    const target = { x: opponent.x + SAGE_HITS[i].x * k, y: opponent.chest + SAGE_HITS[i].y * k };
     const at = (u: number) => ({ x: star.x + (target.x - star.x) * u * u, y: star.y + (target.y - star.y) * u * u });
-    if (l < SAGE_STRIKE.flight) {
-      const u = l / SAGE_STRIKE.flight, tail = Math.max(0, u - .35);
+    if (l < cut.flight) {
+      const u = l / cut.flight, tail = Math.max(0, u - .35);
       let prev = at(tail);
       for (let j = 1; j <= 10; j++) {
         const point = at(tail + (u - tail) * j / 10), w = j / 10;
-        line(canvas, prev, point, 16 * w, violet, .6 * w, 5);
-        line(canvas, prev, point, 5 * w, core, w);
+        line(canvas, prev, point, 16 * w * k, violet, .6 * w, 5 * k);
+        line(canvas, prev, point, 5 * w * k, core, w);
         prev = point;
       }
-      glow(canvas, prev.x, prev.y, 18, violet, 1);
-      dot(canvas, prev.x, prev.y, 5, core, 1);
-    } else hit(canvas, target, 26, violet, core, (l - SAGE_STRIKE.flight) / 400);
+      glow(canvas, prev.x, prev.y, 18 * k, violet, 1);
+      dot(canvas, prev.x, prev.y, 5 * k, core, 1);
+    } else hit(canvas, target, 26 * k, violet, core, (l - cut.flight) / 400);
   }
-  const p = span(t, SAGE_STRIKE.launch + 4 * SAGE_STRIKE.stagger + SAGE_STRIKE.flight, 2500);
-  if (p > 0 && p < 1) glow(canvas, opponent.x, opponent.chest, 60 + 120 * easeOut(p), violet, .7 * (1 - p));
+  const p = span(t, cut.launch + 4 * cut.stagger + cut.flight, cut.fade);
+  if (p > 0 && p < 1) glow(canvas, opponent.x, opponent.chest, (60 + 120 * easeOut(p)) * k, violet, .7 * (1 - p));
 }
 
 /** One frame of the strike at `t` ms into Sage's signature (-1 outside it), facing `direction`. */
@@ -824,6 +935,283 @@ export function drawSageStrike(canvas: SkCanvas, t: number, view: View, directio
   'worklet';
   if (t < SAGE_STRIKE.launch) return;
   const seen = beginFacing(canvas, direction, SAGE_FIGURE.width / 2, view);
-  sageStrike(canvas, t, seen);
+  sageStrike(canvas, t, SAGE_STARS, opponentSpot(SAGE_FIGURE.right, SAGE_FIGURE.floor, seen), STRIKE_HOME);
   endFacing(canvas, direction);
+}
+
+// ----------------------------------------------------------------------------------------------
+// Battle: the six signatures in two cuts, and the punch and kick. Drawn in the attacker's rig space
+// (480 units tall, feet at 260, 540, the rival on +x) from a stage the arena builds from the mesh.
+
+/** Which cut of a signature: the short mid-match one, or the full one kept for the knockout. */
+export type SignatureCut = 'short' | 'full';
+
+/** The short cuts are re-timed beats at real speed, so sparks and rubble still fall naturally. */
+const BATTLE_CUTS = {
+  sylva: {
+    short: { charge: [0, 150, 170, 200], motes: [0, 15, 180], shots: [180, 330, 500], spread: [-40, 30, -10] } as ThornCut,
+    full: THORN_HOME,
+  },
+  titan: {
+    short: { motes: [40, 18, 260], charge: [60, 400], impact: 430, arrive: 760, crack: [900, 1400] } as BulwarkCut,
+    full: BULWARK_HOME,
+  },
+  ember: {
+    short: { charge: { until: 320, motes: [0, 30, 220], glow: [40, 280] }, toss: null, apex: 260, start: 300, end: 720, back: null } as LanceCut,
+    full: LANCE_HOME,
+  },
+  frost: {
+    short: {
+      rings: [0, 100, 150, 250], launch: [150, 230, 290], reticle: [180, 240, 340, 560, 700], lock: [300, 420],
+      erupt: 520, mist: 500, shatter: [900, 1340],
+    } as CryoCut,
+    full: CRYO_HOME,
+  },
+  shadow: {
+    short: { summon: 380, gone: [520, 600], rift: [450, 560, 1100, 1350], rain: 560, blades: 4, stagger: 75, finale: 800, size: 1.5 } as StormCut,
+    full: STORM_HOME,
+  },
+  arcane: {
+    short: { form: [0, 320], launch: 340, stagger: 40, flight: 200, fade: 1100, size: .55 },
+    full: { form: [900, 1500], ...SAGE_STRIKE, fade: 2500, size: .55 },
+  },
+} as const;
+
+/** The constellation gathers round the orb, star by star, then its five stars strike. */
+function constellationStrike(canvas: SkCanvas, t: number, stage: AttackStage, cut: StrikeCut & { form: readonly [number, number] }) {
+  'worklet';
+  const violet = '#A78CFF', core = '#F6F0FF', k = cut.size;
+  const orbit = (i: number, at: number) => {
+    const orb = stage.emitter(at).at, a = -Math.PI / 2 + i * TAU / 5 + at * .0012;
+    return { x: orb.x + Math.cos(a) * 62 * k * 2, y: orb.y + Math.sin(a) * 46 * k * 2 };
+  };
+  const stars: Point[] = [];
+  for (let i = 0; i < 5; i++) stars.push(orbit(i, Math.min(t, cut.launch + i * cut.stagger)));
+  // Each star lights up in turn and the lines of the constellation join them.
+  for (let i = 0; i < 5; i++) {
+    const lit = span(t, cut.form[0] + i * (cut.form[1] - cut.form[0]) / 5, cut.form[0] + (i + 1) * (cut.form[1] - cut.form[0]) / 5);
+    if (lit <= 0 || t >= cut.launch + i * cut.stagger) continue;
+    const next = stars[(i + 1) % 5], joined = span(t, cut.form[1] - 60, cut.form[1]);
+    if (joined > 0) line(canvas, stars[i], next, 3.2 * k * 2, '#C8B2FF', .8 * joined);
+    glow(canvas, stars[i].x, stars[i].y, 10 * k * 2 * easeOutBack(lit), violet, 1);
+    dot(canvas, stars[i].x, stars[i].y, 4.4 * k * 2 * lit, core, 1);
+  }
+  sageStrike(canvas, t, stars, stage.opponent, cut);
+}
+
+/** One frame of a Brawler's signature at `t` ms into it. */
+export function drawBattleSignature(canvas: SkCanvas, fighter: FighterId, t: number, stage: AttackStage, cut: SignatureCut) {
+  'worklet';
+  if (fighter === 'sylva') thornVolley(canvas, t, stage, BATTLE_CUTS.sylva[cut]);
+  else if (fighter === 'titan') bulwarkSlam(canvas, t, stage, BATTLE_CUTS.titan[cut]);
+  else if (fighter === 'ember') solarLance(canvas, t, stage, BATTLE_CUTS.ember[cut]);
+  else if (fighter === 'frost') cryoLock(canvas, t, stage, BATTLE_CUTS.frost[cut]);
+  else if (fighter === 'shadow') crescentStorm(canvas, t, stage, BATTLE_CUTS.shadow[cut]);
+  else constellationStrike(canvas, t, stage, BATTLE_CUTS.arcane[cut]);
+}
+
+/** Each Brawler's element: its light, its hot core, and a deep shade. */
+const ELEMENT: Record<FighterId, { color: string; core: string; deep: string }> = {
+  arcane: { color: '#A78CFF', core: '#F6F0FF', deep: '#5B3FC4' },
+  shadow: { color: '#FF2A4A', core: '#FFD2CB', deep: '#7A0F26' },
+  sylva: { color: '#9BF06B', core: '#F4FFE6', deep: '#3E9E3A' },
+  titan: { color: '#FFC860', core: '#FFF2C4', deep: '#8A5A12' },
+  ember: { color: '#FF8A2A', core: '#FFF0C8', deep: '#FF4A1A' },
+  frost: { color: '#7FE3FF', core: '#E6FBFF', deep: '#3F8FC0' },
+};
+
+/** A blow stopped by a shield: a hexagon of light braced in front of the rival, cracking, and sparks thrown back. */
+export function shieldBreak(canvas: SkCanvas, at: Point, l: number, size: number) {
+  'worklet';
+  const p = span(l, 0, 420);
+  if (p <= 0 || p >= 1) return;
+  const cyan = '#9CE2EF', core = '#F2FDFF', a = 1 - p, r = size * (.85 + .25 * easeOut(span(l, 0, 120)));
+  const hexagon = [0, 1, 2, 3, 4, 5].map(k => ({ x: at.x + Math.cos(k * Math.PI / 3 + Math.PI / 6) * r * .72, y: at.y + Math.sin(k * Math.PI / 3 + Math.PI / 6) * r }));
+  shape(canvas, hexagon, cyan, .35 * a, 6);
+  shape(canvas, hexagon, '#0C1726', .55 * a, 0, 0, false);
+  shape(canvas, hexagon, cyan, a, 0, 3);
+  glow(canvas, at.x, at.y, r * (.6 + p), core, .9 * (1 - span(l, 0, 160)));
+  for (let k = 0; k < 4; k++) {
+    const angle = k * 1.7 + .4, reach = r * .7 * easeOut(span(l, 30, 160));
+    line(canvas, at, { x: at.x + Math.cos(angle) * reach, y: at.y + Math.sin(angle) * reach }, 2, core, a);
+  }
+  for (let k = 0; k < 10; k++) {
+    const angle = Math.PI + (rand(k, 31) - .5) * 2.2, v = 260 + 200 * rand(k, 32), s = l / 1000;
+    const spark = { x: at.x + Math.cos(angle) * v * s, y: at.y + Math.sin(angle) * v * s + 600 * s * s };
+    line(canvas, spark, { x: spark.x - Math.cos(angle) * 8, y: spark.y - Math.sin(angle) * 8 }, 2, k % 2 ? cyan : core, a);
+  }
+}
+
+/** The element's impact where a punch or kick lands; `size` is its radius in rig units. */
+function meleeImpact(canvas: SkCanvas, fighter: FighterId, at: Point, l: number, size: number) {
+  'worklet';
+  const { color, core, deep } = ELEMENT[fighter], p = span(l, 0, 460);
+  if (p <= 0 || p >= 1) return;
+  const a = 1 - p, e = easeOut(p), s = l / 1000;
+  // Every impact: a white flash, a burst of the element's light and a ring thrown outward.
+  glow(canvas, at.x, at.y, size * (.7 + 1.1 * e), color, a);
+  glow(canvas, at.x, at.y, size * .55 * (1 - span(l, 0, 140)), core, 1);
+  ellipse(canvas, at.x, at.y, size * (.4 + 1.5 * e), size * (.4 + 1.5 * e), color, a, 1, size * .1 * a + .5);
+  if (fighter === 'arcane') {
+    // A hard eight-point star and motes of starlight.
+    for (let k = 0; k < 8; k++) {
+      const angle = k * Math.PI / 4 + .2, len = size * (k % 2 ? 1 : 2) * (1.2 - .5 * p);
+      line(canvas, { x: at.x - Math.cos(angle) * len * .15, y: at.y - Math.sin(angle) * len * .15 },
+        { x: at.x + Math.cos(angle) * len, y: at.y + Math.sin(angle) * len }, size * (k % 2 ? .07 : .12), core, a);
+    }
+    for (let k = 0; k < 7; k++) {
+      const angle = rand(k, 41) * TAU, v = 240 + 160 * rand(k, 42);
+      glow(canvas, at.x + Math.cos(angle) * v * s, at.y + Math.sin(angle) * v * s, 5, color, a);
+      dot(canvas, at.x + Math.cos(angle) * v * s, at.y + Math.sin(angle) * v * s, 2, core, a);
+    }
+  } else if (fighter === 'shadow') {
+    // Two crescents cross in a red X; sparks scatter.
+    crescent(canvas, { x: at.x - size * .2, y: at.y }, -.8, size * (.9 + .2 * e), a);
+    crescent(canvas, { x: at.x - size * .2, y: at.y }, .8, size * (.9 + .2 * e), a);
+    for (const sign of [1, -1]) {
+      const r = size * (1 + .3 * e);
+      line(canvas, { x: at.x - r, y: at.y - sign * r }, { x: at.x + r, y: at.y + sign * r }, 6, color, .7 * a, 3);
+      line(canvas, { x: at.x - r, y: at.y - sign * r }, { x: at.x + r, y: at.y + sign * r }, 2, '#FFFFFF', a);
+    }
+    for (let k = 0; k < 10; k++) {
+      const angle = rand(k, 43) * TAU, v = 260 + 200 * rand(k, 44), spark = { x: at.x + Math.cos(angle) * v * s, y: at.y + Math.sin(angle) * v * s + 400 * s * s };
+      line(canvas, spark, { x: spark.x - Math.cos(angle) * 7, y: spark.y - Math.sin(angle) * 7 }, 1.6, k % 2 ? color : core, a);
+    }
+  } else if (fighter === 'sylva') {
+    // Thorns burst out of the hit and leaves are thrown back.
+    for (let k = 0; k < 9; k++) {
+      const angle = (k / 9) * TAU + rand(k, 45) * .3, reach = size * 1.4 * easeOut(span(l, 0, 120)) * (1 - span(l, 260, 460));
+      const base = { x: at.x + Math.cos(angle) * size * .15, y: at.y + Math.sin(angle) * size * .15 };
+      const tip = { x: at.x + Math.cos(angle) * reach, y: at.y + Math.sin(angle) * reach };
+      const nx = -Math.sin(angle) * size * .09, ny = Math.cos(angle) * size * .09;
+      shape(canvas, [{ x: base.x + nx, y: base.y + ny }, tip, { x: base.x - nx, y: base.y - ny }], deep, a, 0, 0, false);
+      shape(canvas, [{ x: base.x + nx, y: base.y + ny }, tip, { x: base.x - nx, y: base.y - ny }], color, .85 * a, 0, 1);
+    }
+    for (let k = 0; k < 6; k++) {
+      const vx = 90 + 160 * rand(k, 46), vy = -120 + 200 * (rand(k, 47) - .5);
+      leafShell(canvas, at.x + vx * s, at.y + vy * s + 520 * s * s, 5, rand(k, 48) * TAU + l * .02, k % 2 ? color : deep, a);
+    }
+  } else if (fighter === 'titan') {
+    // A plate of gold light stamps onto the rival and shatters into chips.
+    const r = size * (.75 + .35 * easeOut(span(l, 0, 110)));
+    const plate = [0, 1, 2, 3, 4, 5].map(k => ({ x: at.x + Math.cos(k * Math.PI / 3) * r, y: at.y + Math.sin(k * Math.PI / 3) * r * .9 }));
+    shape(canvas, plate, color, .5 * a, 5);
+    shape(canvas, plate, core, a, 0, 3.5);
+    for (let k = 0; k < 9; k++) {
+      const angle = rand(k, 49) * TAU, v = 200 + 180 * rand(k, 50), x = at.x + Math.cos(angle) * v * s, y = at.y + Math.sin(angle) * v * s + 700 * s * s;
+      const chip = [0, 1, 2, 3].map(j => ({ x: x + Math.cos(j * 1.7 + l * .01 + k) * 6, y: y + Math.sin(j * 1.7 + l * .01 + k) * 6 }));
+      shape(canvas, chip, '#3A3226', a, 0, 0, false);
+      shape(canvas, chip, color, a, 0, 1.2);
+    }
+  } else if (fighter === 'ember') {
+    // A fireball: flame tongues lick upward, embers fly and smoke rises.
+    glow(canvas, at.x, at.y, size * (.9 + .8 * e), deep, .8 * a);
+    for (let k = 0; k < 7; k++) {
+      const angle = -Math.PI / 2 + (k - 3) * .45, flick = size * (.5 + .3 * Math.sin(l * .05 + k * 1.7)) * (1 + e);
+      ellipse(canvas, at.x + Math.cos(angle) * size * .4, at.y + Math.sin(angle) * size * .4 - flick * .3, size * .16, flick * .5, k % 2 ? color : deep, .85 * a, 2);
+    }
+    for (let k = 0; k < 12; k++) {
+      const angle = rand(k, 51) * TAU, v = 200 + 200 * rand(k, 52);
+      dot(canvas, at.x + Math.cos(angle) * v * s, at.y + Math.sin(angle) * v * s - 120 * s, 2.2, core, a);
+    }
+    for (let k = 0; k < 4; k++) dot(canvas, at.x + (rand(k, 53) - .5) * size, at.y - size * (.4 + e) - rand(k, 54) * size * .5, size * (.25 + .35 * e), '#3B3434', .35 * a, false);
+  } else {
+    // Ice spikes crack out of the hit; shards fall.
+    for (let k = 0; k < 7; k++) {
+      const angle = (k / 7) * TAU + .3, reach = size * (1 + .5 * rand(k, 55)) * easeOutBack(span(l, 0, 150)) * (1 - span(l, 300, 460));
+      const nx = -Math.sin(angle) * size * .12, ny = Math.cos(angle) * size * .12;
+      const tip = { x: at.x + Math.cos(angle) * reach, y: at.y + Math.sin(angle) * reach };
+      shape(canvas, [{ x: at.x + nx, y: at.y + ny }, tip, { x: at.x - nx, y: at.y - ny }], '#CFF6FF', .9 * a, 0, 0, false);
+      shape(canvas, [{ x: at.x + nx, y: at.y + ny }, tip, { x: at.x - nx, y: at.y - ny }], core, a, 0, 1.2);
+    }
+    for (let k = 0; k < 8; k++) {
+      const angle = rand(k, 56) * TAU, v = 160 + 140 * rand(k, 57), x = at.x + Math.cos(angle) * v * s, y = at.y + Math.sin(angle) * v * s + 650 * s * s;
+      const shard = [0, 1, 2].map(j => ({ x: x + Math.cos(j * 2.1 + l * .02) * 5, y: y + Math.sin(j * 2.1 + l * .02) * 5 }));
+      shape(canvas, shard, '#CFF6FF', a, 0, 0, false);
+      shape(canvas, shard, core, a, 0, .8);
+    }
+  }
+}
+
+/** The element's mark leading a strike: a star, a crescent, a thorn, a plate, a flame or an ice point. */
+function meleeHead(canvas: SkCanvas, fighter: FighterId, at: Point, heading: number, size: number, alpha: number) {
+  'worklet';
+  const { color, core } = ELEMENT[fighter];
+  glow(canvas, at.x, at.y, size, color, alpha);
+  if (fighter === 'shadow') { crescent(canvas, at, heading, size * .8, alpha); return; }
+  const c = Math.cos(heading), s = Math.sin(heading), point = (x: number, y: number) => ({ x: at.x + x * c - y * s, y: at.y + x * s + y * c });
+  if (fighter === 'arcane') {
+    shape(canvas, [point(size, 0), point(size * .2, size * .2), point(0, size * .7), point(-size * .2, size * .2), point(-size * .6, 0),
+      point(-size * .2, -size * .2), point(0, -size * .7), point(size * .2, -size * .2)], core, alpha);
+  } else if (fighter === 'titan') {
+    shape(canvas, [0, 1, 2, 3, 4, 5].map(k => point(Math.cos(k * Math.PI / 3) * size * .6, Math.sin(k * Math.PI / 3) * size * .6)), core, alpha, 0, 2.5);
+  } else if (fighter === 'ember') {
+    shape(canvas, [point(size * .9, 0), point(-size * .3, size * .45), point(-size * .9, 0), point(-size * .3, -size * .45)], '#FFF0C8', alpha);
+  } else {
+    // Thorn or ice point.
+    shape(canvas, [point(size * 1.1, 0), point(-size * .4, size * .32), point(-size * .4, -size * .32)], core, alpha);
+  }
+}
+
+/** A punch or kick in the battle arena; `tip(atMs)` is the striking hand or foot `atMs` into the move. */
+export type MeleeStrike = { fighter: FighterId; move: 'punch' | 'kick'; contact: number; blocked: boolean; tip: (atMs: number) => Point };
+
+/** The element's trail along the striking hand or foot onto the rival, then its impact (or a shield). */
+export function drawMeleeFx(canvas: SkCanvas, t: number, strike: MeleeStrike) {
+  'worklet';
+  const { color, core } = ELEMENT[strike.fighter], big = strike.move === 'kick' ? 1.3 : 1, { contact } = strike;
+  const from = contact - 150, until = Math.min(t, contact), fade = 1 - span(t, contact, contact + 170);
+  if (until > from && fade > 0) {
+    const start = Math.max(from, until - 140);
+    let previous = strike.tip(start);
+    for (let j = 1; j <= 12; j++) {
+      const point = strike.tip(start + (until - start) * j / 12), w = j / 12;
+      line(canvas, previous, point, 34 * w * big, color, .5 * w * fade, 8);
+      line(canvas, previous, point, 12 * w * big, color, .9 * w * fade, 1);
+      line(canvas, previous, point, 4.5 * w * big, core, w * fade);
+      previous = point;
+    }
+    if (t < contact) {
+      const behind = strike.tip(Math.max(start, until - 24));
+      meleeHead(canvas, strike.fighter, previous, Math.atan2(previous.y - behind.y, previous.x - behind.x), 18 * big, 1);
+    }
+  }
+  const l = t - contact;
+  if (l < 0) return;
+  const at = strike.tip(contact);
+  if (strike.blocked) shieldBreak(canvas, { x: at.x - 14, y: at.y }, l, 54 * big);
+  else meleeImpact(canvas, strike.fighter, at, l, 48 * big);
+}
+
+/** How long a fizzle's sputter and smoke last, ms. */
+export const FIZZLE_FX_MS = 560;
+
+/**
+ * A wrong answer or a timeout: the prop's light flickers twice and dies, spitting a few sparks
+ * that drop, and a puff of grey smoke rises where it was. `at` is the prop, `t` ms into the fizzle.
+ */
+export function drawFizzle(canvas: SkCanvas, t: number, at: Point, fighter: FighterId) {
+  'worklet';
+  if (t < 0 || t > FIZZLE_FX_MS) return;
+  const { color, core } = ELEMENT[fighter];
+  // Two weak flickers, then the light dies.
+  const flicker = t < 300 ? (Math.sin(t * .07) > 0 ? 1 : .25) * (1 - t / 320) : 0;
+  glow(canvas, at.x, at.y, 42 * flicker, color, .85 * flicker);
+  dot(canvas, at.x, at.y, 9 * flicker, core, flicker);
+  // Sparks spit out of the prop and drop away.
+  for (let i = 0; i < 11; i++) {
+    const s = span(t, 10 + i * 22, 360 + i * 22);
+    if (s <= 0 || s >= 1) continue;
+    const a = -Math.PI / 2 + (rand(i, 1) - .5) * 2.8, reach = 34 + rand(i, 2) * 34;
+    const x = at.x + Math.cos(a) * reach * s, y = at.y + Math.sin(a) * reach * s + 110 * s * s;
+    glow(canvas, x, y, 9 * (1 - s), color, .6 * (1 - s));
+    dot(canvas, x, y, 4.2 * (1 - s), i % 2 ? color : core, 1 - s);
+  }
+  // A puff of grey smoke rises and spreads where the light was.
+  const puff = span(t, 90, FIZZLE_FX_MS);
+  if (puff > 0 && puff < 1) {
+    for (let k = 0; k < 4; k++) {
+      glow(canvas, at.x + (k - 1.5) * 14 * puff, at.y - 56 * puff - k * 9, 16 + 30 * puff, '#9AA0AE', .6 * (1 - puff) * (1 - k * .15));
+    }
+  }
 }

@@ -53,8 +53,11 @@ function glanceCurve(phase: number, at: number, rise: number, hold: number) {
  */
 export function stanceIntent(commands: readonly { action: string }[]) {
   'worklet';
+  // A side whose first beat is a fizzle (a wrong answer) has nothing to load up for.
+  if (commands.length && commands[0].action === 'fizzle') return 0;
   for (let index = 0; index < commands.length; index++) {
-    if (commands[index].action === 'attack' || commands[index].action === 'special') return 1;
+    const action = commands[index].action;
+    if (action === 'punch' || action === 'kick' || action === 'signature' || action === 'finisher') return 1;
   }
   return commands.length && (commands[0].action === 'knockback' || commands[0].action === 'block') ? -1 : 0;
 }
@@ -85,7 +88,7 @@ export function blendPose(from: HumanPose, to: HumanPose, amount: number): Human
  * idle pose. `load` (-1..1) adds the pre-attack body language: a striker leans in and dips with
  * eyes locked forward, a target braces back. Feet stay planted (the crouch re-solves the legs).
  */
-export function battleIdlePose(fighterId: FighterId, idleMs: number, advance: number, load = 0): HumanPose {
+export function battleIdlePose(fighterId: FighterId, idleMs: number, advance: number, load = 0, crouch = 0): HumanPose {
   'worklet';
   const style = STYLES[fighterId];
   const charge = Math.max(0, load), brace = Math.max(0, -load);
@@ -100,7 +103,7 @@ export function battleIdlePose(fighterId: FighterId, idleMs: number, advance: nu
   }
   // A loaded stance stops looking around: the eyes lock on the rival.
   glance *= 1 - Math.min(1, charge + brace);
-  const pose = sampleHumanPose('idle', 0, 3000, 0, advance, 0, breath * style.depth + charge * 9 + brace * 4);
+  const pose = sampleHumanPose('idle', 0, 3000, 0, advance, 0, breath * style.depth + charge * 9 + brace * 4 + crouch);
   const angles = pose.angles;
   const backProp = PAINTED_ANATOMY[fighterId].attachment?.joint === 'backHand';
   const propDrift = drift * style.arm, otherDrift = counter * style.arm * .45;

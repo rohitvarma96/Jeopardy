@@ -12,7 +12,8 @@ import { useCombatClock } from '../src/components/battle/CombatStage';
 import { battlePresentation } from '../src/components/battle/combatPresentation';
 import { impactWords } from '../src/components/battle/combatFeedback';
 import { ResultTableau } from '../src/components/battle/ResultTableau';
-import { dissolveField, KO_END_MS, koFragment, koFrame, presentedPose } from '../src/components/battle/signature-motion';
+import { stageFrame } from '../src/components/battle/choreography';
+import { dissolveField, KO_BODY_END_MS, KO_END_MS, KO_STYLE, koFragment, koFrame } from '../src/components/battle/signature-motion';
 import { createPaintedMesh, deformPaintedMesh, paintedAnchor } from '../src/components/fighters/combat/painted-mesh';
 import { getFighter, FIGHTERS } from '../src/data/fighters';
 import { DEMO_PLAYER } from '../src/data/player';
@@ -43,10 +44,12 @@ test.each(FIGHTERS)('$name KO holds an upright pose, preserves exact source anch
   expect(spec.points).toHaveLength(32);
   expect(new Set(spec.points.map(point => point.vertex)).size).toBe(32);
   expect(spec).toMatchObject({ width: art.width, height: art.height });
-  const held = presentedPose(fighter.id, [], 300, 0, 0, true, 0);
-  expect(held.action).toBe('knockback');
+  const context = { reach: { punch: 180, kick: 180 }, scale: .44 };
+  const frame = stageFrame(fighter.id, [], 300, 0, context, true, 0), held = frame.pose;
   expect(held.angles.torso).toBeGreaterThan(-.5);
-  expect(presentedPose(fighter.id, [], 10000, 0, 0, true, 0)).toEqual(held);
+  // The knockout holds the hit recoil: thrown back, never collapsing.
+  expect(frame.body.tilt).toBeLessThan(0);
+  expect(stageFrame(fighter.id, [], 10000, 0, context, true, 0)).toEqual(frame);
   const vertices = deformPaintedMesh(mesh, held);
   for (const point of spec.points) {
     expect(point.vertex).toBeLessThan(vertices.length);
@@ -57,12 +60,31 @@ test.each(FIGHTERS)('$name KO holds an upright pose, preserves exact source anch
     const position = paintedAnchor(mesh, held, joint);
     expect(Number.isFinite(position.x) && Number.isFinite(position.y)).toBe(true);
   }
-  for (const time of [650, 1100, 100000]) expect(koFrame(time).opacity).toBe(0);
-  expect(koFrame(0, false).opacity).toBe(0);
-  for (let index = 0; index < 32; index++) {
-    expect(koFragment(0, index).opacity).toBe(0);
-    expect(koFragment(KO_END_MS, index).opacity).toBe(0);
+  // Whoever wins, the body is gone by KO_BODY_END_MS and every fragment has settled by KO_END_MS.
+  for (const by of [null, ...FIGHTERS.map((winner) => winner.id)]) {
+    expect(koFrame(0, true, by).opacity).toBe(1);
+    for (const time of [KO_BODY_END_MS, KO_END_MS, 100000]) expect(koFrame(time, true, by).opacity).toBe(0);
+    expect(koFrame(0, false, by).opacity).toBe(0);
+    for (let index = 0; index < 32; index++) {
+      expect(koFragment(0, index, by).opacity).toBe(0);
+      expect(koFragment(KO_END_MS, index, by).opacity).toBe(0);
+    }
   }
+});
+
+test('each winner leaves its own element in the knockout', () => {
+  const winners = FIGHTERS.map((fighter) => fighter.id);
+  // Every element has its own shader style, and its fragments move their own way.
+  expect(new Set(winners.map((by) => KO_STYLE[by])).size).toBe(6);
+  const flight = (by: (typeof winners)[number]) => JSON.stringify([400, 700, 1000].map((time) => koFragment(time, 5, by)));
+  expect(new Set(winners.map(flight)).size).toBe(6);
+  // Frost freezes before it shatters; gold light lifts the body; embers and stars rise, shards fall.
+  expect(koFrame(300, true, 'frost')).toMatchObject({ progress: 0 });
+  expect(koFrame(300, true, 'frost').wash).toBeGreaterThan(.8);
+  expect(koFrame(700, true, 'titan').lift).toBeLessThan(-30);
+  expect(koFragment(800, 5, 'ember').y).toBeLessThan(0);
+  expect(koFragment(800, 5, 'arcane').y).toBeLessThan(0);
+  expect(koFragment(800, 5, 'frost').y).toBeGreaterThan(0);
 });
 
 test('dissolve is deterministic, monotonic and source-local; neither side nor forfeit invents a collapse', () => {

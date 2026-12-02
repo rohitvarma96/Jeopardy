@@ -9,23 +9,28 @@
   weighted Skia meshes**, not simplified vector substitutes or a rigid PNG.
   Source-specific shoulders, elbows, wrists, hips, knees, ankles, torso and head
   articulate while painted faces and equipment retain the selection identity.
-- Inverse kinematics keeps stance/support feet planted. Attack includes a
-  short step/lunge; the power kick chambers the knee before extension.
-  Recoil stays articulated. KO now holds a short upright last-hit recoil, then
-  vaporizes the original painted alpha; no downed-body pose or KO zoom-out is
-  scheduled by the active presentation.
-- Existing action duration/contact timestamps drive animation. A short cosmetic
-  contact hold does not pause or change the battle timer.
-- Published hits produce Bangers action lettering: **STRIKE**, **BLOCK**, **KO**.
-  A void/zero-damage hit does not invent a strike. KO requires an actual finishing
-  event; blocked hits are not presented as damaging strikes.
-- A signature signal rises inside the fight region into the actual painted
-  hand/foot, followed by a short limb-anchored smear and ink contact. There is
-  one dominant word per contact beat; blocks use compression, not a damage burst.
-- KO uses a source-local Skia shader, an emissive breakup edge and 32 offline
-  opaque/source-colored anchors per Brawler. Body disappears by 650 ms after
-  contact, fragments settle by 1 second, with a fading ground shadow. Both losing
-  sides, reduced motion and same-event blur/resume retain absence.
+- Every correct answer plays a move (see GAMEPLAY_DECISIONS.md, "Battle
+  moves"): a **punch** (dash in), a **kick** (the front leg swings up from the
+  hip as its own layer), a **signature** (the hero's short signature cut), or the
+  **finisher** (the full cut, with the arena dimmed). Big motion is the whole
+  body (src/components/battle/choreography.ts); joints bend only as far as the
+  painting carries, so nothing tears. The target flashes white, freezes for the
+  hit-stop and slides back.
+- Move beats (src/components/battle/moves.ts) drive animation. The hit-stop is
+  cosmetic and never pauses or changes the battle timer.
+- Published hits produce Bangers lettering: **STRIKE**, **BLOCK**, the
+  signature's name (**THORN VOLLEY!**), and **KO** for the finishing blow, whose
+  name is also called as it starts. A zero-damage hit does not invent a strike.
+  KO requires an actual finishing event; blocked hits break on a shield of light.
+- A wrong answer or timeout **fizzles**: the prop sputters out in sparks and
+  smoke and the body slumps for 450 ms.
+- KO uses a source-local Skia shader and 32 offline source-coloured anchors per
+  Brawler, styled by the **winner's element**: ice that shatters, fire that
+  burns up from the feet, rising star motes, a red X into shadow, drifting
+  leaves, or lifting gold light. The body is gone by 850 ms after contact and
+  the fragments settle by 1.3 s, with a fading ground shadow. The result panel
+  waits for the blow (at most 4 s). Both losing sides, reduced motion and
+  same-event blur/resume retain absence.
 - During resolution, the fight region receives more space and a compact correct
   answer strip replaces the inactive answer grid. The normal question layout
   returns for the next exchange. Progression still uses the existing reveal time.
@@ -119,9 +124,10 @@ remain for save compatibility. User-facing presentation uses chests.
   earned items. Families do not imply a particular reward.
 - App: **Arena -> Design lab -> Chest forge** retains closed/open inspection,
   open-state hold and reset without modifying inventory.
-- App: **Combat atelier** (`/battle/animation-preview`) uses the real Skia human
-  rig. Power Kick is the presentation name for the existing `special` action,
-  not a new ability or damage calculation.
+- App: **Combat atelier** (`/battle/animation-preview`, development builds) plays
+  any move on any pairing with the real arena code: each side has a Brawler
+  dropdown with Idle, Punch, Kick, Signature, Finisher, Block and Fizzle below it.
+  The moves are presentation names, not new abilities or damage calculations.
 - [Portable motion study](COMBAT_STUDY.html): strike, power kick, block, KO,
   replay, reset, reduced motion and a pose-time scrubber.
 - [Experience board](GAME_EXPERIENCE_BOARD.html): embeds that motion study,

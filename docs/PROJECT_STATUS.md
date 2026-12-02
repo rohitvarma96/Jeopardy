@@ -22,6 +22,28 @@ and physical-device acceptance precede a claim of roster-wide completion.
 The local app preview
 remains available at <http://127.0.0.1:8191/arena>.
 
+## Builder pass - battle moves (Plan2)
+
+Built on branch `builder/battle-moves` from [Plan2](online/Plan2.md), 2026-12-02.
+Presentation only: engine, damage and rules unchanged; nothing gates answering.
+Rules and timings: [GAMEPLAY_DECISIONS.md](GAMEPLAY_DECISIONS.md), "Battle moves".
+
+- Every correct answer plays a punch, kick, signature (short cut) or, for the
+  knockout blow, the finisher (full cut, arena dimmed, name called out).
+- Strikes reach the rival's chest in every pairing and arena size, and the
+  paintings no longer tear (both are permanent tests in
+  [strike-reach](../tests/battle/strike-reach.test.ts)). The kick swings the
+  front leg as its own layer.
+- The loser's knockout takes the winner's element; the result panel waits for
+  the finishing blow (at most 4 s).
+- A wrong answer or timeout fizzles: the prop sputters and the body slumps. This
+  replaces "nothing on screen says right or wrong" from builder pass 2 below;
+  there is still no right/wrong wording.
+- The Combat atelier was rebuilt: a Brawler dropdown per side with its attacks
+  below it.
+- Checked on contact sheets rendered from the real paintings and on an
+  iPhone-sized web render. Phone review 2 (Expo Go) is pending.
+
 ## Builder pass - commitment effects and brand moments
 
 Implemented on branch `builder/effects-brand-pass`, from section 11 C-G of the

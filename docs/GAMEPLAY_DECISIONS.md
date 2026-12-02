@@ -186,10 +186,12 @@ tests/battle/balance.test.ts runs a small slice in Jest.
   15"). After the user's question 15 the status reads "Waiting for rival ·
   Q12/15" while the arena stays live.
 - The arena plays a keyed event queue (src/components/battle/combatQueue.ts).
-  A new strike loads up for 300 ms, then winds up to contact. Strikes that
-  overlap play back to back, at least 180 ms after the previous contact, on one
-  continuous clock. A strike queued more than 1.5 s behind its event skips its
-  wind-up. HP bars drop on contact. None of this gates input or the battle clock.
+  A new strike loads up for 300 ms, then plays its move to contact. Moves play
+  one at a time on one continuous clock: the next starts no sooner than the
+  previous contact + hit-stop + 240 ms, and a side's next move waits for its own
+  body. A move more than 1.2 s behind its event plays as a quick punch; more
+  than 2.5 s behind, it lands at once. A finisher is never downgraded. HP bars
+  drop on contact. None of this gates input or the battle clock.
 - The combat clock follows wall time from each window's first arrival. It never reads a shared
   value back right after writing one (Reanimated applies JS writes later, on the UI thread), so
   every exchange and the KO dissolve play their full length (fixed 2026-12-02).
@@ -199,6 +201,35 @@ tests/battle/balance.test.ts runs a small slice in Jest.
   takes the question's place.
 - Results show victory, defeat, draw and forfeit, with "Decision on health /
   correct answers / speed" or "Knockout". Career counts draws separately.
+
+### Battle moves (docs/online/Plan2.md, built 2026-12-02)
+Presentation only: the engine, damage and rules are unchanged, and no animation
+gates answering.
+- **Which move a correct answer plays** (src/components/battle/moves.ts, from
+  the published hit and result, so it is the same for the rival and online):
+  the knockout blow is the **finisher**; Double Damage, or every 3rd correct
+  answer in a row, is the **signature**; a fast answer (speed bonus 2+, under
+  6 s) is a **kick**; otherwise a **punch**.
+- Big motion is the whole body (dash, leap, lean, squash), because a flat
+  painting tears if a joint bends far. The kick is the exception: the front leg
+  is drawn as its own layer and swings up from the hip, so the body stays
+  upright.
+- Each Brawler's signature has a short cut (about 1.4 s) mid-match and its full
+  cut (1.3-2.35 s to contact) as the finisher. The finisher dims the arena and
+  calls its name; KO lands on its last beat.
+- The loser's knockout takes the winner's element: Frost freezes then shatters,
+  Ember burns away, Astral Sage breaks into rising star motes, Nightblade splits
+  along a red X into shadow, Thorn Ranger scatters into leaves, Iron Bastion
+  lifts away in gold light.
+- The Victory/Defeat panel waits for the finishing blow to land (at most 4 s
+  after the match ends; at once with reduced motion).
+- Callouts: a signature stamps its name (THORN VOLLEY!) instead of STRIKE; a
+  finisher shows its name as it starts and KO at contact.
+- **Fizzle (reverses the earlier "nothing on screen says right or wrong"):** a
+  wrong answer or timeout makes that side's prop sputter out and its body slump
+  for 450 ms, for either side. It plays once the side's own body is free, and
+  never delays a strike. There is still no right/wrong wording on the arena;
+  screen readers hear the result from the live region.
 
 ### Mirrored perspective (online Phase 3)
 - `selectBattleView(state, nowMs, me)` builds one seat's view. Its `player` is
@@ -211,12 +242,15 @@ tests/battle/balance.test.ts runs a small slice in Jest.
   (`combatGeometry.ts` `direction`, the `scaleX` in `CombatStage.tsx`), so a hit
   flies left-to-right from the attacker's seat and right-to-left from the
   target's.
-- The signature effects in src/components/world/attack-fx.ts take a `Facing`
-  (1 or -1). Facing left, they draw inside a scale(-1, 1) about the attacker's
-  centre line, with the visible area mirrored so the rival stays on screen.
-  They draw no text. STRIKE/BLOCK/KO lettering and damage numbers are React
-  Native views outside any flip, so text never reads backwards.
-- Dev check: Combat atelier (`/battle/animation-preview`), Battle fixtures,
+- On the home screen the signature effects in src/components/world/attack-fx.ts
+  take a `Facing` (1 or -1) and draw inside a scale(-1, 1) about the attacker.
+  In battle, BattleFx draws each attack in its attacker's own mirrored rig
+  space. The effects draw no text: STRIKE/BLOCK/KO, signature names and damage
+  numbers are React Native views outside any flip, so text never reads
+  backwards.
+- Dev check: Combat atelier (`/battle/animation-preview`). Each side has a
+  Brawler dropdown with its attacks (Idle, Punch, Kick, Signature, Finisher,
+  Block, Fizzle) right below it. Under **More options → Battle replays**,
   "Mirror / seat 1 view" and "Mirror / seat 2 view" show one real engine
   exchange from both seats.
 

@@ -7,9 +7,9 @@ import { ANIMATION_PREVIEWS } from '../../src/components/battle/animationPreview
 import { useCombatClock } from '../../src/components/battle/CombatStage';
 import { battlePresentation } from '../../src/components/battle/combatPresentation';
 import {
-  ATTACK_LEAD_MS, BACKLOG_SKIP_MS, combatWindow, CUE_TAIL_MS, QUEUE_GAP_MS,
+  ATTACK_LEAD_MS, BACKLOG_SKIP_MS, CATCH_UP_MS, combatWindow, CUE_TAIL_MS, RECOIL_GAP_MS,
 } from '../../src/components/battle/combatQueue';
-import { actionContact } from '../../src/components/fighters/combat/actions';
+import { chooseMove, KICK_SPEED_BONUS, moveBeats } from '../../src/components/battle/moves';
 import { BATTLE_IDLE_PERIOD_MS } from '../../src/components/fighters/combat/battle-idle';
 import type { BattleView, Resolution } from '../../src/game/battle';
 
@@ -24,7 +24,7 @@ function lastClockTiming(timing: { mock: { calls: unknown[][] } }) {
 
 const base = ANIMATION_PREVIEWS[1].view;
 const template = base.events[0];
-/** `count` alternating strikes on questions q1, q2, ... (combo 1: plain attacks). */
+/** `count` alternating strikes on questions q1, q2, ... (combo 1 and a speed bonus of 2: kicks). */
 function strikes(count: number): BattleView {
   const events: Resolution[] = Array.from({ length: count }, (_, index) => {
     const side = index % 2 === 0 ? 'player' as const : 'opponent' as const;
@@ -37,23 +37,53 @@ function strikes(count: number): BattleView {
   return { ...base, events };
 }
 
+describe('move choice', () => {
+  const event = (speedBonus: number, comboAfter: number, doubled = false) => ({ hit: { doubled, speedBonus }, result: { comboAfter } });
+  test('a knockout blow is the finisher, whatever else is true', () => {
+    expect(chooseMove(event(3, 3, true), true)).toBe('finisher');
+    expect(chooseMove(event(0, 1), true)).toBe('finisher');
+  });
+  test('Double Damage, or every 3rd correct in a row, is the signature', () => {
+    expect(chooseMove(event(0, 1, true), false)).toBe('signature');
+    for (const combo of [3, 6, 9]) expect(chooseMove(event(0, combo), false)).toBe('signature');
+    for (const combo of [1, 2, 4, 5, 7]) expect(chooseMove(event(0, combo), false)).not.toBe('signature');
+  });
+  test('a fast correct answer (speed bonus 2+, under 6 s) is a kick; otherwise a punch', () => {
+    expect(chooseMove(event(3, 1), false)).toBe('kick');
+    expect(chooseMove(event(KICK_SPEED_BONUS, 2), false)).toBe('kick');
+    expect(chooseMove(event(1, 1), false)).toBe('punch');
+    expect(chooseMove(event(0, 4), false)).toBe('punch');
+  });
+});
+
 describe('combat event queue', () => {
-  test('a fresh strike loads up briefly, then winds up to contact', () => {
+  test('a fresh move loads up briefly, then plays to contact', () => {
     const [cue] = combatWindow(strikes(1))!.cues;
-    expect(cue).toMatchObject({ key: 'player-q1-hit', attacker: 'player', target: 'opponent', delayMs: ATTACK_LEAD_MS });
-    expect(cue.contactMs).toBe(ATTACK_LEAD_MS + actionContact(base.player.fighterId, 'attack'));
+    expect(cue).toMatchObject({ key: 'player-q1-hit', attacker: 'player', target: 'opponent', delayMs: ATTACK_LEAD_MS, move: 'kick' });
+    const beats = moveBeats(base.player.fighterId, cue.move);
+    expect(cue).toMatchObject({
+      contactMs: ATTACK_LEAD_MS + beats.contact, hitStopMs: beats.hitStop,
+      bodyEndMs: ATTACK_LEAD_MS + beats.bodyEnd, fxEndMs: ATTACK_LEAD_MS + beats.fxEnd,
+    });
   });
 
-  test('overlapping strikes play back to back, each after the previous contact', () => {
-    const view = strikes(2);
-    const window = combatWindow(view, { 'player-q1': 1_000, 'opponent-q1': 1_100 })!;
+  test('moves play one at a time: the next waits for the contact, its hit-stop and the recoil gap', () => {
+    const window = combatWindow(strikes(2), { 'player-q1': 1_000, 'opponent-q1': 1_100 })!;
     expect(window.startMs).toBe(1_000);
     const [first, second] = window.cues;
-    expect(second.delayMs).toBeGreaterThanOrEqual(first.contactMs + QUEUE_GAP_MS);
-    expect(second.contactMs).toBe(second.delayMs + actionContact(base.opponent.fighterId, 'attack'));
+    expect(second.delayMs).toBe(first.contactMs + first.hitStopMs + RECOIL_GAP_MS);
+    expect(second.contactMs).toBe(second.delayMs + moveBeats(base.opponent.fighterId, second.move).contact);
   });
 
-  test('a strike after the exchange has finished opens a new window', () => {
+  test("a side's next move waits until its own body is free", () => {
+    const view = strikes(1);
+    const twice = { ...view, events: [view.events[0], { ...view.events[0], key: 'q2' }] };
+    const [first, second] = combatWindow(twice)!.cues;
+    expect(first.attacker).toBe(second.attacker);
+    expect(second.delayMs).toBeGreaterThanOrEqual(first.bodyEndMs);
+  });
+
+  test('a move after the exchange has finished opens a new window', () => {
     const view = strikes(2);
     const first = combatWindow(view, { 'player-q1': 1_000 })!;
     const end = first.startMs + first.cues[0].contactMs + CUE_TAIL_MS;
@@ -66,19 +96,36 @@ describe('combat event queue', () => {
     expect(joined.cues).toHaveLength(2);
   });
 
-  test('a queue more than 1.5 s behind skips wind-ups: those strikes land as soon as their turn comes', () => {
-    const cues = combatWindow(strikes(10))!.cues;
-    const skipped = cues.filter((cue) => cue.contactMs - QUEUE_GAP_MS - ATTACK_LEAD_MS > BACKLOG_SKIP_MS);
-    expect(skipped.length).toBeGreaterThan(0);
-    for (const [index, cue] of cues.entries()) {
-      if (index === 0) continue;
-      const begin = cues[index - 1].contactMs + QUEUE_GAP_MS;
-      const behind = begin - ATTACK_LEAD_MS > BACKLOG_SKIP_MS;
-      // Skipped: contact on the queue beat itself; otherwise a full wind-up from the beat.
-      expect(cue.contactMs).toBe(behind ? begin : begin + actionContact(cue.attacker === 'player' ? base.player.fighterId : base.opponent.fighterId, 'attack'));
+  test('catching up: over 1.2 s behind plays a quick punch, over 2.5 s lands at once', () => {
+    const cues = combatWindow(strikes(12))!.cues;
+    let previous: (typeof cues)[number] | null = null, quick = 0, skipped = 0;
+    const free = { player: -Infinity, opponent: -Infinity };
+    for (const cue of cues) {
+      const begin = Math.max(ATTACK_LEAD_MS, previous ? previous.contactMs + previous.hitStopMs + RECOIL_GAP_MS : -Infinity, free[cue.attacker]);
+      const behind = begin - ATTACK_LEAD_MS;
+      expect(cue.move).toBe(behind > CATCH_UP_MS ? 'punch' : 'kick');
+      // Far behind: contact on the queue beat itself; otherwise the move starts on the beat.
+      expect(cue.contactMs).toBe(behind > BACKLOG_SKIP_MS ? begin : begin + moveBeats('arcane', cue.move).contact);
+      if (behind > CATCH_UP_MS) quick++;
+      if (behind > BACKLOG_SKIP_MS) skipped++;
+      free[cue.attacker] = cue.bodyEndMs;
+      previous = cue;
     }
-    // Even ten strikes at once drain quickly: the queue never runs far beyond the skip threshold.
-    expect(cues[cues.length - 1].contactMs).toBeLessThan(BACKLOG_SKIP_MS + 10 * QUEUE_GAP_MS + 1_000);
+    expect(quick).toBeGreaterThan(skipped);
+    expect(skipped).toBeGreaterThan(0);
+    // Even a dozen moves at once drain quickly: the queue never runs far beyond the skip threshold.
+    expect(cues[cues.length - 1].contactMs).toBeLessThan(BACKLOG_SKIP_MS + 12 * 700);
+  });
+
+  test('a finisher is never downgraded, however far behind it lands', () => {
+    const view = strikes(12), last = view.events[11];
+    const finished: BattleView = {
+      ...view, events: [...view.events.slice(0, 11), { ...last, hit: { ...last.hit!, targetHp: 0 } }],
+      outcome: { winner: last.side, reason: 'knockout', atMs: 1 },
+    };
+    const cue = combatWindow(finished)!.cues[11];
+    expect(cue).toMatchObject({ move: 'finisher', finishing: true });
+    expect(cue.contactMs - cue.delayMs).toBe(moveBeats(finished[cue.attacker].fighterId, 'finisher').contact);
   });
 
   test('results without a hit never queue, and events this device never saw are not replayed', () => {
@@ -86,6 +133,37 @@ describe('combat event queue', () => {
     expect(combatWindow({ ...view, events: view.events.map((event) => ({ ...event, hit: null })) })).toBeNull();
     expect(combatWindow(view, { 'opponent-q1': 50 })!.cues.map((cue) => cue.key)).toEqual(['opponent-q1-hit']);
     expect(combatWindow(view, {})).toBeNull();
+  });
+});
+
+describe('fizzle', () => {
+  /** A wrong answer or timeout from `side` on question `key`. */
+  const miss = (side: 'player' | 'opponent', key: string, outcome: 'wrong' | 'timeout'): Resolution => ({
+    ...template, key, side, result: { ...template.result, outcome, comboAfter: 0 }, hit: null,
+  });
+
+  test('a wrong answer or a timeout fizzles on its own, keeping the clock running', () => {
+    for (const outcome of ['wrong', 'timeout'] as const) {
+      const window = combatWindow({ ...base, events: [miss('opponent', 'q1', outcome)] })!;
+      expect(window.cues).toEqual([]);
+      expect(window.fizzles).toEqual([{ side: 'opponent', atMs: 0 }]);
+      const presentation = battlePresentation({ ...base, events: [miss('opponent', 'q1', outcome)] });
+      expect(presentation.commands.opponent).toEqual([{ action: 'fizzle', atMs: 0 }]);
+      expect(presentation.endMs).toBeGreaterThanOrEqual(450);
+    }
+  });
+
+  test('a fizzle never delays a strike, and waits for its own side to finish moving', () => {
+    const struck = strikes(1).events;
+    const alone = combatWindow({ ...base, events: struck }, { 'player-q1': 0 })!;
+    const window = combatWindow({ ...base, events: [miss('opponent', 'q1', 'wrong'), ...struck, miss('player', 'q2', 'wrong')] },
+      { 'opponent-q1': 0, 'player-q1': 0, 'player-q2': 100 })!;
+    expect(window.cues).toEqual(alone.cues);
+    expect(window.fizzles).toEqual([
+      { side: 'opponent', atMs: 0 },
+      // The player is mid-kick: its fizzle plays once the kick's body is free.
+      { side: 'player', atMs: alone.cues[0].bodyEndMs },
+    ]);
   });
 });
 

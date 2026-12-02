@@ -6,7 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import Result from '../app/battle/result';
 import { ANSWER_FLASH_MS, QUESTION_SLIDE_MS } from '../src/components/battle/BattleQuestion';
-import { BattleScreen } from '../src/components/battle/BattleScreen';
+import { BattleScreen, FINISHER_HOLD_MS } from '../src/components/battle/BattleScreen';
 import { GAME_MODES } from '../src/data/modes';
 import { useBattleStore } from '../src/features/battle/store';
 import { BATTLE_RULES, eventId, step } from '../src/game/battle';
@@ -33,11 +33,11 @@ afterEach(() => {
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } };
 const battle = () => useBattleStore.getState().battle!;
 
-async function openPractice(matchId: string) {
+async function openPractice(matchId: string, reducedMotion = false) {
   jest.useFakeTimers();
   jest.setSystemTime(0);
   AppState.currentState = 'active';
-  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(reducedMotion);
   await usePlayerStore.getState().hydrate();
   useBattleStore.setState({ battle: manualBattle({ matchId }), nowMs: 0, arrivals: {}, error: null });
   const app = await render(<SafeAreaProvider initialMetrics={metrics}><BattleScreen /></SafeAreaProvider>);
@@ -92,6 +92,10 @@ test('a Practice match won by knockout saves its rewards and chest exactly once'
   for (let turn = 0; turn < 15 && !battle().outcome; turn++) await tapAnswer('correct');
   expect(battle().outcome).toMatchObject({ winner: 'player', reason: 'knockout' });
   expect(battle().cursors.player.index).toBeLessThan(14);
+  // The result waits while the finishing blow lands in the arena, never longer than the hold.
+  expect(screen.queryByText('Victory')).toBeNull();
+  expect(screen.getByTestId('result-held')).toBeTruthy();
+  await act(() => jest.advanceTimersByTime(FINISHER_HOLD_MS));
   expect(screen.getByText('Victory')).toBeTruthy();
   const result = await showResult(app);
   expect(screen.getByRole('header', { name: 'VICTORY' })).toBeTruthy();
@@ -110,6 +114,14 @@ test('a Practice match won by knockout saves its rewards and chest exactly once'
   expect(first).toEqual(second);
   expect(usePlayerStore.getState().matches[0].capsule?.opened).toBe(true);
   expect(usePlayerStore.getState().profile.coins).toBe(profile.coins);
+});
+
+test('with reduced motion the knockout result shows at once', async () => {
+  await openPractice('practice-ko-still', true);
+  for (let turn = 0; turn < 15 && !battle().outcome; turn++) await tapAnswer('correct');
+  expect(battle().outcome).toMatchObject({ winner: 'player', reason: 'knockout' });
+  expect(screen.queryByTestId('result-held')).toBeNull();
+  expect(screen.getByText('Victory')).toBeTruthy();
 });
 
 test('a Practice match decided after question 15: overdrive, waiting for the rival, then a decision', async () => {

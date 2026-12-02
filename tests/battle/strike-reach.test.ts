@@ -1,0 +1,103 @@
+import { describe, expect, test } from '@jest/globals';
+
+import { actorPosition } from '../../src/components/battle/combatGeometry';
+import { limbTip, stageFrame, strikeLimb, strikeReach } from '../../src/components/battle/choreography';
+import { commandDuration, MELEE_BEATS, type StageCommand } from '../../src/components/battle/moves';
+import { deformPaintedMesh, swingLeg } from '../../src/components/fighters/combat/painted-mesh';
+import { FIGHTERS } from '../../src/data/fighters';
+import { ARENAS, paintedMeshFor, rivalChest, toScreen, triangleDistortion } from './stage-measure';
+
+const ids = FIGHTERS.map((fighter) => fighter.id);
+
+describe('a strike visibly connects', () => {
+  test.each(['punch', 'kick'] as const)('%s reaches the rival chest at contact, for all 36 pairings in three arenas', (move) => {
+    const misses: string[] = [];
+    for (const geometry of ARENAS) {
+      for (const attacker of ids) for (const target of ids) {
+        const position = actorPosition('player', geometry), rival = actorPosition('opponent', geometry);
+        const mesh = paintedMeshFor(attacker);
+        const reach = strikeReach(attacker, mesh, paintedMeshFor(target), Math.abs(rival.x - position.x) / position.scale);
+        const frame = stageFrame(attacker, [{ action: move, atMs: 0 }], MELEE_BEATS[move].contact, 0, { reach, scale: position.scale }, true);
+        const tip = toScreen('player', geometry, limbTip(mesh, frame, strikeLimb(move)));
+        const chest = rivalChest(target, 'opponent', geometry);
+        if (Math.abs(chest.x - tip.x) > 6) misses.push(`${geometry.width}x${geometry.height} ${attacker}->${target}: ${(chest.x - tip.x).toFixed(0)} px short`);
+      }
+    }
+    expect(misses).toEqual([]);
+  });
+});
+
+/** Every action a painting performs on the arena, as the side's only command. */
+const ACTIONS: StageCommand[] = [
+  { action: 'punch', atMs: 0 }, { action: 'kick', atMs: 0 }, { action: 'signature', atMs: 0 }, { action: 'finisher', atMs: 0 },
+  { action: 'block', atMs: 0 }, { action: 'knockback', atMs: 0, hold: 90, power: 1 }, { action: 'fizzle', atMs: 0 },
+];
+/** The worst local stretch any triangle may show along any direction. */
+export const STRETCH_CAP = 2.2;
+
+describe('the paintings never tear', () => {
+  test.each(ids)('%s folds no triangle and stretches none past the cap in any action, at every 16 ms frame', (id) => {
+    const mesh = paintedMeshFor(id), worst: string[] = [];
+    const context = { reach: { punch: 180, kick: 180 }, scale: .44 };
+    for (const command of ACTIONS) {
+      for (let time = 0; time <= commandDuration(id, command) + 200; time += 16) {
+        const frame = stageFrame(id, [command], time, time * 3, context, true);
+        const { folded, stretch } = triangleDistortion(mesh, deformPaintedMesh(mesh, frame.pose));
+        if (folded > 0 || stretch > STRETCH_CAP) worst.push(`${command.action} ${time} ms: ${folded} folded, ${stretch.toFixed(2)}x`);
+      }
+    }
+    for (let idle = 0; idle < 12000; idle += 400) {
+      const { folded, stretch } = triangleDistortion(mesh, deformPaintedMesh(mesh, stageFrame(id, [], 0, idle, context, true).pose));
+      if (folded > 0 || stretch > STRETCH_CAP) worst.push(`idle ${idle} ms: ${folded} folded, ${stretch.toFixed(2)}x`);
+    }
+    expect(worst.slice(0, 12)).toEqual([]);
+  });
+});
+
+describe('a kick lifts the leg, not the whole body', () => {
+  const context = { reach: { punch: 180, kick: 180 }, scale: .44 };
+
+  test.each(ids)('%s lands the kick with the body upright and the leg near level', (id) => {
+    const mesh = paintedMeshFor(id);
+    const frame = stageFrame(id, [{ action: 'kick', atMs: 0 }], MELEE_BEATS.kick.contact, 0, context, true);
+    const hip = limbTip(mesh, frame, 'frontThigh', 0), foot = limbTip(mesh, frame, 'frontFoot');
+    // The leg's angle from hanging straight down: 0 hanging, 90 level with the hip.
+    const lifted = Math.atan2(foot.x - hip.x, foot.y - hip.y) * 180 / Math.PI;
+    expect(Math.abs(frame.body.tilt)).toBeLessThanOrEqual(.2);
+    expect(lifted).toBeGreaterThanOrEqual(75);
+  });
+
+  test.each(ids)('%s: the body and leg layers draw every triangle once, and the leg sits on the painting when still', (id) => {
+    const mesh = paintedMeshFor(id);
+    const triangles = (indices: readonly number[], vertex: (index: number) => number) => {
+      const keys: string[] = [];
+      for (let index = 0; index < indices.length; index += 3) keys.push([0, 1, 2].map((corner) => vertex(indices[index + corner])).join(','));
+      return keys;
+    };
+    const layered = [...triangles(mesh.body, (index) => index), ...triangles(mesh.leg.indices, (index) => mesh.leg.vertices[index])];
+    expect(mesh.leg.indices.length).toBeGreaterThan(0);
+    expect(layered.sort()).toEqual(triangles(mesh.indices, (index) => index).sort());
+    const vertices = deformPaintedMesh(mesh, mesh.rest);
+    expect(swingLeg(mesh, mesh.rest, vertices, 0)).toEqual(mesh.leg.vertices.map((index) => vertices[index]));
+  });
+
+  test.each(ids)('%s swings the leg only in a kick', (id) => {
+    for (const command of ACTIONS.filter((entry) => entry.action !== 'kick')) {
+      for (let time = 0; time <= commandDuration(id, command); time += 16) {
+        expect(stageFrame(id, [command], time, time, context, true).swing).toBe(0);
+      }
+    }
+  });
+});
+
+describe('reduced motion', () => {
+  test.each(ids)('%s shows every move settled: the plain stance, no travel, no flash', (id) => {
+    const context = { reach: { punch: 180, kick: 180 }, scale: .44 };
+    const still = stageFrame(id, [], 0, 0, context, false);
+    for (const command of ACTIONS) for (const time of [0, 200, 400, 900]) {
+      expect(stageFrame(id, [command], time, time, context, false)).toEqual(still);
+    }
+    expect(still.body).toEqual({ travel: 0, lift: 0, tilt: 0, lean: 0, squash: 0 });
+    expect(still.flash).toBe(0);
+  });
+});

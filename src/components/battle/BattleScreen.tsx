@@ -6,7 +6,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { leaveBattle } from '../../features/battle/session';
 import { useBattleStore } from '../../features/battle/store';
 import { useBattleClock } from '../../features/battle/useBattleClock';
-import { selectBattleView, type BattleView, type QuestionView, type Side } from '../../game/battle';
+import { eventId, selectBattleView, type BattleView, type QuestionView, type Side } from '../../game/battle';
 import { useSceneMotion } from '../../hooks/useBattleMotion';
 import { exitPreview } from '../../navigation/exitPreview';
 import { routes } from '../../navigation/routes';
@@ -45,6 +45,34 @@ function useLandedHp(view: BattleView | null, arrivals: EventArrivals, motionEna
   return hp;
 }
 
+/** The Victory/Defeat panel waits at most this long after the match ends for the finisher. */
+export const FINISHER_HOLD_MS = 4000;
+/** And appears this long after the finishing blow lands, so the knockout is under way. */
+export const KO_READ_MS = 500;
+
+/**
+ * True while the result panel should wait: the match is over but its finishing blow is still
+ * playing in the arena. Never with reduced motion, and never past FINISHER_HOLD_MS after the end.
+ */
+function useFinisherHold(view: BattleView | null, arrivals: EventArrivals, motionEnabled: boolean) {
+  const [mountedAt] = useState(() => Date.now());
+  const window = view?.outcome && motionEnabled ? combatWindow(view, arrivals) : null;
+  const finisher = window?.cues.find((cue) => cue.finishing);
+  // The knockout event, and when this device received it: the moment the match ended here.
+  const knockout = finisher ? view?.events.find((event) => event.hit?.targetHp === 0 && event.hit.attacker === view.outcome?.winner) : undefined;
+  const endedAt = knockout ? arrivals[eventId(knockout)] : undefined;
+  const releaseAt = window && finisher && endedAt !== undefined
+    ? Math.min(window.startMs + finisher.contactMs + KO_READ_MS, endedAt + FINISHER_HOLD_MS) : 0;
+  const [released, setReleased] = useState(0);
+  useEffect(() => {
+    if (!releaseAt) return;
+    const timer = setTimeout(() => setReleased(releaseAt), Math.max(0, releaseAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [releaseAt]);
+  // A screen opened after the blow already landed shows the result at once.
+  return releaseAt > mountedAt && released !== releaseAt;
+}
+
 export function BattleScreen() {
   const router = useRouter();
   const battle = useBattleStore((state) => state.battle);
@@ -60,6 +88,7 @@ export function BattleScreen() {
   const playing = battle !== null && battle.phase !== 'finished';
   const view = useMemo(() => (battle ? selectBattleView(battle, nowMs) : null), [battle, nowMs]);
   const landedHp = useLandedHp(view, arrivals, motionEnabled);
+  const holding = useFinisherHold(view, arrivals, motionEnabled);
   useBattleClock(playing);
 
   useFocusEffect(useCallback(() => {
@@ -102,7 +131,10 @@ export function BattleScreen() {
           onLayout={(event) => { if (!view.outcome) setArenaHeight(event.nativeEvent.layout.height); }}>
           <BattleScene view={view} arrivals={arrivals} motionEnabled={motionEnabled} motionReady={motionReady} fill />
         </View>
-        {question ? <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : (
+        {question ? <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : holding ? (
+          // The finisher is still landing: the result waits for it.
+          <View testID="result-held" style={styles.transition} />
+        ) : (
           <View style={styles.transition}>
             <AppText variant="heading" style={styles.center}>
               {view.outcome?.winner === null ? 'Draw' : view.outcome?.winner === 'player' ? 'Victory' : 'Defeat'}
@@ -141,9 +173,10 @@ export function BattleScreen() {
 }
 
 /**
- * Sighted players read each result from the arena: the striker loads up, the hit lands, the bar
- * drops. Nothing on screen says right or wrong. Screen readers cannot see that, so they hear the
- * latest result, from this visually hidden live region.
+ * Sighted players read each result from the arena: a right answer strikes (the hit lands, the bar
+ * drops) and a wrong one fizzles (the prop sputters, the body slumps). No words say right or
+ * wrong. Screen readers cannot see that, so they hear the latest result, from this visually hidden
+ * live region.
  */
 function ResolutionAnnouncement({ view }: { view: BattleView }) {
   const latest = view.events[view.events.length - 1];

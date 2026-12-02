@@ -8,6 +8,8 @@ import { CHESTS, CHEST_FAMILIES, chestFamilyFor } from '../src/assets/chests';
 import { battleAssets } from '../src/assets/registry';
 import { BattleScene } from '../src/components/battle/BattleScene';
 import { ANIMATION_PREVIEWS } from '../src/components/battle/animationPreviews';
+import { battlePresentation } from '../src/components/battle/combatPresentation';
+import { SIGNATURE_NAMES } from '../src/components/battle/moves';
 import { actionContact, actionDuration, COMBAT_ACTIONS } from '../src/components/fighters/combat/actions';
 import { HUMAN_ORIGIN, HUMAN_PARTS, humanAdvance, sampleHumanPose, type HumanPose } from '../src/components/fighters/combat/human-rig';
 import { usePlayerStore } from '../src/store/player-store';
@@ -80,7 +82,11 @@ test('contact has a short cosmetic hold and KO remains collapsed', () => {
 
 test('real impacts show action lettering, blocked hits do not become STRIKE, and KO is explicit', async () => {
   const hit = await render(<BattleScene view={ANIMATION_PREVIEWS[1].view} motionEnabled={false} />);
-  expect(screen.getByText('STRIKE', { includeHiddenElements: true })).toBeTruthy();
+  // A punch or kick stamps STRIKE; a signature stamps its own name.
+  const [first] = battlePresentation(ANIMATION_PREVIEWS[1].view).cues;
+  const attacker = ANIMATION_PREVIEWS[1].view[first.attacker].fighterId;
+  const struck = first.move === 'signature' ? `${SIGNATURE_NAMES[attacker].toUpperCase()}!` : 'STRIKE';
+  expect(screen.getByText(struck, { includeHiddenElements: true })).toBeTruthy();
   await hit.rerender(<BattleScene view={ANIMATION_PREVIEWS[3].view} motionEnabled={false} />);
   expect(screen.getByText('BLOCK', { includeHiddenElements: true })).toBeTruthy();
   expect(screen.queryByText('STRIKE', { includeHiddenElements: true })).toBeNull();

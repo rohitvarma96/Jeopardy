@@ -14,7 +14,12 @@ import { impactWords, transitionFeedback, type CombatCue } from './combatFeedbac
 import { battlePresentation, type CombatPresentation } from './combatPresentation';
 import type { EventArrivals } from './combatQueue';
 import { FeedbackPulse } from './FeedbackPulse';
-import { ImpactWord } from './ImpactWord';
+import { FinisherCallout, ImpactWord } from './ImpactWord';
+import { SIGNATURE_NAMES, type MoveKind } from './moves';
+
+/** How hard the arena shakes when each move lands, and for how long. */
+const SHAKE: Record<MoveKind, number> = { punch: 2, kick: 3, signature: 3.5, finisher: 4.5 };
+const SHAKE_MS = 220;
 
 type SceneProps = {
   view: BattleView; motionEnabled: boolean; motionReady?: boolean; outcomeOnly?: boolean; fill?: boolean;
@@ -47,10 +52,10 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
     if (motionEnabled && (inspection?.effects ?? true)) {
       for (const cue of cues) {
         const time = elapsed.value - cue.contactMs;
-        if (time >= 0 && time < 180 && (cue.damage > 0 || cue.blocked)) {
-          const strength = cue.blocked ? 1 : cue.finishing ? 4 : cue.action === 'special' ? 2.5 : 1.5;
-          x += Math.sin(time * 0.13) * strength * (1 - time / 180);
-          y += Math.cos(time * 0.17) * strength * 0.35 * (1 - time / 180);
+        if (time >= 0 && time < SHAKE_MS && (cue.damage > 0 || cue.blocked)) {
+          const strength = cue.blocked ? 1.2 : SHAKE[cue.finishing ? 'finisher' : cue.move];
+          x += Math.sin(time * 0.13) * strength * (1 - time / SHAKE_MS);
+          y += Math.cos(time * 0.17) * strength * 0.45 * (1 - time / SHAKE_MS);
         }
       }
     }
@@ -87,8 +92,12 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
         </FeedbackPulse>
       </View> : null}
       {(inspection?.lettering ?? true) && !study ? cues.map((cue) => <DamageLabel key={cue.key} cue={cue} clock={clock} geometry={geometry} motionEnabled={motionEnabled} />) : null}
+      {(inspection?.lettering ?? true) ? cues.filter((cue) => cue.move === 'finisher').map((cue) => <FinisherCallout key={`callout-${cue.key}`}
+        cue={cue} elapsed={elapsed} motionEnabled={motionEnabled} height={height} width={width} top={Math.max(4, height * .06)}
+        name={SIGNATURE_NAMES[presentation.fighters[cue.attacker]]} />) : null}
       {(inspection?.lettering ?? true) ? words.map((cue, index) => <ImpactWord key={`word-${cue.key}`} cue={cue} elapsed={elapsed}
-        height={height} top={Math.max(4, actorPosition('player', geometry).ground - fighterHeight * .5)}
+        height={height} width={width} top={Math.max(4, actorPosition('player', geometry).ground - fighterHeight * .5)}
+        name={SIGNATURE_NAMES[presentation.fighters[cue.attacker]]}
         motionEnabled={motionEnabled} study={Boolean(study)} untilMs={words[index + 1]?.contactMs} />) : null}
       {(inspection?.lettering ?? true) && !outcomeOnly && !study ? SIDES.map((side) => (
         <FighterFeedback key={side} view={view} side={side} motionEnabled={motionEnabled} elapsed={inspection?.clock.elapsed} />
@@ -112,7 +121,7 @@ function DamageLabel({ cue, clock, geometry, motionEnabled }: {
       ],
     };
   });
-  const tint = cue.blocked ? '#BFE9FF' : cue.action === 'special' ? colors.gold : '#FFF0D7';
+  const tint = cue.blocked ? '#BFE9FF' : cue.move === 'signature' || cue.move === 'finisher' ? colors.gold : '#FFF0D7';
   const label = cue.blocked ? 'Shielded' : cue.damage === 0 ? 'No damage' : `-${cue.damage}`;
   return <Animated.View testID={`damage-${cue.key}`}
     style={[styles.damage, { left: Math.max(4, Math.min(geometry.width - 116, position.x - position.direction * 28 - 56)), top: geometry.height * 0.25 }, style]}>
@@ -125,7 +134,7 @@ function FighterFeedback({ view, side, motionEnabled, elapsed }: { view: BattleV
   const result = latest?.result;
   const boosterId = side === 'player' ? view.question?.boosterUsed : result?.boosterId;
   const key = side === 'player' ? view.question?.key : latest?.key;
-  // No right/wrong wording here: the strike (or its absence) shows how each side did.
+  // No right/wrong wording here: a strike or a fizzle in the arena shows how each side did.
   const lines = [
     boosterId ? `${getBooster(boosterId).name} activated` : null,
     result && (result.comboAfter >= 2 || result.comboSaved)

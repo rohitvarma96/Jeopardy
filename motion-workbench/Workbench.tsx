@@ -7,7 +7,7 @@ import { ANIMATION_PREVIEWS } from '../src/components/battle/animationPreviews';
 import { BattleScene } from '../src/components/battle/BattleScene';
 import { actionPresentation, battlePresentation } from '../src/components/battle/combatPresentation';
 import { KO_END_MS, KO_HOLD_MS, KO_BODY_END_MS } from '../src/components/battle/signature-motion';
-import { ACTION_LABELS, COMBAT_ACTIONS, actionDuration, type CombatAction } from '../src/components/fighters/combat/actions';
+import { PREVIEW_ACTIONS, STAGE_ACTION_LABELS, type PreviewAction } from '../src/components/battle/moves';
 import { COMBAT_ROSTER } from '../src/components/fighters/combat/roster';
 import { CHEST_PRESENTATION_MS } from '../src/components/player/chest-motion';
 import {
@@ -85,7 +85,7 @@ function Picker<T extends string>({ label, value, options, onChange }: {
 }
 
 const fightersList = FIGHTERS.map(({ id, name }) => [id, name] as const);
-const combatActions = COMBAT_ACTIONS.map(id => [id, ACTION_LABELS[id]] as const);
+const combatActions = PREVIEW_ACTIONS.map(id => [id, STAGE_ACTION_LABELS[id]] as const);
 const fixtures = [['actions', 'Manual clips'], ...ANIMATION_PREVIEWS.map((preset, i) => [String(i), preset.label] as const)] as const;
 const chestFamilies = CHEST_FAMILIES.map(id => [id, CHESTS[id].name] as const);
 const discoverKinds = (['brawler', 'duplicate', 'power'] as const).map(kind => [kind, CHEST_REVEALS[kind]] as const);
@@ -166,7 +166,7 @@ export function App() {
   const [nightbladeLayers, setNightbladeLayers] = useState<NightbladeLayer[]>([...NIGHTBLADE_LAYERS]);
   const [rigClip, setRigClip] = useState(RIG_REST);
   const rigSelection = useRef(RIG_REST);
-  const [actions, setActions] = useState<Record<Side, CombatAction>>({ player: 'idle', opponent: 'idle' });
+  const [actions, setActions] = useState<Record<Side, PreviewAction>>({ player: 'idle', opponent: 'idle' });
   const [fixture, setFixture] = useState('actions');
   const [result, setResult] = useState<'victory' | 'defeat'>('victory');
   const [family, setFamily] = useState<ChestFamily>('field');
@@ -205,7 +205,7 @@ export function App() {
     : battlePresentation(view), [actions, fixture, view]);
   const duration = mode === 'home' ? sage ? SAGE_DURATION[homeClip] : nightblade ? NIGHTBLADE_DURATIONS[nightbladeClip.clip]
     : rig ? homeRigDuration(rig, rigClip.clip) : AMBIENT_PERIOD_MS
-    : mode === 'combat' ? battle.endMs || actionDuration('idle')
+    : mode === 'combat' ? battle.endMs || 3000
       : mode === 'result' ? result === 'victory' ? 820 : 520 : mode === 'chest' ? CHEST_PRESENTATION_MS : 0;
   const allowLoop = !(mode === 'home' && ((nightblade && (nightbladeClip.clip === 'focus' || nightbladeClip.clip === 'recover'))
     || (rig && (rigClip.clip === 'focus' || rigClip.clip === 'recover'))));
@@ -217,7 +217,8 @@ export function App() {
       : mode === 'result' ? `${result === 'victory' ? 'Victory' : 'Defeat'} tableau` : mode === 'chest' ? 'Containment Break'
         : sage || nightblade ? 'Animation parts' : 'Home performance plan';
   const markers: Marker[] = mode === 'combat' ? [
-    ...battle.cues.map(cue => ({ at: cue.contactMs, label: cue.blocked ? 'Shield impact' : cue.finishing ? 'KO contact' : 'Contact' })),
+    ...battle.cues.flatMap(cue => [{ at: cue.delayMs, label: `${STAGE_ACTION_LABELS[cue.move]} starts` },
+      { at: cue.contactMs, label: cue.blocked ? 'Shield impact' : cue.finishing ? 'KO contact' : `${STAGE_ACTION_LABELS[cue.move]} lands` }]),
     ...Object.entries(battle.defeats).flatMap(([actor, start]) => {
       const name = actor === 'player' ? 'Left' : 'Right';
       return [{ at: start + KO_HOLD_MS, label: `${name} fracture` }, { at: start + KO_BODY_END_MS, label: `${name} gone` },

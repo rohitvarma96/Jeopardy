@@ -58,7 +58,7 @@ test('major presentation fixtures schedule motion and retain readable static red
     expect(screen.getByTestId('combat-skia-canvas')).toBeTruthy();
     for (const cue of combatCues(view)) {
       expect(screen.getByTestId(`damage-${cue.key}`)).toBeTruthy();
-      expect(battlePresentation(view).commands[cue.attacker]).toContainEqual({ action: cue.action, atMs: cue.delayMs });
+      expect(battlePresentation(view).commands[cue.attacker]).toContainEqual({ action: cue.move, atMs: cue.delayMs });
     }
     if (view.events.some((event) => event.side === 'player' && event.result.comboAfter === 3)) expect(screen.getByText('Combo x3!')).toBeTruthy();
     if (view.question?.boosterUsed) expect(screen.getByText('Extra Time activated')).toBeTruthy();

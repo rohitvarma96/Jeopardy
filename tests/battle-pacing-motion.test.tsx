@@ -6,8 +6,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BattleScreen } from '../src/components/battle/BattleScreen';
 import { combatCues } from '../src/components/battle/combatFeedback';
 import { battlePresentation } from '../src/components/battle/combatPresentation';
-import { presentedPose } from '../src/components/battle/signature-motion';
-import { actionDuration } from '../src/components/fighters/combat/actions';
+import { stageFrame, type StageContext } from '../src/components/battle/choreography';
+import { commandDuration, isMove, type StageCommand } from '../src/components/battle/moves';
+import type { FighterId } from '../src/game/types/fighter';
 import { BATTLE_IDLE_PERIOD_MS, battleIdlePose, stanceIntent } from '../src/components/fighters/combat/battle-idle';
 import { HUMAN_ORIGIN, sampleHumanPose, type HumanPose } from '../src/components/fighters/combat/human-rig';
 import { PAINTED_ANATOMY } from '../src/components/fighters/combat/painted-mesh';
@@ -41,6 +42,11 @@ function awaitingPlayer(opponent: 'correct' | 'wrong') {
 
 /** Every published event as if this device saw it at `atMs`. */
 const arrivedAt = (state: BattleState, atMs = 0) => Object.fromEntries(state.log.map((event) => [eventId(event), atMs]));
+
+const CONTEXT: StageContext = { reach: { punch: 180, kick: 180 }, scale: .44 };
+/** The painted pose a side shows at `elapsed` on the arena clock. */
+const poseAt = (fighterId: FighterId, commands: StageCommand[], elapsed: number, idle: number, motion = true) =>
+  stageFrame(fighterId, commands, elapsed, idle, CONTEXT, motion).pose;
 
 test('a correct answer publishes its strike at once; the arena starts it after a short load-up', () => {
   jest.useFakeTimers();
@@ -80,7 +86,7 @@ test('each new strike hands the arena a new presentation; a growing exchange kee
   const firstArrivals = arrivedAt(first, 1000);
   const one = battlePresentation(selectBattleView(first, first.nowMs), false, firstArrivals);
   expect(asking.commands.player).toHaveLength(0);
-  expect(one.commands.player.map((command) => command.action)).toContain('attack');
+  expect(one.commands.player.some((command) => isMove(command.action))).toBe(true);
   expect(one.key).not.toBe(asking.key);
   expect(one.startMs).toBe(1000);
 
@@ -153,8 +159,8 @@ test.each(FIGHTERS.map((fighter) => fighter.id))('%s keeps living while answerin
 test('the six Brawlers idle with distinct rhythms, and reduced motion stays perfectly still', () => {
   const traces = FIGHTERS.map((fighter) => samples.map((time) => battleIdlePose(fighter.id, time, 120).angles.head.toFixed(4)).join());
   expect(new Set(traces).size).toBe(FIGHTERS.length);
-  const still = presentedPose('arcane', [], 0, 0, 120, false);
-  for (const time of samples) expect(presentedPose('arcane', [], time, time, 120, false)).toEqual(still);
+  const still = poseAt('arcane', [], 0, 0, false);
+  for (const time of samples) expect(poseAt('arcane', [], time, time, false)).toEqual(still);
 });
 
 test('one atlas draw places every Sage part exactly where the per-layer transform did', () => {
@@ -206,40 +212,53 @@ test('an answer locks in place: the correct option lights, nothing on screen say
   expect(within(screen.getByTestId('question-resolution')).getByLabelText('You: Wrong answer. No attack.')).toBeTruthy();
 });
 
-test('body language tells the result: strikers load up, targets brace, nobody moves on a double miss', () => {
-  const posesFor = (moves: { player: 'correct' | 'wrong'; opponent: 'correct' | 'wrong' }) => {
+test('body language tells the result: strikers load up, waiting targets brace, a wrong answer fizzles', () => {
+  const resolvedFor = (moves: { player: 'correct' | 'wrong'; opponent: 'correct' | 'wrong' }) => {
     const resolved = play(manualBattle(), moves);
-    return battlePresentation(selectBattleView(resolved, resolved.nowMs), false, arrivedAt(resolved));
+    return { view: selectBattleView(resolved, resolved.nowMs), arrivals: arrivedAt(resolved) };
   };
-  const strike = posesFor({ player: 'correct', opponent: 'wrong' });
-  expect(stanceIntent(strike.commands.player)).toBe(1);
-  expect(stanceIntent(strike.commands.opponent)).toBe(-1);
-  const holdEnd = strike.commands.player[0].atMs;
+  const { view, arrivals } = resolvedFor({ player: 'correct', opponent: 'wrong' });
+  // The rival has not answered yet: the striker loads up and the rival braces for the blow.
+  const waiting = battlePresentation({ ...view, events: view.events.filter((event) => event.side === 'player') }, false, arrivals);
+  expect(stanceIntent(waiting.commands.player)).toBe(1);
+  expect(stanceIntent(waiting.commands.opponent)).toBe(-1);
+  const holdEnd = waiting.commands.player[0].atMs;
   expect(holdEnd).toBe(ATTACK_LEAD_MS);
   const idleTime = 3000;
-  const loaded = presentedPose('arcane', strike.commands.player, holdEnd - 10, idleTime, 120, true);
+  const loaded = poseAt('arcane', waiting.commands.player, holdEnd - 10, idleTime);
   const relaxed = battleIdlePose('arcane', idleTime, 120);
   expect(loaded.angles.torso - relaxed.angles.torso).toBeGreaterThan(.06);
-  const braced = presentedPose('shadow', strike.commands.opponent, holdEnd - 10, idleTime, 120, true);
+  const braced = poseAt('shadow', waiting.commands.opponent, holdEnd - 10, idleTime);
   expect(braced.angles.torso - battleIdlePose('shadow', idleTime, 120).angles.torso).toBeLessThan(-.04);
-  const miss = posesFor({ player: 'wrong', opponent: 'wrong' });
+  // The rival answered wrong: it fizzles, slumping forward, and then takes the blow.
+  const strike = battlePresentation(view, false, arrivals);
+  expect(stanceIntent(strike.commands.player)).toBe(1);
+  expect(strike.commands.opponent.map((command) => command.action)).toEqual(['fizzle', 'knockback']);
+  expect(stageFrame('shadow', strike.commands.opponent, 150, idleTime, CONTEXT, true).body.tilt).toBeGreaterThan(.04);
+  // A double miss: no strike; both sides fizzle, then settle back into their stance.
+  const miss = battlePresentation(resolvedFor({ player: 'wrong', opponent: 'wrong' }).view, false, arrivals);
   expect(miss.cues).toHaveLength(0);
+  expect(miss.commands.player.map((command) => command.action)).toEqual(['fizzle']);
+  expect(miss.commands.opponent.map((command) => command.action)).toEqual(['fizzle']);
   expect(stanceIntent(miss.commands.player)).toBe(0);
-  expect(presentedPose('arcane', miss.commands.player, 900, idleTime, 120, true)).toEqual(relaxed);
+  expect(poseAt('arcane', miss.commands.player, 900, idleTime)).toEqual(battleIdlePose('arcane', idleTime, 0));
 });
 
-test('every action is entered and left without a pose snap', () => {
+test('every action is entered and left without a pose or body snap (only a hit lands with a jolt)', () => {
   const resolved = play(manualBattle(), { player: 'correct', opponent: 'correct' });
   const presentation = battlePresentation(selectBattleView(resolved, resolved.nowMs), false, arrivedAt(resolved));
   const jump = (a: HumanPose, b: HumanPose) => Math.max(...(Object.keys(a.angles) as (keyof HumanPose['angles'])[])
     .map((joint) => Math.abs(a.angles[joint] - b.angles[joint])));
   for (const side of ['player', 'opponent'] as const) {
-    const fighterId = presentation.fighters[side];
-    for (const command of presentation.commands[side]) {
-      for (const edge of [command.atMs, command.atMs + actionDuration(command.action)]) {
-        const before = presentedPose(fighterId, presentation.commands[side], edge - 1, 3000, 120, true);
-        const after = presentedPose(fighterId, presentation.commands[side], edge + 1, 3000, 120, true);
-        expect(jump(before, after)).toBeLessThan(.05);
+    const fighterId = presentation.fighters[side], commands = presentation.commands[side];
+    for (const command of commands) {
+      const edges = [command.atMs + commandDuration(fighterId, command)];
+      if (command.action !== 'knockback') edges.push(command.atMs);
+      for (const edge of edges) {
+        const before = stageFrame(fighterId, commands, edge - 1, 3000, CONTEXT, true);
+        const after = stageFrame(fighterId, commands, edge + 1, 3000, CONTEXT, true);
+        expect(jump(before.pose, after.pose)).toBeLessThan(.05);
+        expect(Math.abs(before.body.travel - after.body.travel) + Math.abs(before.body.lift - after.body.lift)).toBeLessThan(4);
       }
     }
   }
