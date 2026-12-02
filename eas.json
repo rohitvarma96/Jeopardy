@@ -44,7 +44,8 @@
   "submit": {
     "production": {
       "ios": {
-        "appleTeamId": "JWKY66N96W"
+        "appleTeamId": "JWKY66N96W",
+        "ascAppId": "6842131729"
       },
       "android": {
         "serviceAccountKeyPath": "./credentials/play-service-account.json",
