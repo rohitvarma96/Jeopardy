@@ -13,7 +13,7 @@ import { usePlayerStore } from '../../store/player-store';
 import { volt } from '../../theme';
 import { AppText } from '../ui';
 import { SceneText, worldColors } from '../world/SceneControls';
-import { SettingsButton, SettingsHeading, SettingsNotice } from './SettingsParts';
+import { SettingsButton, SettingsHeading, SettingsNotice, ToggleRow } from './SettingsParts';
 
 /**
  * Settings, Account: who this device plays as, linking Apple or Google so progress survives a new
@@ -23,6 +23,8 @@ import { SettingsButton, SettingsHeading, SettingsNotice } from './SettingsParts
 export function AccountPanel() {
   const router = useRouter();
   const account = useAccountStore();
+  const allowChallenges = usePlayerStore((state) => state.allowChallenges);
+  const [savingChallenges, setSavingChallenges] = useState(false);
   const testTools = useTestTools();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const online = account.status === 'online' && account.user !== null;
@@ -84,6 +86,13 @@ export function AccountPanel() {
         loading={account.busy} onPress={() => void account.signInWith('google')} /> : null}
     </View> : null}
     {online && account.error ? <SettingsNotice problem>{account.error}</SettingsNotice> : null}
+
+    {online ? <ToggleRow label="Allow challenges" value={allowChallenges} disabled={savingChallenges}
+      description="Other players can find you by name and challenge you. Invite codes work either way."
+      onPress={async () => {
+        setSavingChallenges(true);
+        try { await usePlayerStore.getState().saveAllowChallenges(!allowChallenges); } finally { setSavingChallenges(false); }
+      }} /> : null}
 
     {testTools && online ? <SampleMatch /> : null}
 

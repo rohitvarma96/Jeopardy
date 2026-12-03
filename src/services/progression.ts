@@ -11,9 +11,11 @@ export type Progression = {
   username: string; avatarId: AvatarId;
   level: number; xp: number; xpForNextLevel: number; coins: number; shards: number;
   fighterId: FighterId; boosterIds: BoosterLoadout; collectionIds: CollectibleId[];
+  /** Whether other players can find and challenge this one (Phase 8). Older device copies lack it. */
+  allowChallenges?: boolean;
 };
 
-export type ProfileChange = { username?: string; avatarId?: AvatarId; fighterId?: FighterId; boosterIds?: BoosterLoadout };
+export type ProfileChange = { username?: string; avatarId?: AvatarId; fighterId?: FighterId; boosterIds?: BoosterLoadout; allowChallenges?: boolean };
 
 export const fetchMe = () => apiRequest<{ user: AccountUser; providers: string[]; progression: Progression }>('/v1/me');
 

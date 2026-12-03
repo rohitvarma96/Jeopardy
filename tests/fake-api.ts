@@ -7,7 +7,7 @@ import { isAvatarId, normalizeUsername, usernameError } from '../src/data/player
 import { isValidLoadout } from '../src/features/loadout/loadout';
 import { grantMatch, REWARD_RULES, xpForLevel, type MatchRecord, type MatchSummary, type RewardRecord } from '../src/game/rewards';
 
-type Progress = { level: number; xp: number; coins: number; shards: number; fighterId: string; boosterIds: string[]; items: Set<string> };
+type Progress = { level: number; xp: number; coins: number; shards: number; fighterId: string; boosterIds: string[]; items: Set<string>; allowChallenges?: boolean };
 type Chest = { id: string; userId: string; matchId: string; collectibleId: CollectibleId; opened: boolean; duplicate: boolean; shards: number };
 
 /**
@@ -55,6 +55,12 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   const pause: { until: Promise<void> | null } = { until: null };
   /** Phase 7: the match each account is playing (GET /v1/live). */
   const live = new Map<string, string>();
+  /** Phase 8: other players search can find, and challenges made (newest last). */
+  const players: { id: string; username: string; avatarId: string; level: number; online: boolean }[] = [];
+  const challenges: { id: string; code: string | null; matchId: string; toUserId: string | null }[] = [];
+  const blocked = new Set<string>();
+  /** Codes or challenge ids that have run out or were used. */
+  const closed = new Set<string>();
   const progressOf = (userId: string) => {
     if (!progress.has(userId)) {
       progress.set(userId, { level: 1, xp: 0, coins: 0, shards: 0, fighterId: DEFAULT_FIGHTER_ID, boosterIds: [...DEFAULT_LOADOUT], items: new Set(STARTER_COLLECTION) });
@@ -66,6 +72,7 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
     return {
       username: user.username, avatarId: user.avatarId, level: state.level, xp: state.xp, xpForNextLevel: xpForLevel(state.level),
       coins: state.coins, shards: state.shards, fighterId: state.fighterId, boosterIds: [...state.boosterIds], collectionIds: [...state.items],
+      allowChallenges: state.allowChallenges ?? true,
     };
   };
   /** The record as the server sends it: a chest's contents stay hidden until it is opened. */
@@ -170,6 +177,7 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
       if (typeof body.avatarId === 'string') user.avatarId = body.avatarId;
       if (typeof body.fighterId === 'string') state.fighterId = body.fighterId;
       if (Array.isArray(body.boosterIds)) state.boosterIds = [...body.boosterIds] as string[];
+      if (typeof body.allowChallenges === 'boolean') state.allowChallenges = body.allowChallenges;
       return json(200, { user, progression: progression(current) });
     }
     if (path === '/v1/matches' && method === 'GET') {
@@ -211,6 +219,40 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
       if (!current) return fail(401, 'invalid-access-token');
       return json(200, { matchId: live.get(current) ?? null });
     }
+    if (path === '/v1/challenges' && method === 'POST') {
+      if (!current) return fail(401, 'invalid-access-token');
+      const toUserId = typeof body.toUserId === 'string' ? body.toUserId : null;
+      const target = toUserId ? players.find((player) => player.id === toUserId) : null;
+      if (toUserId && !target) return fail(404, 'player-not-found');
+      if (target && !target.online) return fail(409, 'player-offline', { message: `${target.username} is offline. Send an invite code instead.` });
+      const number = challenges.length + 1;
+      const challenge = { id: `challenge-${number}`, code: toUserId ? null : `K7QX${number}M`.slice(0, 6), matchId: `match-${number}`, toUserId };
+      challenges.push(challenge);
+      return json(201, { challenge: { ...challenge, expiresAt: Date.now() + 60_000, link: challenge.code ? `https://api.test/c/${challenge.code}` : null } });
+    }
+    const accepting = /^\/v1\/challenges\/([^/]+)\/accept$/.exec(path);
+    if (accepting && method === 'POST') {
+      if (!current) return fail(401, 'invalid-access-token');
+      const ref = decodeURIComponent(accepting[1]);
+      if (closed.has(ref)) return fail(410, 'challenge-closed', { message: 'That invite has run out or was already used.' });
+      return json(200, { matchId: `match-for-${ref}` });
+    }
+    const declining = /^\/v1\/challenges\/([^/]+)\/decline$/.exec(path);
+    if (declining && method === 'POST') return current ? json(200, { closed: true }) : fail(401, 'invalid-access-token');
+    if (path.startsWith('/v1/players/search') && method === 'GET') {
+      if (!current) return fail(401, 'invalid-access-token');
+      const query = decodeURIComponent(new URL(`https://api.test${path}`).searchParams.get('q') ?? '').toLowerCase();
+      return json(200, { players: players.filter((player) => !blocked.has(player.id) && player.username.toLowerCase().startsWith(query)) });
+    }
+    const blocking = /^\/v1\/players\/([^/]+)\/block$/.exec(path);
+    if (blocking && method === 'POST') {
+      if (!current) return fail(401, 'invalid-access-token');
+      blocked.add(decodeURIComponent(blocking[1]));
+      return json(200, { blocked: true });
+    }
+    if (path === '/v1/hub/ticket' && method === 'POST') {
+      return current ? json(200, { ticket: `hub-ticket-${current}`, expiresAt: Date.now() + 60_000 }) : fail(401, 'invalid-access-token');
+    }
     if (path === '/v1/me' && method === 'DELETE') {
       if (!current) return fail(401, 'invalid-access-token');
       users.set(current, { ...users.get(current)!, deleted: true });
@@ -221,7 +263,7 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   };
 
   globalThis.fetch = jest.fn((url: string | URL | Request, init?: RequestInit) => handle(String(url), init)) as unknown as typeof fetch;
-  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf, live };
+  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf, live, players, challenges, blocked, closed };
 }
 
 /**

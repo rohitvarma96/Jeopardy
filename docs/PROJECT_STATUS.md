@@ -22,6 +22,28 @@ and physical-device acceptance precede a claim of roster-wide completion.
 The local app preview
 remains available at <http://127.0.0.1:8191/arena>.
 
+## Online plan Phase 8 - friend challenges
+
+- Invite codes (6 characters, single use, 10 minutes, share sheet and `/c/CODE` link that opens
+  `brainbrawl://challenge/CODE`) and direct challenges (search by name, online players only, 60 s live
+  invite through the `PlayerHub` Durable Object). Accept, decline, cancel, expiry; blocks; "Allow
+  challenges" in Settings, Account. Replaces Phase 7's dev direct-match endpoint.
+- App: Friend Challenge in the Arena's mode panel, `app/challenge/index.tsx` (Invite code / Find player),
+  the invite banner over every screen, the deep-link route, Rematch on friendly results, "FRIENDLY / XP
+  ONLY" on the result. Details: docs/online/LIVE_MATCHES.md.
+- Friendly matches pay XP only and change no rating; a forfeit pays nothing.
+- Gate: server 66/66 (12 new: codes, expiry, single use, withdrawal, link page, direct invites with
+  accept/decline/cancel/timeout, hub delivery and reconnect, opt-out and blocks, search prefix/blocks/
+  opt-out/rate limit, no rating change); app 673 tests, 22 failing, all baseline, 0 new. End to end on a
+  local Worker over real HTTP and WebSockets: a declined direct challenge, then a code, draft, VS, a full
+  15-question battle and the saved friendly result for both, no answer leaked. Screens checked at
+  iPhone size in the web preview (challenge, waiting room, draft, VS, live battle).
+- Found and fixed while running locally: the Worker entry exported a plain constant, which workerd
+  refuses once Durable Objects are exported (it would have broken the deploy).
+- Not yet: the staging deploy (wrangler was logged into the wrong Cloudflare account) and the
+  over-the-air update to testers. Unblock list in the UI, push notifications and a friends list are out
+  of scope (plan).
+
 ## Online plan Phase 7 - live online match
 
 - `MatchRoom` Durable Object (server/src/match/room.ts), one per match: waiting → simultaneous draft

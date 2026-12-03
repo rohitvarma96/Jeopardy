@@ -9,7 +9,10 @@ import { WorldOverlay } from '../../src/components/world/WorldOverlay';
 import { WorldScene } from '../../src/components/world/WorldScene';
 import { leaveBattle, playAgain } from '../../src/features/battle/session';
 import { useBattleStore } from '../../src/features/battle/store';
+import { useOnlineMatchStore } from '../../src/features/online-match/store';
 import { routes } from '../../src/navigation/routes';
+import { ApiRequestError } from '../../src/services/api';
+import { createChallenge } from '../../src/services/challenges';
 import { practiceRecord, usePlayerStore } from '../../src/store/player-store';
 
 /**
@@ -22,11 +25,24 @@ export default function Result() {
   const battle = useBattleStore((state) => state.battle);
   const player = usePlayerStore();
   const [details, setDetails] = useState(false);
+  const [rematchProblem, setRematchProblem] = useState<string | null>(null);
   const practice = !matchId && battle?.outcome ? practiceRecord(battle, player.profile) : null;
   const record = practice ?? player.matches.find((match) => match.matchId === (matchId ?? player.matches[0]?.matchId));
   const won = record?.outcome.winner === 'player';
   const drew = record?.outcome.winner === null;
   const chest = record?.capsule && !record.capsule.opened ? record.capsule : null;
+  // A friendly match's Rematch challenges the same friend again (Phase 8); Practice starts a new duel.
+  const rival = useOnlineMatchStore((state) => (record && state.snapshot?.matchId === record.matchId ? state.snapshot.rival : null));
+  const rematch = record?.mode === 'friendly' ? rival ? async () => {
+    setRematchProblem(null);
+    try {
+      const { challenge } = await createChallenge(rival.userId);
+      useOnlineMatchStore.getState().reset();
+      router.replace({ pathname: routes.onlineMatch, params: { matchId: challenge.matchId } });
+    } catch (error) {
+      setRematchProblem(error instanceof ApiRequestError ? error.message : 'Could not send the rematch. Check your connection.');
+    }
+  } : null : playAgain;
   return <WorldScene title={record ? won ? 'Victory' : drew ? 'Draw' : 'Defeat' : 'Results'} utilities={false}
     entrance={false}
     onBack={leaveBattle} backLabel="Leave results" footer={record ? <View style={styles.actions}>
@@ -34,7 +50,7 @@ export default function Result() {
         accessibilityLabel={chest ? 'Open earned chest' : 'Arena home'} icon={chest ? 'vault' : 'arena'}
         style={styles.primary} onPress={() => chest
           ? router.push({ pathname: routes.rewards, params: { matchId: record.matchId } }) : leaveBattle()} />
-      <SigilButton icon="deploy" label="Rematch" onPress={playAgain} />
+      {rematch ? <SigilButton icon="deploy" label="Rematch" onPress={() => void rematch()} /> : null}
       <SigilButton icon="career" label="Inspect match record" onPress={() => setDetails(true)} />
     </View> : undefined}>
     {!record ? <View style={styles.recovery}>
@@ -43,6 +59,7 @@ export default function Result() {
     </View> : <ResultTableau key={record.matchId} record={record}
       fresh={Boolean(practice)}
       account={!practice && player.matches[0]?.matchId === record.matchId && player.profile.level === record.levelAfter ? player.profile : undefined} />}
+    {rematchProblem ? <SceneText>{rematchProblem}</SceneText> : null}
     {details && record ? <WorldOverlay title="Match record" onClose={() => setDetails(false)}>
       <PagedItems items={[
         { label: 'Your damage score', value: record.fighters.player.score },

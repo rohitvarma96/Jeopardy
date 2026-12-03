@@ -23,10 +23,14 @@ async function guest(): Promise<Account> {
   return { id: session.user.id, username: session.user.username, token: session.accessToken };
 }
 
+/** The host makes an invite code and the other player joins with it: both are in the match's draft. */
 async function directMatch(host: Account, opponent: Account) {
-  const response = await call('/v1/dev/direct-match', { body: { opponentUserId: opponent.id }, token: host.token });
-  expect(response.status).toBe(201);
-  return (await response.json() as { matchId: string }).matchId;
+  const created = await call('/v1/challenges', { body: {}, token: host.token });
+  expect(created.status).toBe(201);
+  const { challenge } = await created.json() as { challenge: { code: string } };
+  const accepted = await call(`/v1/challenges/${challenge.code}/accept`, { method: 'POST', token: opponent.token });
+  expect(accepted.status).toBe(200);
+  return (await accepted.json() as { matchId: string }).matchId;
 }
 
 const room = (matchId: string) => env.MATCH_ROOM.get(env.MATCH_ROOM.idFromName(matchId));
@@ -164,6 +168,9 @@ describe('live match (Phase 7)', () => {
     expect(ledger!.n).toBe(2);
     const live = await (await call('/v1/live', { token: hostAccount.token })).json() as { matchId: string | null };
     expect(live.matchId).toBeNull();
+    // A friendly match changes no rating (Phase 8).
+    const ratings = await env.DB.prepare('SELECT COUNT(*) AS n FROM ratings WHERE user_id IN (?, ?)').bind(hostAccount.id, guestAccount.id).first<{ n: number }>();
+    expect(ratings!.n).toBe(0);
   });
 
   it('never sends a seat the correct answer before its own answer is final, nor the rival\'s hidden choices', async () => {

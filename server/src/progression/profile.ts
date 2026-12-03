@@ -8,7 +8,7 @@ import {
 
 export type ProfileRow = {
   user_id: string; level: number; xp: number; coins: number; shards: number;
-  fighter_id: string; booster_ids: string; updated_at: number;
+  fighter_id: string; booster_ids: string; updated_at: number; allow_challenges: number;
 };
 
 /** The account's progression as the app shows and equips it. The server is its only source of truth. */
@@ -16,6 +16,8 @@ export type Progression = {
   username: string; avatarId: string;
   level: number; xp: number; xpForNextLevel: number; coins: number; shards: number;
   fighterId: string; boosterIds: string[]; collectionIds: string[];
+  /** Whether other players can find and challenge this one (Phase 8). */
+  allowChallenges: boolean;
 };
 
 /**
@@ -53,6 +55,7 @@ export async function loadProgression(db: D1Database, userId: string): Promise<P
     level: profile.level, xp: profile.xp, xpForNextLevel: xpForLevel(profile.level), coins: profile.coins, shards: profile.shards,
     fighterId: profile.fighter_id, boosterIds: JSON.parse(profile.booster_ids) as string[],
     collectionIds: await ownedItems(db, userId),
+    allowChallenges: profile.allow_challenges !== 0,
   };
 }
 
@@ -62,10 +65,11 @@ export async function loadProgression(db: D1Database, userId: string): Promise<P
  * Everything is checked before anything is written, then written in one transaction.
  */
 export async function updateMe(db: D1Database, userId: string, body: Record<string, unknown>, now = Date.now()): Promise<PublicUser> {
-  const { username, avatarId, fighterId, boosterIds } = body;
-  if (username === undefined && avatarId === undefined && fighterId === undefined && boosterIds === undefined) {
-    throw badRequest('nothing-to-change', 'Send a username, avatarId, fighterId or boosterIds.');
+  const { username, avatarId, fighterId, boosterIds, allowChallenges } = body;
+  if (username === undefined && avatarId === undefined && fighterId === undefined && boosterIds === undefined && allowChallenges === undefined) {
+    throw badRequest('nothing-to-change', 'Send a username, avatarId, fighterId, boosterIds or allowChallenges.');
   }
+  if (allowChallenges !== undefined && typeof allowChallenges !== 'boolean') throw badRequest('invalid-setting', 'allowChallenges must be true or false.');
   await ensureProfile(db, userId, now);
   const statements: D1PreparedStatement[] = [];
   let name: string | undefined;
@@ -94,6 +98,9 @@ export async function updateMe(db: D1Database, userId: string, body: Record<stri
   if (fighterId !== undefined || boosterIds !== undefined) {
     statements.push(db.prepare('UPDATE profiles SET fighter_id = COALESCE(?, fighter_id), booster_ids = COALESCE(?, booster_ids), updated_at = ? WHERE user_id = ?')
       .bind((fighterId as string | undefined) ?? null, boosterIds === undefined ? null : JSON.stringify(boosterIds), now, userId));
+  }
+  if (allowChallenges !== undefined) {
+    statements.push(db.prepare('UPDATE profiles SET allow_challenges = ?, updated_at = ? WHERE user_id = ?').bind(allowChallenges ? 1 : 0, now, userId));
   }
   try {
     await db.batch(statements);

@@ -3,8 +3,8 @@
   // `wrangler secret put <NAME> --env <env>`; locally they come from server/.dev.vars (git-ignored).
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "brain-brawlers-api",
-      "durable_objects": { "bindings": [{ "name": "MATCH_ROOM", "class_name": "MatchRoom" }] },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MatchRoom"] }],
+      "durable_objects": { "bindings": [{ "name": "MATCH_ROOM", "class_name": "MatchRoom" }, { "name": "PLAYER_HUB", "class_name": "PlayerHub" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MatchRoom"] }, { "tag": "v2", "new_sqlite_classes": ["PlayerHub"] }],
   "main": "src/index.ts",
   "compatibility_date": "2026-11-15",
   "observability": { "enabled": true },
@@ -17,17 +17,17 @@
     "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com",
     "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers"
   },
-  "durable_objects": { "bindings": [{ "name": "MATCH_ROOM", "class_name": "MatchRoom" }] },
+  "durable_objects": { "bindings": [{ "name": "MATCH_ROOM", "class_name": "MatchRoom" }, { "name": "PLAYER_HUB", "class_name": "PlayerHub" }] },
   // SQLite-backed Durable Objects (the free plan's kind). Add a new tag for every class change.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MatchRoom"] }],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MatchRoom"] }, { "tag": "v2", "new_sqlite_classes": ["PlayerHub"] }],
   "d1_databases": [
     { "binding": "DB", "database_name": "brain-brawlers-dev", "database_id": "local-dev", "migrations_dir": "migrations" }
   ],
   "env": {
     "staging": {
       "name": "brain-brawlers-api-staging",
-      "durable_objects": { "bindings": [{ "name": "MATCH_ROOM", "class_name": "MatchRoom" }] },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MatchRoom"] }],
+      "durable_objects": { "bindings": [{ "name": "MATCH_ROOM", "class_name": "MatchRoom" }, { "name": "PLAYER_HUB", "class_name": "PlayerHub" }] },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MatchRoom"] }, { "tag": "v2", "new_sqlite_classes": ["PlayerHub"] }],
       "vars": { "PRIVACY_DEVELOPER": "Ideaverse", "PRIVACY_CONTACT": "ideaverse@gmail.com", "ENVIRONMENT": "staging", "MIN_APP_VERSION": "1.0.0", "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com", "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers" },
       "d1_databases": [
         { "binding": "DB", "database_name": "brain-brawlers-staging", "database_id": "21b47e4f-b452-450b-8257-95478749d804", "migrations_dir": "migrations" }

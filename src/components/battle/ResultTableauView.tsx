@@ -24,6 +24,8 @@ export function ResultTableauView({ record, account, progress, levelUp = false }
   const forfeit = record.outcome.reason === 'forfeit', won = record.outcome.winner === 'player';
   // Practice earns nothing and is not saved.
   const practice = record.mode === 'practice';
+  // Friendly matches against a friend pay XP only (no coins or chest).
+  const friendly = record.mode === 'friendly';
   const drew = record.outcome.winner === null;
   const [size, setSize] = useState({ width: 300, height: 240 });
   const fighter = getFighter(record.fighters[record.outcome.winner ?? 'player'].fighterId);
@@ -97,8 +99,9 @@ export function ResultTableauView({ record, account, progress, levelUp = false }
           <AppText allowFontScaling={false} style={styles.micro}>{label}</AppText></View>)}
     </View>
     <Animated.View testID="saved-result-receipt" style={[styles.receipt, receipt]}>
-      <SceneText>{practice ? 'Practice match' : `+${record.xp} XP / +${record.coins} coins`}</SceneText>
+      <SceneText>{practice ? 'Practice match' : friendly ? `Friendly match / +${record.xp} XP` : `+${record.xp} XP / +${record.coins} coins`}</SceneText>
       <AppText maxFontSizeMultiplier={1.2} style={styles.savedLevel}>{practice ? 'PRACTICE / NO REWARDS' : forfeit ? 'FORFEIT / NO REWARD CHEST'
+        : friendly && record.levelAfter === record.levelBefore ? `FRIENDLY / XP ONLY / LEVEL ${record.levelAfter}`
         : record.levelAfter > record.levelBefore ? `LEVEL ${record.levelBefore} -> ${record.levelAfter} / SAVED` : `SAVED / LEVEL ${record.levelAfter}`}</AppText>
       {account ? <View accessible accessibilityRole="progressbar" accessibilityLabel="Saved account XP"
         aria-valuemin={0} aria-valuemax={account.xpForNextLevel} aria-valuenow={account.xp}

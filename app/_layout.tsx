@@ -6,6 +6,8 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '../src/components/brand/BrandLogo';
+import { InviteBanner } from '../src/components/online/InviteBanner';
+import { useHubStore } from '../src/features/online-match/hub';
 import { beginCareerSession } from '../src/features/progression/celebrations';
 import { applyLaunchUpdate } from '../src/services/app-updates';
 import { useAccountStore } from '../src/store/account-store';
@@ -35,6 +37,12 @@ export default function RootLayout() {
   useEffect(() => {
     void useAccountStore.getState().connect();
   }, []);
+  // While the account is online, the player hub marks this player online and brings in challenges (Phase 8).
+  useEffect(() => {
+    const follow = (status: string) => (status === 'online' ? useHubStore.getState().start() : useHubStore.getState().stop());
+    follow(useAccountStore.getState().status);
+    return useAccountStore.subscribe((state, previous) => { if (state.status !== previous.status) follow(state.status); });
+  }, []);
   // Store and TestFlight builds pick up over-the-air updates at launch (development builds skip this).
   useEffect(() => {
     void applyLaunchUpdate();
@@ -61,6 +69,7 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: colors.background },
           }}
         />
+        <InviteBanner />
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -43,7 +43,7 @@ export default function Arena() {
   return <WorldScene title="Arena" tab footer={ready ? <View style={styles.deployRow}>
     <Pressable accessibilityRole="button" accessibilityLabel="Choose game mode" onPress={() => setModes(true)} style={styles.mode}>
       <WorldIcon name="arena" size={20} color={worldColors.acid} />
-      <View><AppText maxFontSizeMultiplier={1.2} style={styles.modeName}>AI DUEL</AppText><AppText allowFontScaling={false} style={styles.micro}>OFFLINE / 1V1</AppText></View>
+      <View><AppText maxFontSizeMultiplier={1.2} style={styles.modeName}>AI DUEL</AppText><AppText allowFontScaling={false} style={styles.micro}>TAP: AI OR FRIEND</AppText></View>
     </Pressable>
     <SceneAction label={problem ? 'Repair kit' : 'Duel'} icon={problem ? 'armory' : 'deploy'}
       variant={problem ? 'primary' : 'signal'} disabled={!ready} style={styles.deploy}
@@ -109,11 +109,14 @@ export default function Arena() {
       <AppText allowFontScaling={false} style={styles.local}>SAVED TO YOUR ACCOUNT / {player.profile.rank.toUpperCase()}</AppText>
     </> : <View style={styles.loading}><SceneText>Your Brawler appears when your progress loads.</SceneText></View>}
     {modes ? <WorldOverlay title="Game modes" onClose={() => setModes(false)}>
-      <WorldIcon name="arena" size={56} color={worldColors.acid} />
       <AppText style={styles.overlayTitle}>AI DUEL</AppText>
-      <SceneText>One shared question. Two independent answers. Faster correct answers hit harder.</SceneText>
-      <SceneText muted>Available offline. Online Ranked and Friend Challenge are not available in this prototype.</SceneText>
+      <SceneText>Practice against the computer at your own pace. Works offline; earns nothing.</SceneText>
       <SceneAction label="AI Duel selected" icon="equip" onPress={() => setModes(false)} />
+      <AppText style={styles.overlayTitle}>FRIEND CHALLENGE</AppText>
+      <SceneText>A live match against a friend: send an invite code, or find them by name. Friendly: XP only.</SceneText>
+      <SceneAction label="Challenge a friend" icon="deploy" variant="outline" disabled={account.status !== 'online'}
+        onPress={() => { setModes(false); router.push(routes.challenge); }} />
+      <SceneText muted>{account.status === 'online' ? 'Ranked Online comes later.' : 'Friend Challenge needs an internet connection.'}</SceneText>
     </WorldOverlay> : null}
   </WorldScene>;
 }
@@ -161,5 +164,5 @@ const styles = StyleSheet.create({
   broadcast: { gap: 12, marginTop: 28 },
   broadcastType: { color: worldColors.paper, fontFamily: 'Bangers', fontSize: 66, lineHeight: 63, transform: [{ rotate: '-4deg' }] },
   loading: { flex: 1, justifyContent: 'center' },
-  overlayTitle: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 46, lineHeight: 48 },
+  overlayTitle: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 30, lineHeight: 33 },
 });

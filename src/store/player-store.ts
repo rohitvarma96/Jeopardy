@@ -39,6 +39,8 @@ type PlayerData = {
   avatarId: AvatarId;
   settings: PlayerSettings;
   collectionIds: CollectibleId[];
+  /** Whether other players can find and challenge this account (Settings, Account). */
+  allowChallenges: boolean;
   /** Finished matches from the server, newest first. Practice matches are never saved. */
   matches: MatchRecord[];
 };
@@ -56,6 +58,8 @@ type PlayerStore = PlayerData & {
   saveLoadout: (boosterIds: BoosterLoadout) => Promise<boolean>;
   saveIdentity: (username: string, avatarId: AvatarId) => Promise<boolean>;
   saveSettings: (settings: PlayerSettings) => Promise<boolean>;
+  /** Saved to the account: lets other players find and challenge this one, or not. */
+  saveAllowChallenges: (allow: boolean) => Promise<boolean>;
   /** An ID for a new Practice match. Practice is never saved, so nothing is reserved. */
   reserveMatchId: () => Promise<string | null>;
   openCapsule: (matchId: string) => Promise<MatchRecord | null>;
@@ -67,6 +71,7 @@ const fromProgression = (accountId: string | null, progression: Progression): Om
   boosterIds: isValidLoadout(progression.boosterIds) ? progression.boosterIds : DEFAULT_LOADOUT,
   avatarId: isAvatarId(progression.avatarId) ? progression.avatarId : 'initials',
   collectionIds: [...progression.collectionIds],
+  allowChallenges: progression.allowChallenges ?? true,
   profile: {
     id: accountId ?? 'local-player', username: progression.username, rank: UNRANKED, level: progression.level,
     xp: progression.xp, xpForNextLevel: progression.xpForNextLevel, coins: progression.coins, shards: progression.shards,
@@ -195,6 +200,10 @@ export const usePlayerStore = create<PlayerStore>()((set, get) => {
       if (problem || !isAvatarId(avatarId)) throw new Error(problem ?? 'Choose a supported avatar.');
       if (!await ready()) return false;
       return save({ username: normalizeUsername(username), avatarId }, 'Could not save your name.');
+    },
+    saveAllowChallenges: async (allow) => {
+      if (!await ready()) return false;
+      return save({ allowChallenges: allow }, 'Could not save your challenge setting.');
     },
     saveSettings: async (settings) => {
       if (!isPlayerSettings(settings)) throw new Error('Player settings must contain valid on/off preferences.');

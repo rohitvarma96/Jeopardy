@@ -1,3 +1,4 @@
+import type { PlayerHub } from './hub/hub';
 import type { MatchRoom } from './match/room';
 
 /** Worker bindings. Secrets (JWT_SECRET) come from `wrangler secret` or server/.dev.vars locally. */
@@ -5,6 +6,8 @@ export type Env = {
   DB: D1Database;
   /** One Durable Object per live match (Phase 7). */
   MATCH_ROOM: DurableObjectNamespace<MatchRoom>;
+  /** One Durable Object per player: online status and live challenge invites (Phase 8). */
+  PLAYER_HUB: DurableObjectNamespace<PlayerHub>;
   /** HS256 signing key for access tokens; at least 32 random bytes. */
   JWT_SECRET: string;
   ENVIRONMENT: string;

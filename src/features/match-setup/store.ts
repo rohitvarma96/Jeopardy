@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { isFighterId } from '../../data/fighters';
-import { isAvailableMode } from '../../data/modes';
+import { isOfflineMode } from '../../data/modes';
 import { usePlayerStore } from '../../store/player-store';
 import type { BoosterLoadout } from '../../game/types/booster';
 import type { FighterId } from '../../game/types/fighter';
@@ -46,7 +46,7 @@ export function validateMatchSetup(
   boosterIds: readonly string[],
 ): string[] {
   const errors: string[] = [];
-  if (!state.match || !isAvailableMode(state.match.modeId)) errors.push('No active offline match.');
+  if (!state.match || !isOfflineMode(state.match.modeId)) errors.push('No active offline match.');
   if (!isDraftComplete(state.draft)) errors.push('The category draft is incomplete.');
   if (!isFighterId(state.fighterId)) errors.push('Choose a Brawler.');
   else if (!usePlayerStore.getState().collectionIds.includes(`fighter:${state.fighterId}`)) errors.push('Collect this Brawler before battle.');
@@ -63,7 +63,7 @@ export const useMatchSetupStore = create<MatchSetupState & MatchSetupActions>()(
   nextSeed: 1,
   ...emptySetup,
   beginSetup: (modeId) => {
-    if (!isAvailableMode(modeId)) throw new Error(`Mode ${modeId} is not available offline.`);
+    if (!isOfflineMode(modeId)) throw new Error(`Mode ${modeId} is not available offline.`);
     set({ ...emptySetup, modeId });
   },
   matchFound: (match) => {

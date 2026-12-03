@@ -18,12 +18,17 @@ export const GAME_MODES = [
   {
     id: 'friend-challenge',
     name: 'Friend Challenge',
-    description: 'Private duels with friends.',
-    available: false,
+    description: 'A live friendly match against a friend: share an invite code or find them by name. XP only.',
+    available: true,
     icon: 'people-outline',
   },
 ] as const satisfies readonly (GameMode & { icon: string })[];
 
 export function isAvailableMode(id: unknown): id is GameModeId {
   return GAME_MODES.some((mode) => mode.id === id && mode.available);
+}
+
+/** Modes the local (offline) match setup runs: Practice only. Friend Challenge runs on the server. */
+export function isOfflineMode(id: unknown): id is GameModeId {
+  return id === 'practice';
 }

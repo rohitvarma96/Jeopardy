@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 
 import { deleteAccount } from './account';
+import { inviteLinkPage } from './challenges/link';
+import { challengeRoutes, hubSocketRoutes } from './challenges/routes';
 import { requireAuth } from './auth/middleware';
 import { configList } from './auth/providers';
 import { authRoutes } from './auth/routes';
@@ -9,10 +11,9 @@ import type { AppEnv } from './env';
 import { ApiError } from './http';
 import { matchRoutes, socketRoutes } from './match/routes';
 import { privacyPolicy } from './privacy';
+import { PROTOCOL_VERSION } from './protocol';
 import { progressionRoutes } from './progression/routes';
 
-/** Bumped when the client/server protocol changes incompatibly (Phase 12 force-update screen). */
-export const PROTOCOL_VERSION = 1;
 
 const app = new Hono<AppEnv>();
 
@@ -39,6 +40,14 @@ app.route('/v1', progressionRoutes);
 app.route('/v1', matchRoutes);
 app.route('/ws', socketRoutes);
 
+// Friend challenges, player search and blocks, the player hub, and invite links (Phase 8).
+app.route('/v1', challengeRoutes);
+app.route('/ws', hubSocketRoutes);
+app.get('/c/:code', (c) => {
+  const page = inviteLinkPage(c.req.param('code'));
+  return page ? c.html(page) : c.html('<!doctype html><title>Brain Brawlers</title><p>That invite link is not valid.</p>', 404);
+});
+
 /** In-app account deletion. Returns whether Apple's token was revoked (null: no Apple identity). */
 app.delete('/v1/me', requireAuth, async (c) => c.json({ deleted: true, ...(await deleteAccount(c.env, c.get('userId'))) }));
 
@@ -52,3 +61,4 @@ app.onError((error, c) => {
 
 export default app;
 export { MatchRoom } from './match/room';
+export { PlayerHub } from './hub/hub';

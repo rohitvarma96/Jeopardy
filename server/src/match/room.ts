@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
 import type { Env } from '../env';
+import { playerHub } from '../realtime/objects';
 import { recordMatch, type FinishedMatch, type SeatResult } from '../progression/rewards';
 import {
   AWAY_FORFEIT_MS, chooseCategory, createBattle, createSimultaneousDraft, draftCategoryIds, draftView, LATENCY_ALLOWANCE_MS,
@@ -26,9 +27,12 @@ export type Room = {
   createdAt: number;
   status: RoomStatus;
   code: string | null;
-  /** A direct challenge's invited player (shown in the waiting room). */
+  /** A direct challenge's invited player (name shown in the waiting room; id for the invite banner). */
   invitee: string | null;
+  inviteeId: string | null;
   challengeId: string | null;
+  /** The challenge row and the invite banner were closed after the room stopped waiting unanswered. */
+  challengeClosed: boolean;
   /** While waiting: when the invite runs out. */
   expiresAt: number | null;
   seats: { player: PlayerCard; opponent: PlayerCard | null };
@@ -48,7 +52,10 @@ export type Room = {
   cancelled: Cancelled | null;
 };
 
-export type OpenRoom = { matchId: string; host: PlayerCard; code: string | null; invitee?: string | null; challengeId: string | null; expiresAt: number | null };
+export type OpenRoom = {
+  matchId: string; host: PlayerCard; code: string | null; invitee?: string | null; inviteeId?: string | null;
+  challengeId: string | null; expiresAt: number | null;
+};
 export type JoinResult = { ok: true } | { ok: false; reason: 'not-found' | 'not-waiting' | 'own-match' };
 
 const send = (socket: WebSocket, message: ServerMessage) => {
@@ -114,7 +121,8 @@ export class MatchRoom extends DurableObject<Env> {
     if (await this.load()) return;
     this.room = {
       matchId: init.matchId, mode: 'friendly', seed: crypto.getRandomValues(new Uint32Array(1))[0], createdAt: now,
-      status: 'waiting', code: init.code, invitee: init.invitee ?? null, challengeId: init.challengeId, expiresAt: init.expiresAt,
+      status: 'waiting', code: init.code, invitee: init.invitee ?? null, inviteeId: init.inviteeId ?? null,
+      challengeId: init.challengeId, challengeClosed: false, expiresAt: init.expiresAt,
       seats: { player: init.host, opponent: null }, draft: null, vs: null, battle: null,
       away: { player: null, opponent: null }, rtt: { player: 0, opponent: 0 },
       recorded: false, released: false, recordAttempts: 0, retryAt: null, endedAt: null, cancelled: null,
@@ -345,6 +353,10 @@ export class MatchRoom extends DurableObject<Env> {
       this.recording ??= this.record(now).finally(() => { this.recording = null; });
       await this.recording;
     }
+    if (room.status === 'cancelled' && room.seats.opponent === null && room.challengeId && !room.challengeClosed) {
+      await this.closeChallenge(now).catch((error: unknown) => console.error('Could not close the challenge', room.matchId, error));
+      room.challengeClosed = true;
+    }
     if (!room.released && (room.status === 'cancelled' || (room.status === 'finished' && room.recorded))) {
       await this.clearActiveMatch().catch((error: unknown) => console.error('Could not clear the active match', room.matchId, error));
       room.released = true;
@@ -429,6 +441,18 @@ export class MatchRoom extends DurableObject<Env> {
       result: room.status === 'finished' ? { recorded: room.recorded } : null,
       cancelReason: reason,
     };
+  }
+
+  /**
+   * The invite ended unanswered (it ran out, or the host walked away): mark the challenge and take
+   * the invite banner off the invited player's screen. Declines and withdrawals were already marked.
+   */
+  private async closeChallenge(now: number) {
+    const room = this.room!;
+    const status = room.cancelled?.reason === 'expired' ? 'expired' : room.cancelled?.reason === 'declined' ? 'declined' : 'cancelled';
+    await this.env.DB.prepare("UPDATE challenges SET status = ?, responded_at = ? WHERE id = ? AND status = 'pending'")
+      .bind(status, now, room.challengeId).run();
+    if (room.inviteeId && room.challengeId) await playerHub(this.env, room.inviteeId).revoke(room.challengeId);
   }
 
   /** While a match runs, each player's account points at it, so the app can offer to rejoin after a restart. */

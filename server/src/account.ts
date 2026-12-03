@@ -34,6 +34,8 @@ export async function deleteAccount(env: Env, userId: string, now = Date.now()) 
     db.prepare('DELETE FROM capsules WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM reward_ledger WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM ratings WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM blocks WHERE user_id = ? OR blocked_user_id = ?').bind(userId, userId),
+    db.prepare("UPDATE challenges SET status = 'cancelled', responded_at = ? WHERE (from_user = ? OR to_user = ?) AND status = 'pending'").bind(now, userId, userId),
   ]);
   return { appleTokenRevoked };
 }
