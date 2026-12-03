@@ -143,7 +143,8 @@ the groups. Internal testers get it at once; external testers usually without an
 The free EAS Android builder (4 CPUs, 16 GB) ran out of memory twice ("Gradle build daemon disappeared").
 Builds are now 64-bit only (`ORG_GRADLE_PROJECT_reactNativeArchitectures: "arm64-v8a"` in `eas.json`,
 which covers practically every Android phone from the last 6-7 years and meets Google Play's 64-bit rule),
-and `plugins/android-build-limits.js` caps Gradle at 2 tasks at a time and the Kotlin compiler at 2 GB.
+and `plugins/android-build-limits.js` runs one Gradle task at a time (two at a time still ran out once, on
+the Play bundle, with R8 overlapping the C++ builds) and caps the Kotlin compiler at 2 GB.
 To support old 32-bit phones later, add `armeabi-v7a` back (a paid, larger builder may be needed).
 
 ### 2. Create the app (once)
