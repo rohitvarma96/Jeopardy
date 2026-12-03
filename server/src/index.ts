@@ -10,7 +10,7 @@ import { authRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { ApiError } from './http';
 import { matchRoutes, socketRoutes } from './match/routes';
-import { privacyPolicy } from './privacy';
+import { accountDeletionPage, privacyPolicy } from './privacy';
 import { PROTOCOL_VERSION } from './protocol';
 import { progressionRoutes } from './progression/routes';
 
@@ -32,6 +32,9 @@ app.get('/v1/config', (c) => c.json({
 
 /** The public privacy policy the App Store and Google Play link to. */
 app.get('/privacy', (c) => c.html(privacyPolicy(c.env)));
+
+/** How to delete the account, in the game or by email (Google Play's "Delete account URL"). */
+app.get('/delete-account', (c) => c.html(accountDeletionPage(c.env)));
 
 // GET/PUT /v1/me, match history, chests and the dev sample match (Phase 6).
 app.route('/v1', progressionRoutes);

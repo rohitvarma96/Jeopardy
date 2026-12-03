@@ -1,7 +1,7 @@
 import { env, exports } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
-import { privacyPolicy } from '../src/privacy';
+import { accountDeletionPage, privacyPolicy } from '../src/privacy';
 
 const worker = (exports as unknown as { default: Fetcher }).default;
 
@@ -20,5 +20,14 @@ describe('the privacy policy', () => {
     expect(page).toContain('Ideaverse &#60;Games&#62;');
     expect(page).toContain('mailto:privacy@example.com');
     expect(privacyPolicy({ ...env, PRIVACY_CONTACT: undefined })).toContain('the contact email on the app’s store page');
+  });
+
+  it('has a public account-deletion page for Google Play: in the game, or by email', async () => {
+    const response = await worker.fetch('https://api.test/delete-account');
+    expect(response.status).toBe(200);
+    const page = await response.text();
+    expect(page).toContain('Delete your Brain Brawlers account');
+    expect(page).toContain('Delete permanently');
+    expect(accountDeletionPage({ ...env, PRIVACY_CONTACT: 'privacy@example.com' })).toContain('mailto:privacy@example.com?subject=Delete');
   });
 });
