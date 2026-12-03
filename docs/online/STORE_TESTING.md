@@ -120,6 +120,15 @@ the groups. Internal testers get it at once; external testers usually without an
 
 ---
 
+## Android: two ways to test
+
+- **Direct APK (no Google account or fee):** `npx eas-cli@latest build --platform android --profile preview`,
+  then send the build's `.apk` link. Testers allow "install unknown apps" once. Updates arrive over the air.
+- **Google Play internal testing** (below): the store's own install and update path, needed before launch.
+- One phone cannot have both: the APK is signed with the EAS key and Play installs are re-signed with
+  Google's, so switching means uninstalling first (a guest account on that phone starts over; a linked
+  Google account keeps its progress).
+
 ## Android: Google Play internal test link
 
 ### 1. Google Play developer account (once)
@@ -165,7 +174,7 @@ Suggested answers, based on what the app and server actually do (check them befo
 | Privacy policy | The URL above |
 | App access | **All functionality is available without special access** (a guest account is created automatically) |
 | Ads | **No**, the app has no ads |
-| Content rating | Fill the IARC questionnaire: category **Game**. Violence: **fantasy/cartoon** combat between characters (no blood, nothing realistic). No sexual content, language, drugs or gambling with money. Randomised rewards (chests) **cannot be bought**. No user-to-user chat or sharing of location. Expect a low age rating (around PEGI 7 / Everyone 10+). Redo it when online play (Phase 7) adds matches against other people. |
+| Content rating | Fill the IARC questionnaire: category **Game**. Violence: **fantasy/cartoon** combat between characters (no blood, nothing realistic). No sexual content, language, drugs or gambling with money. Randomised rewards (chests) **cannot be bought**. Users **do interact**: players see each other's names and play live matches (no chat, no free text, no sharing of location or photos). Expect a low age rating (around PEGI 7 / Everyone 10+). |
 | Target audience | **13 and over** (13-15, 16-17, 18+). Not designed for children; this matches the privacy policy. |
 | News app | No |
 | Data safety | See below |
