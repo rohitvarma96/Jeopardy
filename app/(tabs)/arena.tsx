@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { getFighter } from '../../src/data/fighters';
 import { preparationError } from '../../src/features/loadout/preparation';
 import { useMatchSetupStore } from '../../src/features/match-setup/store';
+import { useRejoinableMatch } from '../../src/features/online-match/rejoin';
 import { accountSummary, useAccountStore } from '../../src/store/account-store';
 import { usePlayerStore } from '../../src/store/player-store';
 import { routes } from '../../src/navigation/routes';
@@ -32,6 +33,7 @@ export default function Arena() {
   // Who is playing, and whether the account is connected: always visible on the Arena.
   const name = account.user?.username ?? player.profile.username;
   const summary = accountSummary(account);
+  const rejoin = useRejoinableMatch();
   const deploy = () => {
     if (problem) return;
     performance.current?.ready();
@@ -48,6 +50,11 @@ export default function Arena() {
       onPress={problem ? () => router.navigate(routes.armory) : deploy} />
   </View> : undefined}>
     {ready ? <>
+      {rejoin ? <Pressable testID="rejoin-match" accessibilityRole="button" accessibilityLabel="Rejoin your match in progress"
+        onPress={() => router.push({ pathname: routes.onlineMatch, params: { matchId: rejoin } })} style={styles.rejoin}>
+        <WorldIcon name="arena" size={18} color={worldColors.ink} />
+        <AppText allowFontScaling={false} style={styles.rejoinText}>MATCH IN PROGRESS / TAP TO REJOIN</AppText>
+      </Pressable> : null}
       <View style={styles.identity}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Open Career. Playing as ${name}, ${summary.text.toLowerCase()}`}
           onPress={() => router.navigate(routes.career)} style={styles.player}>
@@ -112,6 +119,8 @@ export default function Arena() {
 }
 
 const styles = StyleSheet.create({
+  rejoin: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 44, marginBottom: 8, backgroundColor: worldColors.acid },
+  rejoinText: { color: worldColors.ink, fontFamily: volt.font.technical, fontSize: 11, letterSpacing: 0.6 },
   identity: { flexDirection: 'row', gap: 12, alignItems: 'center', justifyContent: 'space-between' },
   player: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
   crest: { width: 38, height: 44, backgroundColor: worldColors.paper, borderBottomWidth: 5, borderBottomColor: worldColors.pink, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-4deg' }] },

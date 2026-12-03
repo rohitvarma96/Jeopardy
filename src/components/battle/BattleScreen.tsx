@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Modal, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BattleActionsContext, localBattleActions, type BattleActions } from '../../features/battle/actions';
 import { leaveBattle } from '../../features/battle/session';
 import { useBattleStore } from '../../features/battle/store';
 import { useBattleClock } from '../../features/battle/useBattleClock';
@@ -73,23 +74,57 @@ function useFinisherHold(view: BattleView | null, arrivals: EventArrivals, motio
   return releaseAt > mountedAt && released !== releaseAt;
 }
 
-export function BattleScreen() {
+/**
+ * What drives a battle screen: the local Practice engine, or a live online match. Everything the
+ * arena, question card and booster dock show comes from `view` and `arrivals`; presses go to `actions`.
+ */
+export type BattleSource = {
+  view: BattleView | null;
+  arrivals: EventArrivals;
+  /** A rejected action's message, shown in the status row until the player acts again. */
+  error: string | null;
+  actions: BattleActions;
+  forfeit: () => void;
+  /** Leaves once the match is over (or when there is none). */
+  leave: () => void;
+  /** Opens the result screen; null while the result is not ready yet (an online match still saving). */
+  openResult: (() => void) | null;
+  /** A connection note for the status row ("Reconnecting"), or null. */
+  notice: string | null;
+};
+
+function useLocalBattleSource(): BattleSource {
   const router = useRouter();
   const battle = useBattleStore((state) => state.battle);
   const nowMs = useBattleStore((state) => state.nowMs);
   const error = useBattleStore((state) => state.error);
   const arrivals = useBattleStore((state) => state.arrivals);
+  useBattleClock(battle !== null && battle.phase !== 'finished');
+  const view = useMemo(() => (battle ? selectBattleView(battle, nowMs) : null), [battle, nowMs]);
+  return {
+    view, arrivals, error: error?.message ?? null, actions: localBattleActions, notice: null,
+    forfeit: () => store().forfeit(),
+    leave: () => { leaveBattle(); router.replace(routes.arena); },
+    openResult: () => router.replace(routes.result),
+  };
+}
+
+/** The Practice battle against the local AI. */
+export function BattleScreen() {
+  return <BattleStage source={useLocalBattleSource()} />;
+}
+
+export function BattleStage({ source }: { source: BattleSource }) {
+  const { view, arrivals } = source;
   const [confirming, setConfirming] = useState(false);
   const [arenaHeight, setArenaHeight] = useState<number | null>(null);
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const usableHeight = window.height - insets.top - insets.bottom;
   const { enabled: motionEnabled, ready: motionReady } = useSceneMotion();
-  const playing = battle !== null && battle.phase !== 'finished';
-  const view = useMemo(() => (battle ? selectBattleView(battle, nowMs) : null), [battle, nowMs]);
+  const playing = view !== null && view.phase !== 'finished';
   const landedHp = useLandedHp(view, arrivals, motionEnabled);
   const holding = useFinisherHold(view, arrivals, motionEnabled);
-  useBattleClock(playing);
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -100,7 +135,7 @@ export function BattleScreen() {
     return () => subscription.remove();
   }, [playing]));
 
-  if (!battle || !view) return (
+  if (!view) return (
     <Screen title="Battle arena" description="No battle is in progress." previewLabel={null}>
       <EmptyState icon="flash-outline" title="No active battle"
         description="Start a match from Arena home: choose a mode, draft categories, then pick your Brawler and boosters."
@@ -118,13 +153,14 @@ export function BattleScreen() {
   const names = { player: 'You', opponent: view.opponent.name };
 
   return (
+    <BattleActionsContext.Provider value={source.actions}>
     <SafeAreaView testID="battle-safe-area" edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
       <Stack.Screen options={{ gestureEnabled: false }} />
       <View testID="battle-layout" style={[styles.layout, compact && styles.compactLayout]}>
         <BattleHUD view={view} hp={landedHp ?? undefined} motionEnabled={motionEnabled} compact={compact}
           onExit={() => {
             if (playing) setConfirming(true);
-            else { leaveBattle(); router.replace(routes.arena); }
+            else source.leave();
           }} />
         {/* One stable layout: the exchange plays in the arena above the question, which stays put and reveals in place. */}
         <View testID="battle-arena-region" style={[styles.arena, arenaStyle]}
@@ -142,12 +178,13 @@ export function BattleScreen() {
             <AppText style={styles.center} tone="secondary">
               {view.outcome ? endText(view.outcome, names) : null}
             </AppText>
-            {view.outcome ? <Button label="View result" onPress={() => router.replace(routes.result)} /> : null}
+            {view.outcome ? <Button label={source.openResult ? 'View result' : 'Saving result...'} disabled={!source.openResult}
+              onPress={() => source.openResult?.()} /> : null}
           </View>
         )}
         {/* One fixed-height row: status, or a rejected action's message in its place. */}
         <View testID="battle-status" style={[styles.status, compact && styles.compactStatus]}>
-          {question ? <QuestionStatus view={view} question={question} error={error?.message ?? null} /> : null}
+          {question ? <QuestionStatus view={view} question={question} error={source.error ?? source.notice} /> : null}
           <ResolutionAnnouncement view={view} />
         </View>
         <BoosterDock view={view} motionEnabled={motionEnabled} condensed={usableHeight < 620 || window.fontScale > 1.15} />
@@ -160,7 +197,7 @@ export function BattleScreen() {
                 <AppText variant="heading" accessibilityRole="alert">Forfeit this match?</AppText>
                 <AppText tone="secondary">Forfeiting counts as a loss. The timer keeps running while you decide.</AppText>
                 <View style={styles.row}>
-                  <Button label="Forfeit match" onPress={() => { setConfirming(false); store().forfeit(); }} />
+                  <Button label="Forfeit match" onPress={() => { setConfirming(false); source.forfeit(); }} />
                   <Button label="Keep playing" variant="secondary" onPress={() => setConfirming(false)} />
                 </View>
               </Panel>
@@ -169,6 +206,7 @@ export function BattleScreen() {
         </Modal>
       ) : null}
     </SafeAreaView>
+    </BattleActionsContext.Provider>
   );
 }
 

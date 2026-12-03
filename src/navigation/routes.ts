@@ -17,6 +17,7 @@ export const routes = {
   result: '/battle/result',
   animationPreview: '/battle/animation-preview',
   rewards: '/battle/rewards',
+  onlineMatch: '/online/match',
   settings: '/settings',
   welcome: '/welcome',
   designLab: '/design-lab',

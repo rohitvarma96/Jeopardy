@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { getBooster, isBattleBoosterId } from '../../data/boosters';
-import { useBattleStore } from '../../features/battle/store';
+import { useBattleActions } from '../../features/battle/actions';
 import type { BattleView } from '../../game/battle';
 import type { BoosterId } from '../../game/types/booster';
 import { colors, layout, radii } from '../../theme';
@@ -25,6 +25,7 @@ const accents: Record<Exclude<BoosterId, 'second-chance'>, string> = {
 export function BoosterDock({ view, motionEnabled, condensed = false }: {
   view: BattleView; motionEnabled: boolean; condensed?: boolean;
 }) {
+  const actions = useBattleActions();
   return (
     <View testID="booster-dock" style={styles.dock}>
       <View style={styles.row}>
@@ -42,7 +43,7 @@ export function BoosterDock({ view, motionEnabled, condensed = false }: {
                 <Pressable testID={`booster-${booster.id}`} accessibilityRole="button"
                   accessibilityLabel={`${booster.name} booster, ${note.toLowerCase()}`}
                   accessibilityHint={booster.effect} accessibilityState={{ disabled }}
-                  disabled={disabled} onPress={() => useBattleStore.getState().activateBooster(booster.id)}
+                  disabled={disabled} onPress={() => actions.activateBooster(booster.id)}
                   style={({ pressed }) => [styles.ability, { borderColor: `${accent}70`, backgroundColor: `${accent}0D` },
                     condensed && styles.condensedAbility, state.used && styles.used, pressed && !disabled && styles.pressed]}>
                   <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"

@@ -7,6 +7,7 @@ import { configList } from './auth/providers';
 import { authRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { ApiError } from './http';
+import { matchRoutes, socketRoutes } from './match/routes';
 import { privacyPolicy } from './privacy';
 import { progressionRoutes } from './progression/routes';
 
@@ -34,6 +35,10 @@ app.get('/privacy', (c) => c.html(privacyPolicy(c.env)));
 // GET/PUT /v1/me, match history, chests and the dev sample match (Phase 6).
 app.route('/v1', progressionRoutes);
 
+// Live matches: connection tickets, rejoin and (staging) direct matches; the WebSockets themselves (Phase 7).
+app.route('/v1', matchRoutes);
+app.route('/ws', socketRoutes);
+
 /** In-app account deletion. Returns whether Apple's token was revoked (null: no Apple identity). */
 app.delete('/v1/me', requireAuth, async (c) => c.json({ deleted: true, ...(await deleteAccount(c.env, c.get('userId'))) }));
 
@@ -46,3 +51,4 @@ app.onError((error, c) => {
 });
 
 export default app;
+export { MatchRoom } from './match/room';

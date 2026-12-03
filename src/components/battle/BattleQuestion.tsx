@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { getCategory } from '../../data/categories';
-import { useBattleStore } from '../../features/battle/store';
+import { useBattleActions } from '../../features/battle/actions';
 import type { OptionView, QuestionView } from '../../game/battle';
 import { colors, layout, radii } from '../../theme';
 import { AppText, IconSlot, ProgressBar, type IconName } from '../ui';
@@ -75,6 +75,7 @@ export function BattleQuestion({ question, compact, motionEnabled }: {
 function AnswerOption({ option, disabled, motionEnabled, compact }: {
   option: OptionView; disabled: boolean; motionEnabled: boolean; compact: boolean;
 }) {
+  const actions = useBattleActions();
   const unavailable = option.removed;
   // The lock only lights the correct answer. Your own pick stays a neutral "your pick": the arena
   // (who strikes) tells you how it went, so nothing here is marked wrong or shakes.
@@ -92,7 +93,7 @@ function AnswerOption({ option, disabled, motionEnabled, compact }: {
       <Pressable testID={`answer-${option.index}`} accessibilityRole="button"
         accessibilityLabel={[`${option.label}. ${option.text}`, ...notes].join(', ')}
         accessibilityState={{ disabled, selected: option.selected }} disabled={disabled}
-        onPress={() => useBattleStore.getState().answer(option.index)}
+        onPress={() => actions.answer(option.index)}
         style={({ pressed }) => [styles.option, compact && styles.gridOption, optionTones[tone],
           unavailable && styles.unavailable, pressed && !disabled && styles.pressed]}>
         <AppText maxFontSizeMultiplier={1.3} style={styles.letter}>{option.label}</AppText>

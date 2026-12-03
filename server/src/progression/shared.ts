@@ -4,7 +4,7 @@
  * and the app and the server can never disagree about a reward or a valid loadout.
  */
 export {
-  REWARD_RULES, grantMatch, xpForLevel, type MatchSummary, type RewardRecord, type SavedStats,
+  REWARD_RULES, grantMatch, xpForLevel, type MatchSummary, type Payout, type RewardRecord, type SavedStats,
 } from '../../../src/game/rewards';
 export { STARTER_COLLECTION, getCollectible, isCollectibleId, type CollectibleId } from '../../../src/data/collectibles';
 export { DEFAULT_FIGHTER_ID, isFighterId } from '../../../src/data/fighters';

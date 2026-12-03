@@ -1,6 +1,10 @@
+import type { MatchRoom } from './match/room';
+
 /** Worker bindings. Secrets (JWT_SECRET) come from `wrangler secret` or server/.dev.vars locally. */
 export type Env = {
   DB: D1Database;
+  /** One Durable Object per live match (Phase 7). */
+  MATCH_ROOM: DurableObjectNamespace<MatchRoom>;
   /** HS256 signing key for access tokens; at least 32 random bytes. */
   JWT_SECRET: string;
   ENVIRONMENT: string;

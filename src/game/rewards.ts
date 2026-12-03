@@ -82,22 +82,30 @@ export function summarizeMatch(battle: BattleState): MatchSummary {
 }
 
 /**
+ * What a match pays: everything (XP, coins and a chest), or XP only. Friendly matches between
+ * players (Phase 8) pay XP only, so nobody can farm coins or chests with a second account.
+ */
+export type Payout = 'full' | 'xp-only';
+
+/**
  * The rewards for one finished match. The chest's contents are rolled from `capsuleSeed`: the server
  * passes a seed derived from its own secret, so a drop cannot be predicted from the match seed.
  */
-export function grantMatch(profile: PlayerProfile, match: MatchSummary, capsuleSeed = match.seed): { profile: PlayerProfile; record: RewardRecord } {
+export function grantMatch(profile: PlayerProfile, match: MatchSummary, capsuleSeed = match.seed, payout: Payout = 'full'): { profile: PlayerProfile; record: RewardRecord } {
+  // A forfeited match pays nothing to either side; an XP-only match pays no coins and no chest.
   const forfeit = match.outcome.reason === 'forfeit';
+  const extras = !forfeit && payout === 'full';
   const result = match.outcome.winner === null ? 'draw' : match.outcome.winner === 'player' ? 'win' : 'loss';
   const xp = forfeit ? 0 : (result === 'win' ? REWARD_RULES.winXp : result === 'draw' ? REWARD_RULES.drawXp : REWARD_RULES.lossXp)
     + match.fighters.player.stats.correct * REWARD_RULES.correctXp;
-  const coins = forfeit ? 0 : result === 'win' ? REWARD_RULES.winCoins : result === 'draw' ? REWARD_RULES.drawCoins : REWARD_RULES.lossCoins;
+  const coins = !extras ? 0 : result === 'win' ? REWARD_RULES.winCoins : result === 'draw' ? REWARD_RULES.drawCoins : REWARD_RULES.lossCoins;
   const next = addXp(profile, xp);
   if (!Number.isSafeInteger(next.coins + coins)) throw new RangeError('Coin balance is outside the supported range.');
   return {
     profile: { ...next, coins: next.coins + coins },
     record: {
       ...match, xp, coins, levelBefore: profile.level, levelAfter: next.level,
-      capsule: forfeit ? null : { collectibleId: rollCollectible(capsuleSeed, match.matchId), opened: false, duplicate: false, shards: 0 },
+      capsule: !extras ? null : { collectibleId: rollCollectible(capsuleSeed, match.matchId), opened: false, duplicate: false, shards: 0 },
     },
   };
 }

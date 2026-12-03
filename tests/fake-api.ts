@@ -53,6 +53,8 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   const outage = { status: 0 };
   /** Set to hold progression writes until it resolves, as a slow server. */
   const pause: { until: Promise<void> | null } = { until: null };
+  /** Phase 7: the match each account is playing (GET /v1/live). */
+  const live = new Map<string, string>();
   const progressOf = (userId: string) => {
     if (!progress.has(userId)) {
       progress.set(userId, { level: 1, xp: 0, coins: 0, shards: 0, fighterId: DEFAULT_FIGHTER_ID, boosterIds: [...DEFAULT_LOADOUT], items: new Set(STARTER_COLLECTION) });
@@ -200,6 +202,15 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
       const record = grant(current, sampleSummary(`sample-${counter}`, users.get(current)!.username, Date.now()));
       return json(201, { match: record, progression: progression(current) });
     }
+    const ticket = /^\/v1\/matches\/([^/]+)\/ticket$/.exec(path);
+    if (ticket && method === 'POST') {
+      if (!current) return fail(401, 'invalid-access-token');
+      return json(200, { ticket: `ticket-${decodeURIComponent(ticket[1])}-${current}`, expiresAt: Date.now() + 60_000 });
+    }
+    if (path === '/v1/live' && method === 'GET') {
+      if (!current) return fail(401, 'invalid-access-token');
+      return json(200, { matchId: live.get(current) ?? null });
+    }
     if (path === '/v1/me' && method === 'DELETE') {
       if (!current) return fail(401, 'invalid-access-token');
       users.set(current, { ...users.get(current)!, deleted: true });
@@ -210,7 +221,7 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   };
 
   globalThis.fetch = jest.fn((url: string | URL | Request, init?: RequestInit) => handle(String(url), init)) as unknown as typeof fetch;
-  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf };
+  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf, live };
 }
 
 /**

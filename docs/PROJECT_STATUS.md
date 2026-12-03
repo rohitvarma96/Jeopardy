@@ -22,6 +22,31 @@ and physical-device acceptance precede a claim of roster-wide completion.
 The local app preview
 remains available at <http://127.0.0.1:8191/arena>.
 
+## Online plan Phase 7 - live online match
+
+- `MatchRoom` Durable Object (server/src/match/room.ts), one per match: waiting → simultaneous draft
+  (both ban, then both pick, 10 s each; the server chooses for anyone who does not) → VS (both ready,
+  10 s at most) → battle on the shared engine in manual control → finished. Every client message is a
+  timestamped engine step; one alarm covers all timers. Timers trail the clock by 150 ms and answers
+  count from half the measured round trip earlier (capped at 150 ms).
+- Each seat gets its own snapshot after every change (`selectBattleView` per seat, draft choices hidden
+  until the stage closes). Hibernatable WebSockets at `/ws/matches/:id?ticket=` with one-minute signed
+  tickets (`POST /v1/matches/:id/ticket`), so access tokens never appear in URLs.
+- Disconnects: timers keep running, the app reconnects (backoff, ping/pong, silence detection), and a
+  player gone 30 s forfeits (before the battle, the match is called off). `GET /v1/live` drives the
+  Arena's "Match in progress / tap to rejoin" after a restart.
+- Finish: `recordMatch` once (single flight, idempotent SQL, retried by alarm). Friendly matches pay
+  XP only (`grantMatch` payout `xp-only`); forfeits pay nothing, as before.
+- App: `src/features/online-match/{protocol,socket,store,source,rejoin}.ts`, `app/online/match.tsx`
+  (one screen that follows the server: waiting, draft, VS, battle, called off). `BattleStage` runs from a
+  `BattleSource` (local Practice or online); controls use `BattleActionsContext`.
+- The shared pure draft is `src/features/category-draft/simultaneous.ts`. Questions still come from the
+  bundled bank (Phase 11 moves them to D1).
+- Testing pairing: staging/dev-only `POST /v1/dev/direct-match`. Phase 8 adds the real entry points.
+- Gate: server 55/55 (7 new: full match with two socket clients, no answer leak, reconnect, 30 s
+  forfeit, draft and VS timers, leave, ticket checks); app 667 tests, 22 failing, all baseline (4 old
+  failures now pass), 0 new.
+
 ## Online plan Phase 6 - server-owned progression
 
 Built on branch `builder/online-p6-progression` (stacked on `builder/battle-moves`), 2026-12-02.

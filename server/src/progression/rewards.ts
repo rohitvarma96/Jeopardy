@@ -1,7 +1,7 @@
 import type { Env } from '../env';
 import { ensureProfile, type ProfileRow } from './profile';
 import {
-  grantMatch, xpForLevel, type BattleOutcome, type BoosterId, type FighterId, type MatchSummary, type PlayerProfile,
+  grantMatch, xpForLevel, type BattleOutcome, type Payout, type BoosterId, type FighterId, type MatchSummary, type PlayerProfile,
   type SavedStats, type Side,
 } from './shared';
 
@@ -56,7 +56,7 @@ const GRANT_ATTEMPTS = 4;
  * called: the ledger row is the claim, and the profile and chest are written only by the request
  * whose claim went in. Returns whether this call granted.
  */
-export async function grantRewards(env: Env, userId: string, summary: MatchSummary, now = Date.now()) {
+export async function grantRewards(env: Env, userId: string, summary: MatchSummary, now = Date.now(), payout: Payout = 'full') {
   const db = env.DB;
   await ensureProfile(db, userId, now);
   const seed = await capsuleSeed(env, userId, summary.matchId);
@@ -70,7 +70,7 @@ export async function grantRewards(env: Env, userId: string, summary: MatchSumma
       id: userId, username: '', rank: '', level: row.level, xp: row.xp, xpForNextLevel: xpForLevel(row.level),
       coins: row.coins, shards: row.shards,
     };
-    const { profile, record } = grantMatch(before, summary, seed);
+    const { profile, record } = grantMatch(before, summary, seed, payout);
     const claim = crypto.randomUUID();
     const claimed = 'EXISTS (SELECT 1 FROM reward_ledger WHERE id = ?)';
     const [ledger] = await db.batch([
@@ -113,6 +113,7 @@ export async function recordMatch(env: Env, match: FinishedMatch, now = Date.now
   ]);
   for (const side of ['player', 'opponent'] as const) {
     const userId = match.seats[side].userId;
-    if (userId && !match.seats[side].isBot) await grantRewards(env, userId, summaryFor(match, side), now);
+    // Friendly matches between players pay XP only (no coins or chests to farm with a second account).
+    if (userId && !match.seats[side].isBot) await grantRewards(env, userId, summaryFor(match, side), now, match.mode === 'friendly' ? 'xp-only' : 'full');
   }
 }
