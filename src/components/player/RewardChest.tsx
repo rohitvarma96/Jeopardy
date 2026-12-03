@@ -5,6 +5,7 @@ import { CHESTS, type ChestFamily } from '../../assets/chests';
 import { useChestOpening } from '../../hooks/useChestOpening';
 import { volt } from '../../theme';
 import { AppText } from '../ui';
+import { PressTravel } from '../ui/RelayFeedback';
 import { ChestBreach } from './ChestBreach';
 
 export type ChestPresentation = Pick<ReturnType<typeof useChestOpening>, 'progress' | 'motionActive'> & { active: boolean };
@@ -40,7 +41,7 @@ function AutonomousChest({
   const effectActive = opening && opened && motionActive && loadedOpen && loadedEffect && size.width > 0 && size.height > 0;
   if (error) throw error;
   return <ChestObject family={family} opened={opened} opening={opening} busy={busy} disabled={disabled}
-    onOpen={onOpen} compact={compact} preview={preview} caption={caption} hidePaintings={effectActive}
+    onOpen={onOpen} compact={compact} preview={preview} caption={caption} suspended={suspended} hidePaintings={effectActive}
     onLayout={(width, height) => setSize(current => current.width === width && current.height === height ? current : { width, height })}
     onPaintingReady={paintingReady} onError={setError}>
     <ChestBreach key={family} family={family} width={size.width} height={size.height} active={effectActive}
@@ -49,7 +50,7 @@ function AutonomousChest({
 }
 
 function ChestObject({ family, opened, opening = false, busy = false, disabled = false, onOpen,
-  compact = false, preview = false, caption = true, hidePaintings, onLayout, onPaintingReady, onError, children }: Props & {
+  compact = false, preview = false, caption = true, suspended = false, hidePaintings, onLayout, onPaintingReady, onError, children }: Props & {
     hidePaintings: boolean; onLayout?: (width: number, height: number) => void;
     onPaintingReady?: () => void; onError?: (error: Error) => void; children?: import('react').ReactNode;
   }) {
@@ -71,20 +72,23 @@ function ChestObject({ family, opened, opening = false, busy = false, disabled =
   return <View style={[styles.container, compact && styles.compact]}>
     {interactive ? <Pressable accessibilityRole="button"
       accessibilityLabel={opening ? opened ? 'Chest discovery pending' : 'Securing chest reward' : preview ? 'Preview opening the chest' : 'Open reward chest'}
-      accessibilityHint={opening ? opened ? 'Reward saved. The chest builds pressure before opening.' : 'Waiting for the local reward save.'
-        : preview ? 'Design preview only. No rewards or player data are changed.' : `${chest.name}. Opens the earned reward once.`}
+      accessibilityHint={opening ? opened ? 'Opening your chest.' : 'Saving your reward.'
+        : preview ? 'Practice only. No rewards.' : `Open your ${chest.name}.`}
       accessibilityState={{ disabled: disabled || opening || busy, busy: opening || busy }}
       disabled={disabled || opening || busy}
       onPress={onOpen}
-      style={({ pressed }) => [styles.object, pressed && styles.pressed]}>
-      {art}
+      style={styles.object}>
+      {({ pressed }) => <PressTravel kind="latch" pressed={pressed && !disabled && !opening && !busy && !suspended}
+        pointerEvents="none" style={[styles.touchArt, pressed && !disabled && !opening && !busy && !suspended && styles.contact]}>
+        {art}
+      </PressTravel>}
     </Pressable> : art}
     {!compact && caption ? <View style={styles.caption}>
       <AppText variant="heading">{chest.name}</AppText>
       <AppText variant="caption" style={{ color: chest.accent }}>
-        {opening ? opened ? 'REWARD SECURED / CONTAINMENT ACTIVE' : 'SECURING YOUR REWARD...'
-          : preview ? opened ? 'OPEN STATE / PREVIEW ONLY' : 'CLOSED STATE / TAP TO PREVIEW'
-            : busy ? 'Securing your reward...' : opened ? 'CHEST OPENED / REWARD SAVED' : 'TAP THE LATCH TO OPEN'}
+        {opening ? opened ? 'Opening chest…' : 'Saving reward…'
+          : preview ? opened ? 'Practice complete' : 'Tap to preview'
+            : busy ? 'Saving reward…' : opened ? 'Reward saved' : 'Tap to open'}
       </AppText>
     </View> : null}
   </View>;
@@ -94,8 +98,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 100, gap: volt.space.sm, alignItems: 'stretch' },
   compact: { flex: 0, height: 100, minHeight: 80 },
   object: { flex: 1, minHeight: 80 },
+  touchArt: { flex: 1, minHeight: 0 },
   art: { flex: 1, minHeight: 0, width: '100%', height: '100%' },
   painting: { position: 'absolute', width: '100%', height: '100%', top: 0, left: 0 },
   caption: { alignItems: 'center', gap: volt.space.xs },
-  pressed: { opacity: .9, transform: [{ scale: .98 }] },
+  contact: { opacity: .9 },
 });

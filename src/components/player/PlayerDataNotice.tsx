@@ -6,7 +6,7 @@ export function PlayerDataNotice() {
   const status = usePlayerStore((state) => state.status);
   const error = usePlayerStore((state) => state.error);
   const sync = usePlayerStore((state) => state.sync);
-  if (status === 'idle' || status === 'loading') return <LoadingState label="Loading your progression..." />;
+  if (status === 'idle' || status === 'loading') return <LoadingState label="Loading your profile…" />;
   if (!error) return null;
   return (
     <Panel>

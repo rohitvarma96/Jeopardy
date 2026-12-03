@@ -126,8 +126,8 @@ test('Phase 7 Profile renders empty history and earned win/loss statistics; Sett
   await render(<Settings />);
   await fireEvent.changeText(screen.getByLabelText('Player name'), 'Small Screen Brawler');
   await fireEvent.press(screen.getByRole('radio', { name: 'Star avatar' }));
-  await fireEvent.press(screen.getByRole('button', { name: 'Save profile' }));
-  expect(screen.getByText('Profile saved.')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Save identity' }));
+  expect(screen.getByText('Identity saved.')).toBeTruthy();
   expect(usePlayerStore.getState()).toMatchObject({ profile: { username: 'Small Screen Brawler' }, avatarId: 'star' });
   await fireEvent.press(screen.getByRole('tab', { name: 'Preferences' }));
   expect(screen.getByRole('switch', { name: 'Sound effects' }).props.accessibilityState.checked).toBe(false);

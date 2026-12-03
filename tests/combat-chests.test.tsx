@@ -115,8 +115,8 @@ test('forge previews all eight chest states without touching player data', async
     expect(screen.getByRole('image', { name: `Closed ${CHESTS[family].name}` })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Open preview chest' }));
     expect(screen.getByRole('image', { name: `Open ${CHESTS[family].name}` })).toBeTruthy();
-    expect(screen.getByText('OPEN STATE / PREVIEW ONLY')).toBeTruthy();
-    expect(screen.queryByText('CHEST OPENED / REWARD SAVED')).toBeNull();
+    expect(screen.getByText('Practice complete')).toBeTruthy();
+    expect(screen.queryByText('Reward saved')).toBeNull();
   }
   expect(usePlayerStore.getState()).toBe(before);
 });

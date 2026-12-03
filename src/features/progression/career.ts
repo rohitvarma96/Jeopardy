@@ -28,5 +28,5 @@ export function careerMilestones(matches: readonly MatchRecord[], ownedBrawlers:
     { id: 'first-win', label: 'First victory', value: stats.wins, goal: 1 },
     { id: 'three-combo', label: 'Combo artist', value: stats.bestCombo, goal: 3 },
     { id: 'collector', label: 'Build your roster', value: ownedBrawlers, goal: 6 },
-  ];
+  ] as const;
 }

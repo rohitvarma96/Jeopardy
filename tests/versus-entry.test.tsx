@@ -99,6 +99,6 @@ test('equipment changed after validation must be re-deployed, not silently subst
     release(); await loaded;
   });
   await fireEvent.press(screen.getByRole('button', { name: 'Enter duel now' }));
-  expect(screen.getByRole('alert').props.children).toContain('Equipment changed');
+  expect(screen.getByRole('alert').props.children).toContain('Your equipment changed');
   expect(useBattleStore.getState().battle).toBeNull();
 });

@@ -12,6 +12,7 @@ import { useSceneMotion } from '../../hooks/useBattleMotion';
 import { exitPreview } from '../../navigation/exitPreview';
 import { routes } from '../../navigation/routes';
 import { colors, layout, spacing } from '../../theme';
+import { cutline } from '../../theme/cutline';
 import { AppText, Button, EmptyState, Panel, Screen } from '../ui';
 import { BattleHUD, progressLabel } from './BattleHUD';
 import { BattleQuestion } from './BattleQuestion';
@@ -21,6 +22,7 @@ import { endText, outcomeText } from './battleText';
 import { combatWindow, type EventArrivals } from './combatQueue';
 
 const store = () => useBattleStore.getState();
+const sidePadding = 12;
 
 /**
  * HP as the viewer should see it: the engine has already applied every hit, but a hit is shown on
@@ -121,6 +123,7 @@ export function BattleStage({ source }: { source: BattleSource }) {
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const usableHeight = window.height - insets.top - insets.bottom;
+  const contentWidth = Math.min(window.width - insets.left - insets.right, layout.contentMaxWidth) - sidePadding * 2;
   const { enabled: motionEnabled, ready: motionReady } = useSceneMotion();
   const playing = view !== null && view.phase !== 'finished';
   const landedHp = useLandedHp(view, arrivals, motionEnabled);
@@ -138,19 +141,23 @@ export function BattleStage({ source }: { source: BattleSource }) {
   if (!view) return (
     <Screen title="Battle arena" description="No battle is in progress." previewLabel={null}>
       <EmptyState icon="flash-outline" title="No active battle"
-        description="Start a match from Arena home: choose a mode, draft categories, then pick your Brawler and boosters."
+        description="Return to Arena to start a duel."
         action={<Button label="Arena home" onPress={() => exitPreview()} />} />
     </Screen>
   );
 
   const question = view.question;
   // The arena keeps one size for the whole match; at the end it holds that size so the KO plays
-  // in the same frame instead of jumping as the question card gives way to the result panel.
+  // in the same frame instead of jumping as the question card gives way to the result.
   const arenaStyle = view.outcome && arenaHeight !== null
     ? { height: arenaHeight, flexGrow: 0, flexShrink: 0 }
     : { maxHeight: Math.max(110, usableHeight * 0.32) };
   const compact = usableHeight < 700 || window.fontScale > 1.15 || (question?.prompt.length ?? 0) > 115;
   const names = { player: 'You', opponent: view.opponent.name };
+  // The match is over and its finishing blow has landed: the result line and View result appear.
+  const ended = view.outcome !== null && !holding;
+  const command = ended ? <Button label={source.openResult ? 'View result' : 'Saving result...'} disabled={!source.openResult}
+    onPress={() => source.openResult?.()} /> : undefined;
 
   return (
     <BattleActionsContext.Provider value={source.actions}>
@@ -167,27 +174,22 @@ export function BattleStage({ source }: { source: BattleSource }) {
           onLayout={(event) => { if (!view.outcome) setArenaHeight(event.nativeEvent.layout.height); }}>
           <BattleScene view={view} arrivals={arrivals} motionEnabled={motionEnabled} motionReady={motionReady} fill />
         </View>
-        {question ? <BattleQuestion question={question} compact={compact} motionEnabled={motionEnabled} /> : holding ? (
-          // The finisher is still landing: the result waits for it.
-          <View testID="result-held" style={styles.transition} />
-        ) : (
-          <View style={styles.transition}>
-            <AppText variant="heading" style={styles.center}>
-              {view.outcome?.winner === null ? 'Draw' : view.outcome?.winner === 'player' ? 'Victory' : 'Defeat'}
-            </AppText>
-            <AppText style={styles.center} tone="secondary">
-              {view.outcome ? endText(view.outcome, names) : null}
-            </AppText>
-            {view.outcome ? <Button label={source.openResult ? 'View result' : 'Saving result...'} disabled={!source.openResult}
-              onPress={() => source.openResult?.()} /> : null}
-          </View>
-        )}
-        {/* One fixed-height row: status, or a rejected action's message in its place. */}
+        {question ? <BattleQuestion question={question} compact={compact} contentWidth={contentWidth} motionEnabled={motionEnabled} />
+          // After the match the card's space stays empty while the finisher lands, then the result line shows below.
+          : <View testID={holding ? 'result-held' : 'result-ready'} style={styles.transition} />}
+        {/* One fixed-height row: status, the end of the match, or a rejected action's message in its place. */}
         <View testID="battle-status" style={[styles.status, compact && styles.compactStatus]}>
-          {question ? <QuestionStatus view={view} question={question} error={source.error ?? source.notice} /> : null}
+          {source.error ? <AppText testID="question-status" accessibilityRole="alert" numberOfLines={1}
+            style={[styles.statusText, styles.error]}>{source.error}</AppText>
+            : view.outcome ? ended ? <AppText testID="battle-end" accessibilityLiveRegion="polite" numberOfLines={1}
+              style={[styles.statusText, styles.end]}>
+              {view.outcome.winner === null ? 'Draw' : view.outcome.winner === 'player' ? 'Victory' : 'Defeat'}. {endText(view.outcome, names)}
+            </AppText> : null
+              : question ? <QuestionStatus view={view} question={question} notice={source.notice} /> : null}
           <ResolutionAnnouncement view={view} />
         </View>
-        <BoosterDock view={view} motionEnabled={motionEnabled} condensed={usableHeight < 620 || window.fontScale > 1.15} />
+        <BoosterDock view={view} motionEnabled={motionEnabled} condensed={usableHeight < 620 || window.fontScale > 1.15}
+          command={command} />
       </View>
       {confirming && playing ? (
         <Modal transparent animationType="none" visible onRequestClose={() => setConfirming(false)}>
@@ -212,9 +214,8 @@ export function BattleStage({ source }: { source: BattleSource }) {
 
 /**
  * Sighted players read each result from the arena: a right answer strikes (the hit lands, the bar
- * drops) and a wrong one fizzles (the prop sputters, the body slumps). No words say right or
- * wrong. Screen readers cannot see that, so they hear the latest result, from this visually hidden
- * live region.
+ * drops) and a wrong one fizzles (the prop sputters, the body slumps). Screen readers cannot see
+ * that, so they hear the latest result, from this visually hidden live region.
  */
 function ResolutionAnnouncement({ view }: { view: BattleView }) {
   const latest = view.events[view.events.length - 1];
@@ -227,15 +228,14 @@ function ResolutionAnnouncement({ view }: { view: BattleView }) {
   </View>;
 }
 
-function QuestionStatus({ view, question, error }: { view: BattleView; question: QuestionView; error: string | null }) {
-  const text = error ?? (view.waiting ? `Waiting for rival · ${progressLabel(view.opponent, view.questionCount)}`
+function QuestionStatus({ view, question, notice }: { view: BattleView; question: QuestionView; notice: string | null }) {
+  const text = notice ?? (view.waiting ? `Waiting for rival · ${progressLabel(view.opponent, view.questionCount)}`
     : question.status === 'answered' ? 'Answer locked'
-      : question.remainingMs <= 0 ? "Time's up" : 'Choose your answer');
+      : question.remainingMs <= 0 ? "Time's up" : 'Choose an answer');
   return (
     <View style={styles.statusRow}>
-      <AppText testID="question-status" accessibilityRole={error ? 'alert' : undefined} accessibilityLiveRegion="polite"
-        variant="caption" maxFontSizeMultiplier={1.3} numberOfLines={1}
-        tone="secondary" style={[styles.statusText, error !== null && styles.error]}>{text}</AppText>
+      <AppText testID="question-status" accessibilityLiveRegion="polite" variant="caption" maxFontSizeMultiplier={1.3} numberOfLines={1}
+        tone="secondary" style={styles.statusText}>{text}</AppText>
     </View>
   );
 }
@@ -244,20 +244,20 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   layout: {
     flex: 1, width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center',
-    paddingHorizontal: 12, paddingBottom: 6, gap: 6,
+    paddingHorizontal: sidePadding, paddingBottom: 6, gap: 6,
   },
   arena: { flex: 1, flexShrink: 1, flexBasis: '23%', minHeight: 80, zIndex: 0 },
   compactLayout: { gap: 3 },
-  transition: { flex: 1, justifyContent: 'center', gap: spacing.medium, padding: spacing.medium },
-  status: { minHeight: 24, flexShrink: 0, justifyContent: 'center' },
+  transition: { flex: 1 },
+  status: { minHeight: 24, flexShrink: 0, justifyContent: 'center', backgroundColor: cutline.panel },
   compactStatus: { minHeight: layout.touchTarget },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  statusText: { flex: 1, textAlign: 'center' },
-  center: { textAlign: 'center' },
+  statusText: { flex: 1, color: cutline.muted, textAlign: 'center' },
+  end: { color: cutline.white, fontSize: 12, lineHeight: 16 },
   // Clipped rather than transparent, so Android live regions still announce it.
   visuallyHidden: { position: 'absolute', width: 1, height: 1, overflow: 'hidden' },
   hiddenText: { color: 'transparent', fontSize: 1, lineHeight: 1 },
-  error: { color: colors.damage, fontSize: 12, lineHeight: 16 },
+  error: { color: cutline.warning, fontSize: 12, lineHeight: 16 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.small },
   confirmation: { flex: 1, backgroundColor: colors.background },
   confirmationContent: { flexGrow: 1, justifyContent: 'center', padding: spacing.medium },

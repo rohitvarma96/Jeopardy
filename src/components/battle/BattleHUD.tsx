@@ -3,8 +3,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { getCategory } from '../../data/categories';
 import { getFighter } from '../../data/fighters';
 import type { BattleView, FighterView, Side } from '../../game/battle';
-import { colors, layout, radii } from '../../theme';
-import { AppText, HealthBar, IconSlot } from '../ui';
+import { layout } from '../../theme';
+import { cutline } from '../../theme/cutline';
+import { AppText, HealthBar } from '../ui';
+import { WorldIcon } from '../world/WorldIcon';
 import { FeedbackPulse } from './FeedbackPulse';
 
 /** "Q5/15", or "DONE" once that side has answered the last question. */
@@ -21,7 +23,7 @@ export function BattleHUD({ view, hp, motionEnabled, onExit, compact }: {
   return (
     <View testID="battle-hud" style={styles.hud}>
       <View style={styles.heading}>
-        <AppText variant="label" tone="accent" style={styles.category} maxFontSizeMultiplier={1.3}>
+        <AppText variant="label" style={styles.category} maxFontSizeMultiplier={1.3}>
           {view.categoryId ? getCategory(view.categoryId).name.toUpperCase() : 'MIXED'}
         </AppText>
         {overdrive ? <FeedbackPulse eventKey="overdrive" motionEnabled={motionEnabled}>
@@ -33,7 +35,7 @@ export function BattleHUD({ view, hp, motionEnabled, onExit, compact }: {
         </AppText>
         <Pressable accessibilityRole="button" accessibilityLabel={view.outcome ? 'Arena home' : 'Forfeit'}
           onPress={onExit} style={({ pressed }) => [styles.exit, pressed && styles.pressed]}>
-          <IconSlot name="close-outline" size="small" />
+          <WorldIcon name="close" size={20} color={cutline.white} />
         </Pressable>
       </View>
       <View style={styles.duel}>
@@ -61,16 +63,23 @@ function FighterHealth({ fighter, shownHp: hp, motionEnabled, compact, questionC
     <View style={styles.health}>
       <View style={styles.identity}>
         <AppText variant="label" maxFontSizeMultiplier={1.3} style={styles.name}>
-          {name}{compact && fighter.combo ? ` x${fighter.combo}` : ''}
+          {name}
         </AppText>
         {compact ? pip : null}
-        {compact ? <AppText variant="caption" maxFontSizeMultiplier={1.3} style={styles.hp}>{hp} HP</AppText> : null}
+        {compact ? <View style={styles.hpCell}>
+          <AppText variant="caption" maxFontSizeMultiplier={1.3} aria-hidden style={[styles.hp, styles.hpMeasure]}>{fighter.maxHp} HP</AppText>
+          <AppText variant="caption" maxFontSizeMultiplier={1.3} style={[styles.hp, styles.hpValue]}>{hp} HP</AppText>
+        </View> : null}
       </View>
-      <HealthBar label={player ? 'Your health' : `${fighter.name} health`} value={hp}
-        max={fighter.maxHp} animate={motionEnabled} showLabel={false} />
+      <View>
+        <HealthBar label={player ? 'Your health' : `${fighter.name} health`} value={hp}
+          max={fighter.maxHp} animate={motionEnabled} showLabel={false} appearance="signal" />
+        {compact && fighter.combo ? <AppText accessibilityLabel={`Combo ${fighter.combo}`}
+          allowFontScaling={false} style={styles.combo}>x{fighter.combo}</AppText> : null}
+      </View>
       {!compact ? <View style={styles.healthDetail}>
-        <AppText variant="caption" maxFontSizeMultiplier={1.3} style={styles.hp}>{hp} HP</AppText>
-        {pip ?? <AppText variant="caption" maxFontSizeMultiplier={1.3} tone={fighter.combo ? 'accent' : 'secondary'}>
+        <AppText variant="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.hp}>{hp} HP</AppText>
+        {pip ?? <AppText variant="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} tone={fighter.combo ? 'accent' : 'secondary'}>
           {fighter.combo ? `x${fighter.combo} COMBO` : getFighter(fighter.fighterId).name}
         </AppText>}
       </View> : null}
@@ -81,24 +90,29 @@ function FighterHealth({ fighter, shownHp: hp, motionEnabled, compact, questionC
 const styles = StyleSheet.create({
   hud: { flexShrink: 0, paddingHorizontal: 4 },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  category: { fontSize: 12, letterSpacing: 1 },
+  category: { color: cutline.white, fontSize: 12, letterSpacing: .6 },
   overdrive: {
-    color: colors.background, backgroundColor: colors.gold, fontSize: 10, lineHeight: 14, fontWeight: '700',
-    letterSpacing: 1, paddingHorizontal: 6, borderRadius: radii.full, overflow: 'hidden',
+    color: cutline.ink, backgroundColor: cutline.lime, fontSize: 10, lineHeight: 14, fontWeight: '700',
+    letterSpacing: 1, paddingHorizontal: 6, overflow: 'hidden',
   },
-  progress: { flex: 1, textAlign: 'right', fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  exit: { width: layout.touchTarget, height: layout.touchTarget, alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.6 },
+  progress: { flex: 1, color: cutline.muted, textAlign: 'right', fontSize: 11, fontVariant: ['tabular-nums'] },
+  exit: { width: layout.touchTarget, height: layout.touchTarget, alignItems: 'center', justifyContent: 'center', backgroundColor: cutline.panel },
+  pressed: { backgroundColor: cutline.raised },
   duel: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   health: { flex: 1, gap: 4 },
-  name: { fontSize: 12, lineHeight: 16 },
+  name: { color: cutline.white, fontSize: 12, lineHeight: 16 },
   identity: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 4 },
-  vs: { color: colors.gold },
+  vs: { color: cutline.red },
   healthDetail: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
   hp: { fontWeight: '700' },
   pip: {
-    color: colors.text, backgroundColor: colors.track, fontSize: 10, lineHeight: 14, fontWeight: '700',
-    paddingHorizontal: 6, borderRadius: radii.full, overflow: 'hidden', fontVariant: ['tabular-nums'],
+    color: cutline.white, backgroundColor: cutline.raised, fontSize: 10, lineHeight: 14, fontWeight: '700',
+    paddingHorizontal: 6, overflow: 'hidden', fontVariant: ['tabular-nums'],
   },
-  pipDone: { color: colors.background, backgroundColor: colors.success },
+  pipDone: { color: cutline.ink, backgroundColor: cutline.lime },
+  hpCell: { flexShrink: 1 },
+  hpMeasure: { opacity: 0 },
+  hpValue: { ...StyleSheet.absoluteFill },
+  combo: { position: 'absolute', alignSelf: 'center', top: -3, paddingHorizontal: 4,
+    color: cutline.lime, backgroundColor: cutline.ink, fontWeight: '700', fontSize: 9, lineHeight: 13 },
 });

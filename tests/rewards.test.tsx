@@ -138,7 +138,7 @@ test('a match the server records is granted once, and shows its rewards', async 
   // Its chest waits, its contents still secret.
   expect(state.matches[0].capsule).toMatchObject({ opened: false, collectibleId: null });
   const app = await render(<Result />);
-  expect(screen.getByText('+155 XP / +50 coins')).toBeTruthy();
+  expect(screen.getByText('+155 XP · +50 coins')).toBeTruthy();
   await app.unmount();
 });
 
@@ -169,8 +169,8 @@ test('chests open once on the server; new heroes equip and persist; a later dupl
   await usePlayerStore.getState().openCapsule('second-shadow');
   expect(usePlayerStore.getState().profile.shards).toBe(15);
   const rewards = await render(<Rewards />);
-  expect(screen.getByText('DUPLICATE BRAWLER', { includeHiddenElements: true })).toBeTruthy();
-  expect(screen.getByText('+15 SHARDS', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByText('Duplicate converted', { includeHiddenElements: true })).toBeTruthy();
+  expect(screen.getByText('+15 shards', { includeHiddenElements: true })).toBeTruthy();
   await rewards.unmount();
   expect(parseCache(await AsyncStorage.getItem(PROGRESSION_CACHE_KEY))?.progression.shards).toBe(15);
 });
@@ -245,7 +245,7 @@ test('a Practice duel earns nothing, is never saved, and never blocks the next o
   const battle = finished('practice-duel');
   useBattleStore.setState({ battle });
   const app = await render(<Result />);
-  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.getByText('Practice: no rewards.')).toBeTruthy();
   expect(screen.getByText('Practice match')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Arena home' })).toBeTruthy();
   await app.unmount();

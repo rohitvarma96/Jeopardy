@@ -2,28 +2,20 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { volt } from '../../theme';
+import { cutline } from '../../theme/cutline';
 import { AppText } from '../ui/AppText';
+import { PressTravel, RelayStroke } from '../ui/RelayFeedback';
 import { WorldIcon, type WorldIconName } from './WorldIcon';
 
-export const worldColors = { ink: '#10131A', panel: '#1C222C', paper: '#F3EFE2', acid: '#EEFA36', pink: '#FF287B', muted: '#B3BBC7' } as const;
+export const worldColors = {
+  ink: cutline.ink, panel: cutline.panel, paper: cutline.white,
+  acid: cutline.lime, pink: cutline.red, muted: cutline.muted, confirmed: cutline.confirm,
+} as const;
 
 export function SceneText({ children, muted = false, style }: {
   children: ReactNode; muted?: boolean; style?: StyleProp<import('react-native').TextStyle>;
 }) {
   return <AppText style={[{ color: muted ? worldColors.muted : worldColors.paper, fontSize: 13, lineHeight: 19 }, style]}>{children}</AppText>;
-}
-
-/** Section tabs under a scene's title (Career, Settings): every section in view, the current one marked. */
-export function SceneTabs<T extends string>({ label, tabs, selected, onSelect }: {
-  label: string; tabs: readonly { id: T; label: string }[]; selected: T; onSelect: (id: T) => void;
-}) {
-  return <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.tabs}>
-    {tabs.map((tab) => <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label}
-      accessibilityState={{ selected: selected === tab.id }} onPress={() => onSelect(tab.id)}
-      style={({ pressed }) => [styles.tab, selected === tab.id && styles.activeTab, pressed && styles.pressed]}>
-      <AppText allowFontScaling={false} style={[styles.tabText, selected === tab.id && styles.activeTabText]}>{tab.label.toUpperCase()}</AppText>
-    </Pressable>)}
-  </View>;
 }
 
 export function SigilButton({ icon, label, onPress, disabled = false, selected = false, badge, size = 48 }: {
@@ -35,9 +27,13 @@ export function SigilButton({ icon, label, onPress, disabled = false, selected =
     accessibilityState={{ disabled, selected }} disabled={disabled}
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onPress={onPress}
     style={({ pressed }) => [styles.sigil, { minWidth: size, minHeight: size },
-      selected && styles.selected, focused && styles.focused, disabled && styles.disabled, pressed && styles.pressed]}>
-    <WorldIcon name={icon} color={selected ? worldColors.ink : worldColors.paper} />
-    {badge && badge > 0 ? <View style={styles.badge}><AppText allowFontScaling={false} style={styles.badgeText}>{badge}</AppText></View> : null}
+      selected && styles.selected, pressed && !disabled && styles.sigilPressed, focused && styles.focused, disabled && styles.disabled]}>
+    {({ pressed }) => <>
+      <PressTravel pointerEvents="none" pressed={pressed && !disabled} kind={icon === 'settings' ? 'gear' : icon === 'back' || icon === 'next' ? icon : 'glyph'}>
+        <WorldIcon name={icon} size={22} color={selected ? cutline.ink : pressed && !disabled ? cutline.lime : cutline.white} />
+      </PressTravel>
+      {badge && badge > 0 ? <View style={styles.badge}><AppText allowFontScaling={false} style={styles.badgeText}>{badge}</AppText></View> : null}
+    </>}
   </Pressable>;
 }
 
@@ -86,35 +82,42 @@ export function SceneAction({ label, accessibilityLabel = label, icon = 'deploy'
   if (focus.unavailable !== unavailable) setFocus({ active: false, unavailable });
   const focused = focus.active && !unavailable;
   const fill = unavailable ? worldColors.panel : variant === 'outline' ? worldColors.ink
-    : variant === 'signal' ? volt.color.red : volt.color.acid;
-  const foreground = unavailable ? worldColors.muted : variant === 'outline' ? worldColors.paper : volt.color.ink;
-  const rim = focused ? worldColors.paper : variant === 'outline' ? '#718092' : fill;
+    : variant === 'signal' ? cutline.red : cutline.lime;
+  const foreground = unavailable ? worldColors.muted : variant === 'outline' ? worldColors.paper : cutline.ink;
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel}
-    accessibilityState={{ disabled: unavailable, busy: loading }} disabled={unavailable}
+    aria-busy={loading} accessibilityState={{ disabled: unavailable, busy: loading }} disabled={unavailable}
     onFocus={() => setFocus({ active: true, unavailable })} onBlur={() => setFocus({ active: false, unavailable })} onPress={onPress}
-    style={({ pressed }) => [styles.action, variant === 'signal' && styles.command, pressed && !unavailable && styles.pressed, style]}>
-    <ActionPlate color={rim} />
-    {focused || variant === 'outline' ? <ActionPlate color={fill} inset={focused ? 2 : 1} /> : null}
-    <View pointerEvents="none" testID="scene-action-keyline" style={[styles.actionKeyline, {
-      borderColor: focused ? worldColors.paper : unavailable || variant === 'outline' ? '#718092' : '#15151F80',
-    }]} />
-    <WorldIcon name={icon} size={30} color={foreground} />
-    <AppText maxFontSizeMultiplier={1.2} style={[styles.actionText, { color: foreground }]}>
-      {loading ? 'SAVING...' : label.toUpperCase()}
-    </AppText>
+    style={[styles.action, variant === 'signal' && styles.command, style]}>
+    {({ pressed }) => {
+      const contact = pressed && !unavailable;
+      const activeFill = contact ? cutline.raised : fill;
+      const rim = focused ? cutline.white : variant === 'outline' ? cutline.edge : activeFill;
+      const lettering = contact ? cutline.lime : foreground;
+      return <>
+        <ActionPlate color={rim} />
+        {focused || variant === 'outline' ? <ActionPlate color={activeFill} inset={focused ? 2 : 1} /> : null}
+        <PressTravel testID="scene-action-face" pointerEvents="none" pressed={contact} kind="plate" style={styles.actionFace}>
+          <View pointerEvents="none" testID="scene-action-keyline" style={[styles.actionKeyline, {
+            backgroundColor: focused ? cutline.white : contact ? cutline.lime : unavailable || variant === 'outline' ? cutline.edge : '#171A1059',
+          }]} />
+        </PressTravel>
+        {loading ? <RelayStroke color={worldColors.acid} style={styles.busyRail} /> : null}
+        <PressTravel pointerEvents="none" pressed={contact}><WorldIcon name={icon} size={25} color={lettering} /></PressTravel>
+        <AppText maxFontSizeMultiplier={1.2} style={[styles.actionText, { color: lettering }]}>
+          {loading ? 'SAVING...' : label.toUpperCase()}
+        </AppText>
+      </>;
+    }}
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: 'row', gap: 5, marginBottom: 12 },
-  tab: { flex: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderBottomWidth: 2, borderBottomColor: '#677183', backgroundColor: '#10131ACC' },
-  activeTab: { borderBottomColor: worldColors.pink, backgroundColor: '#FF287B22' },
-  tabText: { color: worldColors.muted, fontSize: 10, letterSpacing: 0.6, fontFamily: volt.font.technical },
-  activeTabText: { color: worldColors.paper },
-  sigil: { position: 'relative', alignItems: 'center', justifyContent: 'center', backgroundColor: '#10131ACA', borderWidth: 1, borderColor: '#677183' },
+  sigil: { position: 'relative', alignItems: 'center', justifyContent: 'center', backgroundColor: cutline.glass, borderWidth: 1, borderColor: cutline.glassRule },
   selected: { backgroundColor: worldColors.acid, borderColor: worldColors.acid },
-  focused: { borderWidth: 2, borderColor: worldColors.paper },
+  focused: { borderColor: worldColors.paper },
   disabled: { opacity: 0.45 },
+  sigilPressed: { backgroundColor: cutline.raised, borderColor: worldColors.acid },
+  /** The Brawler performances' attack plate (AttackButton) dips when pressed. */
   pressed: { transform: [{ translateY: 2 }], opacity: 0.85 },
   action: {
     minHeight: 64, minWidth: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
@@ -125,12 +128,14 @@ const styles = StyleSheet.create({
   attackText: { fontFamily: volt.font.display, fontSize: 24, lineHeight: 26 },
   attackName: { fontFamily: volt.font.technical, fontSize: 9, lineHeight: 12, maxWidth: 120 },
   actionText: { fontFamily: volt.font.display, fontSize: 30, lineHeight: 34, flexShrink: 1, textAlign: 'center' },
-  actionKeyline: { position: 'absolute', top: 6, right: 6, bottom: 6, left: 6, borderWidth: 1 },
+  actionFace: { ...StyleSheet.absoluteFill },
+  actionKeyline: { position: 'absolute', right: 13, top: 7, height: 2, width: 21, transform: [{ skewX: '-25deg' }] },
+  busyRail: { position: 'absolute', bottom: 6, height: 2, width: '36%', alignSelf: 'center' },
   plateCenter: { position: 'absolute', top: 0, bottom: 0 },
   plateLeft: { position: 'absolute', left: 0, bottom: 0 },
   plateRight: { position: 'absolute', right: 0, top: 0 },
   plateTopCut: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderLeftColor: 'transparent' },
   plateBottomCut: { position: 'absolute', right: 0, bottom: 0, width: 0, height: 0, borderRightColor: 'transparent' },
   badge: { position: 'absolute', right: -2, top: -4, backgroundColor: worldColors.pink, minWidth: 18, paddingHorizontal: 3, alignItems: 'center' },
-  badgeText: { color: worldColors.paper, fontSize: 10, lineHeight: 18, fontWeight: '700' },
+  badgeText: { color: worldColors.ink, fontSize: 10, lineHeight: 18, fontWeight: '700' },
 });

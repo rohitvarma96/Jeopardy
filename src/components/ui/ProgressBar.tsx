@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { colors, layout, radii, spacing, volt } from '../../theme';
+import { cutline } from '../../theme/cutline';
 import { AppText } from './AppText';
 
 export type ProgressBarProps = {
@@ -14,7 +15,7 @@ export type ProgressBarProps = {
   /** Opt in for battle HP only; labels and accessibility always expose the authoritative value. */
   animate?: boolean;
   showLabel?: boolean;
-  appearance?: 'default' | 'volt';
+  appearance?: 'default' | 'volt' | 'signal';
 };
 
 export function ProgressBar({ label, value, max = 100, tone = 'primary', testID, animate = false, showLabel = true, appearance = 'default' }: ProgressBarProps) {
@@ -56,11 +57,14 @@ export function ProgressBar({ label, value, max = 100, tone = 'primary', testID,
           {bounded} / {max}
         </AppText>
       </View> : null}
-      <View style={[styles.track, appearance === 'volt' && styles.voltTrack]}>
+      <View style={[styles.track, appearance === 'volt' && styles.voltTrack, appearance === 'signal' && styles.signalTrack]}>
         <Animated.View
           testID={testID ? `${testID}-fill` : undefined}
-          style={[styles.fill, fills[tone], appearance === 'volt' && styles.voltFill, { width }, animate && animatedFill]}
-        />
+          style={[styles.fill, fills[tone], appearance === 'volt' && styles.voltFill,
+            appearance === 'signal' && styles.signalFill, appearance === 'signal' && signalFills[tone], { width }, animate && animatedFill]}
+        >
+          {appearance !== 'signal' ? <View pointerEvents="none" style={styles.fillSheen} /> : null}
+        </Animated.View>
       </View>
     </View>
   );
@@ -81,12 +85,21 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { height: '100%', borderRadius: radii.full },
+  fillSheen: { position: 'absolute', top: 1, left: '3%', right: '3%', height: 1, backgroundColor: '#FFF7E188' },
   voltTrack: { backgroundColor: volt.color.ink, borderRadius: 0 },
   voltFill: { backgroundColor: volt.color.acid, borderRadius: 0 },
+  signalTrack: { backgroundColor: cutline.rule, borderRadius: 0, paddingVertical: 2 },
+  signalFill: { borderRadius: 0 },
 });
 
 const fills = StyleSheet.create({
   primary: { backgroundColor: colors.primary },
   success: { backgroundColor: colors.success },
   danger: { backgroundColor: colors.damage },
+});
+
+const signalFills = StyleSheet.create({
+  primary: { backgroundColor: cutline.lime },
+  success: { backgroundColor: cutline.confirm },
+  danger: { backgroundColor: cutline.warning },
 });

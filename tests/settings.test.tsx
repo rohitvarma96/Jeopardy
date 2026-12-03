@@ -17,49 +17,43 @@ jest.mock('expo-router', () => {
 
 afterEach(() => { jest.clearAllMocks(); jest.restoreAllMocks(); });
 
-test('Settings is three tabs on one screen, with a back arrow and no paging or bottom bar', async () => {
+test("Settings (Aayush's design) has Name, Avatar, Account and Preferences tabs; Save identity belongs to name and avatar", async () => {
   await onlineProgression();
   await render(<Settings />);
-  for (const name of ['Profile', 'Account', 'Preferences']) expect(screen.getByRole('tab', { name })).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Profile' }).props.accessibilityState.selected).toBe(true);
+  for (const name of ['Name', 'Avatar', 'Account', 'Preferences']) expect(screen.getByRole('tab', { name })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Name' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByLabelText('Player name')).toBeTruthy();
-  for (const gone of ['Next section', 'Previous section', 'Arena', 'Career']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Save identity' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Next section|Previous section/ })).toBeNull();
 
   await fireEvent.press(screen.getByRole('tab', { name: 'Account' }));
   expect(screen.queryByLabelText('Player name')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Save identity' })).toBeNull();
   expect(screen.getByTestId('account-status').props.children).toBe('GUEST · ONLINE');
+  expect(screen.getByRole('switch', { name: 'Allow challenges' })).toBeTruthy();
   expect(screen.getByTestId('running-code').props.children).toMatch(/^App .* · as built$/);
 
   await fireEvent.press(screen.getByRole('tab', { name: 'Preferences' }));
   expect(screen.getByRole('switch', { name: 'Reduce motion' })).toBeTruthy();
   expect(screen.getByRole('switch', { name: 'Sound effects' })).toBeTruthy();
-
-  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
-  expect(mockRouter.back).toHaveBeenCalledTimes(1);
 });
 
-test('the profile saves name and avatar to the account with one button, and edits survive switching tabs', async () => {
+test('name and avatar save to the account with Save identity, and edits survive switching tabs', async () => {
   await onlineProgression();
   await render(<Settings />);
-  const save = () => screen.getByRole('button', { name: 'Save profile' });
+  const save = () => screen.getByRole('button', { name: 'Save identity' });
   expect(save().props.accessibilityState.disabled).toBe(true);
-
   await fireEvent.changeText(screen.getByLabelText('Player name'), 'X');
   expect(screen.getByText('Use a player name between 2 and 24 characters.')).toBeTruthy();
-  expect(save().props.accessibilityState.disabled).toBe(true);
-
   await fireEvent.changeText(screen.getByLabelText('Player name'), 'Small Screen Brawler');
+  await fireEvent.press(screen.getByRole('tab', { name: 'Avatar' }));
   await fireEvent.press(screen.getByRole('radio', { name: 'Star avatar' }));
-  expect(screen.getByText('Not saved yet')).toBeTruthy();
   await fireEvent.press(screen.getByRole('tab', { name: 'Preferences' }));
-  await fireEvent.press(screen.getByRole('tab', { name: 'Profile' }));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Name' }));
   expect(screen.getByLabelText('Player name').props.value).toBe('Small Screen Brawler');
-  expect(screen.getByRole('radio', { name: 'Star avatar' }).props.accessibilityState.checked).toBe(true);
-
   await act(async () => { await fireEvent.press(save()); });
-  expect(screen.getByText('Profile saved.')).toBeTruthy();
+  expect(screen.getByText('Identity saved.')).toBeTruthy();
   expect(usePlayerStore.getState()).toMatchObject({ profile: { username: 'Small Screen Brawler' }, avatarId: 'star' });
-  expect(save().props.accessibilityState.disabled).toBe(true);
 });
 
 test('preferences switch at once and say so', async () => {

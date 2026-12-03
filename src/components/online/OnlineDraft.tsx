@@ -7,6 +7,7 @@ import { useSecondsLeft } from '../../features/online-match/source';
 import { useOnlineMatchStore } from '../../features/online-match/store';
 import type { CategoryId } from '../../game/types/match';
 import { volt } from '../../theme';
+import { cutline } from '../../theme/cutline';
 import { AppText } from '../ui';
 import { PrintHeadline } from '../world/PrintHeadline';
 import { SceneAction, SceneText, worldColors } from '../world/SceneControls';
@@ -34,7 +35,7 @@ export function OnlineDraft({ snapshot }: { snapshot: SeatSnapshot }) {
 
   return <View style={styles.body}>
     <View style={styles.heading}>
-      <PrintHeadline label={banning ? 'BAN ONE.' : 'PICK ONE.'} compact={compact} pink={banning} />
+      <PrintHeadline label={banning ? 'BAN ONE.' : 'PICK ONE.'} compact={compact} accent={banning ? cutline.red : cutline.lime} />
       <View style={styles.headRow}>
         <SceneText muted>{`YOU / VS / ${rival}`}</SceneText>
         <AppText accessibilityLabel={`${seconds} seconds left`} style={[styles.clock, seconds <= 3 && styles.urgent]}>{seconds}</AppText>

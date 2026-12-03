@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e17">
+<title>Brain Brawlers / Relay Response</title>
+<link rel="preload" href="../assets/fonts/BarlowCondensed-ExtraBold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="../assets/images/brand/brawlers-key-visual.jpg" as="image">
+<style>
+  @font-face { font-family: Barlow; src: url("../assets/fonts/BarlowCondensed-ExtraBold.ttf") format("truetype"); font-style: normal; font-weight: 800; font-display: swap; }
+  @font-face { font-family: Space; src: url("../assets/fonts/SpaceMono-Regular.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
+  :root {
+    color-scheme: dark; --ink: #0a0e17; --dark: #121a24; --paper: #f6f0df; --muted: #b8c4d3;
+    --ember: #ff435b; --acid: #effa51; --ice: #8af2d9; --warning: #ff9eb0;
+    --display: Barlow, "Bahnschrift Condensed", "Arial Narrow", Impact, sans-serif; --mono: Space, Consolas, monospace;
+    --snap: cubic-bezier(.16,.67,.19,1); --bevel: polygon(13px 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%,0 13px);
+    --gutter: clamp(15px,4.4vw,76px); --header: 76px; --footer: 91px;
+  }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--ink); color: var(--paper); font: 15px/1.4 system-ui,sans-serif; }
+  [hidden] { display: none !important; }
+  h1, h2, h3, p { margin: 0; }
+  h1, h2, h3, .impact { font: 800 1em/.88 var(--display); text-transform: uppercase; }
+  button, select, input { font: inherit; }
+  button { color: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button[aria-disabled="true"] { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+  h1[tabindex]:focus { outline: none; }
+  a { color: var(--ice); text-underline-offset: .22em; }
+  .defs, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ico { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
+  .micro { font: 400 .68rem/1.35 var(--mono); letter-spacing: .095em; text-transform: uppercase; }
+  .kicker { display: flex; align-items: center; gap: 8px; color: var(--acid); font: 400 .72rem/1.4 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .kicker::before { content: ""; display: inline-block; flex: none; width: 12px; height: 6px; background: currentColor; transform: skew(-28deg); }
+  .fine { color: var(--muted); font-size: .88rem; }
+  .game {
+    position: relative; isolation: isolate; height: 100vh; height: 100dvh; overflow: hidden;
+    display: grid; grid-template-rows: calc(var(--header) + env(safe-area-inset-top)) minmax(0,1fr) calc(var(--footer) + env(safe-area-inset-bottom));
+    --glow: #8f2743; --scene-art: url("../assets/images/arenas/relay-fight-stage.jpg");
+  }
+  .game[data-phase="match"] { --footer: 35px; }
+  .backdrop, .texture, .cut, .horizon { position: absolute; inset: 0; pointer-events: none; }
+  .backdrop {
+    z-index: -4;
+    background: linear-gradient(90deg,#060910eb,#09101c5c 53%,#070c16bc), linear-gradient(0deg,#070c13 0%,transparent 42%), var(--scene-art) center 52% / cover no-repeat;
+  }
+  .game[data-scene="arena"][data-fighter="shadow"] .backdrop {
+    background: linear-gradient(90deg,#080b11f5 1%,#0a0b12b5 24%,transparent 61%,#080b1336), linear-gradient(0deg,#080c14 0%,#080b16a8 13%,transparent 46%,#06091170 100%), url("../assets/images/brand/brawlers-key-visual.jpg") center 45% / cover no-repeat;
+  }
+  .game[data-scene="hangar"] .backdrop {
+    background: linear-gradient(90deg,#090d18e8,#0f111b64,#0a101be8),linear-gradient(0deg,#070a12 5%,transparent 45%),var(--scene-art) center / cover;
+  }
+  .game[data-scene="armory"] .backdrop {
+    background: linear-gradient(90deg,#0c161fec,#07101988,#06151ae9),radial-gradient(ellipse at 57% 49%,#328b8b59,transparent 61%),var(--scene-art) right 75% / cover;
+  }
+  .game[data-scene="vault"] .backdrop {
+    background: linear-gradient(90deg,#090e1ded,transparent 67%,#060914b3), linear-gradient(0deg,#060a14,transparent 58%), url("../assets/images/arenas/relay-ritual.png") center 41% / cover;
+  }
+  .game[data-scene="result"] .backdrop, .game[data-scene="career"] .backdrop {
+    background: linear-gradient(90deg,#080b13e8,#111820b4,#121b2ad4),var(--scene-art) center / cover;
+  }
+  .texture { z-index: -3; opacity: .24; background: repeating-linear-gradient(115deg,transparent 0 54px,#8398a145 55px 56px,transparent 57px 70px); mask-image: linear-gradient(90deg,#000,transparent 44%,transparent 68%,#000); }
+  .horizon { z-index: -2; inset: calc(var(--header) + 30px) var(--gutter) calc(var(--footer) + 14px); border-inline: 1px solid #c4d6f322; background: linear-gradient(90deg,#d9e6fa2b 0 12px,transparent 12px calc(100% - 12px),#d9e6fa2b calc(100% - 12px)) top/100% 1px no-repeat; }
+  .cut { z-index: 12; opacity: 0; background: linear-gradient(90deg,#140f20, #6f2444 95%,var(--ember) 95% 97%,var(--acid) 97% 98%,transparent 98%); }
+  .hud { z-index: 2; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 12px; padding: env(safe-area-inset-top) var(--gutter) 0; background: linear-gradient(#080b15e8,#080b1500); }
+  .identity, .hud-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .hud-right { justify-content: flex-end; }
+  .logo { display: block; width: clamp(96px,12vw,169px); height: auto; }
+  .feed { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+  .indicator { width: 6px; height: 6px; background: var(--ice); clip-path: polygon(50% 0,100% 50%,50% 100%,0 50%); }
+  .knob {
+    display: inline-grid; place-items: center; position: relative; width: 48px; height: 48px; min-width: 48px;
+    padding: 0; border: 1px solid #8495ab; background: #101723; color: var(--paper);
+  }
+  .knob::after { content: ""; position: absolute; top: 0; right: 0; height: 4px; width: 15px; background: var(--acid); clip-path: polygon(24% 0,100% 0,100% 100%,0 100%); }
+  .knob .ico { width: 20px; height: 20px; transition: transform 95ms var(--snap); }
+  .knob:active .ico { transform: rotate(13deg) scale(.87); }
+  .knob.back:active .ico { transform: translateX(-3px); }
+  .stages { position: relative; min-height: 0; overflow: hidden; }
+  .scene { position: relative; height: 100%; padding-inline: calc(var(--gutter) + 12px); min-width: 0; }
+  .scene-heading { font-size: clamp(43px,7.4vh,94px); letter-spacing: -.027em; }
+  .descriptor { display: grid; gap: 8px; min-width: 0; justify-items: start; }
+  .descriptor .fine { max-width: 43ch; }
+  .dock {
+    position: relative; padding: 10px var(--gutter) max(9px, env(safe-area-inset-bottom)); z-index: 3;
+    display: grid; grid-template-columns: repeat(5,minmax(0,126px)); gap: 5px; align-items: stretch; justify-content: center;
+    background: linear-gradient(0deg,#080e18 30%,#0b111cbd 85%,transparent);
+  }
+  .dock::before { content: ""; position: absolute; height: 1px; inset: 9px var(--gutter) auto; background: linear-gradient(90deg,var(--ember),#8198b58a 22% 78%,var(--ice)); pointer-events: none; }
+  .key {
+    position: relative; isolation: isolate; margin: 0; padding: 9px 2px 4px; border: 0; min-height: 48px; background: none;
+    display: grid; place-content: center; justify-items: center; gap: 4px; color: #d6dfeb; font: 800 clamp(.75rem,1.3vw,1.05rem)/1 var(--display);
+    text-transform: uppercase; letter-spacing: .07em;
+  }
+  .key::before, .key::after { content: ""; position: absolute; z-index: -1; inset: 0 4% 0; clip-path: polygon(12% 0,100% 0,88% 100%,0 100%); pointer-events: none; }
+  .key::before { background: linear-gradient(155deg,#344250e8,#1c2738f6 48%,#101723); }
+  .key::after { background: linear-gradient(135deg,#fcff98,var(--acid) 67%,#b4c02b 68%); transform: scale(.67,.18); transform-origin: 50% 0; opacity: 0; transition: transform 170ms var(--snap),opacity 110ms; }
+  .key[aria-current="page"] { color: #11171b; }
+  .key[aria-current="page"]::after { transform: none; opacity: 1; }
+  .key .ico { width: 23px; height: 23px; transition: transform 90ms var(--snap); }
+  .key:active .ico { transform: translateY(3px) scale(.92); }
+  .match-strip { display: flex; justify-content: space-between; align-items: center; gap: 9px; padding: 0 var(--gutter) env(safe-area-inset-bottom); color: var(--muted); background: #080b16df; border-top: 1px solid #b6bad03a; }
+  .actuator {
+    --plate-top: #ff7780; --plate-mid: #ff4058; --plate-low: #c61e42; --plate-ink: #160e17;
+    width: min(100%,294px); min-height: 60px; padding: 0; border: 0; background: #080b13; position: relative; text-align: left;
+  }
+  .actuator::before { content: ""; position: absolute; inset: 0; background: #8d2339; clip-path: var(--bevel); }
+  .actuator.alt { --plate-top: #fdffa3; --plate-mid: #eefa3d; --plate-low: #acb723; --plate-ink: #151b1c; }
+  .actuator.alt::before { background: #828e26; }
+  .actuator[aria-disabled="true"] { --plate-top: #586574; --plate-mid: #333e4c; --plate-low: #28313e; --plate-ink: #eff2f4; }
+  .actuator[aria-disabled="true"]::before { background: #27313f; }
+  .actuator[data-tone="confirmed"] { --plate-top: #beffe9; --plate-mid: #74e3cf; --plate-low: #44a998; --plate-ink: #111a20; }
+  .actuator[data-tone="error"] { --plate-top: #ffb4b2; --plate-mid: #ee8592; --plate-low: #bc576a; --plate-ink: #200e1a; }
+  .faceplate {
+    position: relative; display: flex; align-items: center; gap: 12px; min-height: inherit; padding: 8px 15px 10px;
+    clip-path: var(--bevel); color: var(--plate-ink); box-shadow: inset 0 3px #fffc, inset 0 -6px #0b102948;
+    background: linear-gradient(142deg,transparent 0 70%,#280d2522 70% 78%,transparent 78%), linear-gradient(var(--plate-top),var(--plate-mid) 39%,var(--plate-low));
+    transition: transform 100ms var(--snap); transform-origin: center 90%;
+  }
+  .faceplate::after { content: ""; position: absolute; right: 8px; top: 8px; bottom: 10px; width: 17px; background: repeating-linear-gradient(135deg,transparent 0 3px,currentColor 3px 4px,transparent 4px 6px); opacity: .25; }
+  .actuator:not([aria-disabled="true"]):active .faceplate { transform: translateY(4px) scaleY(.87); box-shadow: inset 0 2px #ffffff40, inset 0 -4px #0b102950; }
+  .actuator-puck { display: grid; place-items: center; flex: none; width: 38px; height: 38px; color: var(--plate-mid); background: var(--plate-ink); clip-path: polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px); }
+  .actuator-puck .ico { width: 25px; height: 25px; transition: transform 100ms var(--snap); }
+  .actuator:active .actuator-puck .ico { transform: translateX(3px); }
+  .actuator small { display: block; margin-bottom: 2px; font: 400 .6rem/1.2 var(--mono); text-transform: uppercase; letter-spacing: .12em; }
+  .faceplate > span:last-child { min-width: 0; }
+  .actuator strong { display: block; font: 800 clamp(1.55rem,3.8vw,2.7rem)/.85 var(--display); text-transform: uppercase; padding-right: 12px; }
+  .outline {
+    border: 1px solid #8194ac; background: #0e1824f5; min-height: 48px; padding: 5px 11px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: var(--paper); font: 400 .68rem/1.2 var(--mono); text-transform: uppercase;
+  }
+  .outline .ico { width: 17px; height: 17px; }
+  .outline:active { background: #263748; }
+  .asset-notice { position: absolute; top: 0; right: var(--gutter); padding: 5px 8px; background: #381d30; color: var(--warning); z-index: 8; font-size: .75rem; }
+  .notice { color: var(--ice); min-height: 18px; font-size: .81rem; }
+  .notice.error { color: var(--warning); }
+  .arena { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: end; padding-top: clamp(16px,6vh,90px); padding-bottom: clamp(15px,6vh,72px); }
+  .arena-copy { z-index: 1; align-self: end; pointer-events: none; }
+  .arena-copy button { pointer-events: auto; }
+  .arena-copy .kicker { color: var(--paper); }
+  .arena-title { font-size: clamp(90px,14vw,245px); line-height: .72; letter-spacing: -.045em; margin: 9px 0 13px; }
+  .arena-title small { display: block; font-size: .43em; letter-spacing: -.015em; }
+  .arena-title b { color: var(--acid); }
+  .nameplate {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 48px; max-width: 100%; padding: 3px 8px 2px 0;
+    background: transparent; border: 0; border-bottom: 1px solid #d4dbe6a1; color: var(--paper); text-align: left;
+  }
+  .nameplate > .ico { width: 21px; height: 21px; color: var(--acid); }
+  .nameplate strong { font: 800 1.55rem/.9 var(--display); text-transform: uppercase; }
+  .nameplate small { display: block; color: var(--muted); }
+  .deploy-bay { width: clamp(224px,26vw,371px); z-index: 1; justify-self: end; }
+  .deploy-bay .actuator { width: 100%; min-height: clamp(66px,11vh,96px); }
+  .deploy-bay .actuator strong { font-size: clamp(2.2rem,5vw,4rem); }
+  .deploy-bay .actuator-puck { width: clamp(39px,5vw,62px); height: clamp(39px,5vw,62px); }
+  .deploy-bay .actuator-puck .ico { width: 68%; height: 68%; }
+  .deploy-annotation { color: var(--paper); padding: 0 0 6px 1px; text-shadow: 0 1px 3px #000; }
+  .arena-portrait { position: absolute; bottom: 2%; left: 58%; transform: translateX(-50%); height: 92%; width: auto; max-width: 62%; object-fit: contain; filter: drop-shadow(0 12px 20px #01040b); pointer-events: none; }
+  .hangar, .armory, .draft { display: grid; gap: 11px; grid-template-rows: auto minmax(0,1fr) auto; padding-block: clamp(12px,3.5vh,40px); }
+  .hangar-body { position: relative; display: grid; grid-template-columns: minmax(235px,.72fr) 1fr; gap: 14px; min-height: 0; }
+  .hangar-body .descriptor { align-self: center; z-index: 1; }
+  .art-index {
+    position: absolute; left: 36%; right: 0; top: 12%; color: transparent; -webkit-text-stroke: 1px #a9b5cc6b;
+    font: 800 clamp(120px,25vw,330px)/.78 var(--display); letter-spacing: -.04em; pointer-events: none;
+  }
+  .hangar-photo { position: relative; min-height: 0; isolation: isolate; display: grid; place-items: end center; }
+  .hangar-photo::before { content: ""; position: absolute; inset: 3% 6% 0; z-index: -1; background: var(--fighter-color); opacity: .35; clip-path: polygon(24% 0,100% 0,69% 100%,0 100%); }
+  .hangar-photo img { position: absolute; bottom: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 13px #040713); }
+  .roster { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 5px; }
+  .portrait-key {
+    position: relative; isolation: isolate; display: grid; place-items: end start; padding: 6px; border: 1px solid #8392a9; min-width: 0; min-height: clamp(52px,9.5vh,92px); overflow: hidden;
+    background: linear-gradient(135deg,var(--tint),#1a2534 77%); color: var(--paper); text-align: left;
+  }
+  .portrait-key img { position: absolute; z-index: -2; width: 78%; height: auto; left: 22%; top: -9%; filter: saturate(.82); }
+  .portrait-key::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(10deg,#0a1020 0%,#0b102261 54%,transparent); }
+  .portrait-key[aria-pressed="true"] { border-color: var(--acid); box-shadow: inset 0 -4px var(--acid); }
+  .portrait-key .ico { position: absolute; top: 5px; left: 5px; width: 16px; height: 16px; }
+  .portrait-key strong { font: 800 clamp(.72rem,1.8vw,1.36rem)/.88 var(--display); text-transform: uppercase; }
+  .state-tag { color: var(--ice); border-left: 2px solid currentColor; padding-left: 7px; }
+  .state-tag.locked { color: var(--muted); }
+  .route-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+  .route-edge { color: var(--muted); text-align: right; padding-bottom: 3px; }
+  .armory-main { display: grid; gap: 11px; align-content: center; min-height: 0; }
+  .socket-rack { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; max-width: 790px; }
+  .socket {
+    --rack-line: #64798d; display: grid; align-content: center; justify-items: center; border: 1px solid var(--rack-line); background: linear-gradient(152deg,#304c5d,#111e2b 26%,#0c1621 70%,#213d46);
+    padding: 8px 3px; min-height: clamp(103px,22vh,190px); min-width: 0; color: var(--paper); box-shadow: inset 0 6px #cadee318,inset 0 -5px #0009;
+  }
+  .socket[aria-pressed="true"] { --rack-line: var(--acid); }
+  .socket-well { position: relative; display: grid; width: min(100%,110px); height: clamp(37px,9vh,88px); place-items: center; margin-block: 5px; color: var(--ice); }
+  .socket-well .ico { width: clamp(29px,6vh,55px); height: clamp(29px,6vh,55px); }
+  .socket-well::before, .socket-well::after { content: ""; position: absolute; width: 21%; max-width: 21px; top: 1px; bottom: 1px; border: 2px solid var(--rack-line); transform-origin: center; }
+  .socket-well::before { left: 5%; border-right: 0; clip-path: polygon(0 0,100% 0,100% 78%,25% 100%,0 100%); }
+  .socket-well::after { right: 5%; border-left: 0; clip-path: polygon(0 22%,75% 0,100% 0,100% 100%,0 100%); }
+  .socket[data-state="writing"] .socket-well::before, .socket[data-state="writing"] .socket-well::after { border-style: dashed; }
+  .socket[data-state="seated"] .socket-well::before, .socket[data-state="seated"] .socket-well::after { border-color: var(--ice); animation: jaws 250ms var(--snap) both; }
+  .socket[data-state="seated"] .socket-well .ico { animation: seat 220ms var(--snap) both; }
+  @keyframes jaws { from { transform: scale(1.32,.68); } to { transform: none; } }
+  @keyframes seat { from { transform: translateY(-9px) scale(1.18); opacity: .58; } to { transform: none; opacity: 1; } }
+  .socket strong { font: 800 clamp(1rem,2.3vw,1.5rem)/.92 var(--display); text-transform: uppercase; }
+  .power-menu { display: flex; flex-wrap: wrap; gap: 5px; }
+  .power-menu .outline[aria-pressed="true"] { color: var(--acid); border-color: var(--acid); }
+  .footer-action { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+  .footer-action > :first-child { min-width: 0; }
+  .footer-action .actuator { flex-shrink: 0; }
+  .search, .faceoff, .tableau, .career { display: grid; min-height: 0; }
+  .search { grid-template-columns: 1fr minmax(0,1fr); gap: 18px; align-items: center; }
+  .scan {
+    justify-self: center; display: grid; place-items: center; position: relative; width: min(72%, 40vh); aspect-ratio: 1; isolation: isolate;
+    border: 1px solid #91e3db8c; color: var(--ice); background: radial-gradient(circle,#18414b75,transparent 72%); clip-path: var(--bevel);
+  }
+  .scan::before { content: ""; position: absolute; inset: 12%; border: 1px dashed #91e3db80; border-radius: 50%; }
+  .scan::after { content: ""; position: absolute; inset: 2%; background: linear-gradient(0deg,transparent 48%,#85f4d5a0 50%,transparent 52%); animation: sweep 790ms linear both; }
+  @keyframes sweep { from { transform: translateY(-46%); } to { transform: translateY(46%); opacity: 0; } }
+  .scan .ico { width: 38%; height: 38%; }
+  .scan.failed::after { animation: none; opacity: 0; }
+  .scan.failed { color: var(--warning); }
+  .crest-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(5px,1vw,13px); align-items: center; }
+  .crest {
+    --edge: #8b9db7; --silhouette: polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,16px 100%,0 calc(100% - 16px));
+    position: relative; isolation: isolate; display: grid; grid-template-rows: auto minmax(0,1fr) auto auto; justify-items: center; align-items: center;
+    min-height: 0; height: min(35vh,310px); min-width: 0; border: 0; padding: 10px 8px 8px; background: none;
+  }
+  .crest::before, .crest-shell {
+    content: ""; position: absolute; z-index: -2; inset: 0; background: var(--edge); clip-path: var(--silhouette); pointer-events: none;
+  }
+  .crest-shell {
+    z-index: -1; inset: 2px; box-shadow: inset 0 -6px #01061199;
+    background: linear-gradient(138deg,#edf2f223 0 10%,transparent 10% 83%,#98aac02c 83% 85%,transparent 85%), radial-gradient(ellipse at 50% 30%,var(--tint),#111a27 85%);
+  }
+  .crest-shell::before {
+    content: ""; position: absolute; inset: 16% 22% 24%; opacity: .48;
+    background: repeating-linear-gradient(0deg,#c2d6ea2b 0 1px,transparent 1px 4px);
+    clip-path: polygon(24% 0,82% 0,100% 50%,76% 100%,14% 100%,0 64%);
+  }
+  .crest-shell::after {
+    content: ""; position: absolute; inset: 7px 21px auto auto; width: 21px; height: 5px;
+    background: repeating-linear-gradient(125deg,transparent 0 3px,#eff7ffb0 4px 5px);
+  }
+  .crest .ico { width: min(46%,82px); height: auto; aspect-ratio: 1; transition: transform 105ms var(--snap); filter: drop-shadow(0 4px 7px #0a1028); }
+  .crest:not([aria-disabled="true"]):active .ico { transform: translateY(3px) scale(.92); }
+  .crest > .micro { justify-self: start; padding-left: 3px; color: #e2e9f3; }
+  .crest-name { font: 800 clamp(1.15rem,3vw,2.4rem)/.9 var(--display); text-transform: uppercase; }
+  .crest[aria-pressed="true"] { --edge: var(--acid); }
+  .crest[aria-pressed="true"] .crest-shell { box-shadow: inset 0 -7px #d0dd3b55; }
+  .stamp { min-height: 14px; min-width: min(100%,105px); padding-inline: 4px; margin-top: 3px; color: var(--paper); clip-path: polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%); }
+  .crest[data-mark="banned"] { --edge: #ed7b97; }
+  .crest[data-mark="banned"] .ico { opacity: .66; }
+  .crest[data-mark="banned"]::after { content: ""; position: absolute; width: 60%; height: 4px; left: 20%; top: 47%; rotate: -24deg; background: #ff9eb0; box-shadow: 0 0 10px #f4537d; pointer-events: none; }
+  .crest[data-mark="banned"] .stamp { background: #74304b; }
+  .crest[data-mark="picked"] { --edge: var(--ice); }
+  .crest[data-mark="picked"] .stamp { background: var(--ice); color: var(--ink); }
+  .crest.strike[data-mark="banned"]::after { animation: stroke 190ms var(--snap) both; }
+  .crest.strike .stamp { animation: seat 220ms var(--snap) both; }
+  @keyframes stroke { from { scale: .06 1; opacity: .55; } to { scale: 1; opacity: 1; } }
+  .faceoff { grid-template-rows: minmax(0,1fr) auto; gap: 8px; padding-block: 9px; }
+  .match-art { position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); min-height: 0; }
+  .banner {
+    position: relative; isolation: isolate; overflow: hidden; min-width: 0; background: linear-gradient(0deg,#080f1de8,transparent 45%),radial-gradient(ellipse at 48% 25%,var(--agent),transparent 72%);
+    border: 1px solid #b5c2d860;
+  }
+  .banner + .banner { border-left: 0; }
+  .banner::before { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(122deg,transparent 0 38px,#eeeef131 39px 40px,transparent 41px 56px); z-index: -1; }
+  .banner img { position: absolute; z-index: -1; width: 100%; height: 150%; top: 6%; left: 0; object-fit: contain; object-position: top; filter: drop-shadow(0 8px 14px #080811); }
+  .banner.rival img { transform: scaleX(-1); }
+  .banner-label { position: absolute; inset: auto 0 0; padding: 21px 10px 8px; background: linear-gradient(0deg,#080e18ed,#080e1800); }
+  .banner.rival .banner-label { text-align: right; }
+  .banner-label strong { display: block; font: 800 clamp(1.18rem,5vw,4.75rem)/.85 var(--display); text-transform: uppercase; }
+  .vs-seam { position: absolute; inset: 0 auto 0 50%; width: 2px; transform: skewX(-7deg); background: #f6ecb79d; box-shadow: 0 0 17px #f29578; }
+  .versus-mark { position: absolute; inset: 40% auto auto 50%; transform: translate(-50%,-50%) rotate(-8deg); font: 800 clamp(44px,11vw,154px)/.78 var(--display); text-shadow: 5px 5px #3f2240, 0 0 24px #52a2b758; color: var(--acid); }
+  .battle { display: grid; grid-template-rows: minmax(0,1fr) auto; gap: 6px; padding-block: 6px; }
+  .battle .match-art { width: min(100%,760px); margin-inline: auto; }
+  .battle .banner img { height: 178%; }
+  .battle .banner-label { padding-top: 9px; }
+  .battle .banner-label strong { font-size: clamp(1.1rem,3vw,1.8rem); }
+  .battle .vs-seam { opacity: .6; }
+  .flash { position: absolute; inset: 12% 0 0; background: linear-gradient(149deg,transparent 0 44%,#b1f9df99 45% 47%,transparent 48% 100%); pointer-events: none; animation: contact 350ms var(--snap) both; }
+  .flash.wrong { background: linear-gradient(24deg,transparent 0 44%,#ff7c9ba0 45% 47%,transparent 48% 100%); }
+  @keyframes contact { from { opacity: .68; mask-image: linear-gradient(90deg,transparent,#000); } to { opacity: 0; } }
+  .question-deck { width: min(100%,760px); margin-inline: auto; padding: 10px; background: #0b131ef8; border: 1px solid #8b9aaf; border-top: 3px solid var(--acid); display: grid; gap: 6px; min-width: 0; }
+  .question-deck h1 { font: 720 clamp(1rem,2.6vw,1.45rem)/1.25 system-ui,sans-serif; text-transform: none; }
+  .answer-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; }
+  .answer {
+    display: grid; grid-template-columns: 23px minmax(0,1fr); grid-template-areas: "letter body" "letter mark"; align-content: center; align-items: center; gap: 1px 6px;
+    text-align: left; min-height: 51px; padding: 2px 5px; border: 1px solid #7d8ba0; background: #192330; color: var(--paper);
+  }
+  .answer b { grid-area: letter; background: #344152; align-self: center; padding-block: 4px; text-align: center; font: 400 .7rem/1 var(--mono); }
+  .answer span { grid-area: body; font-size: .9rem; }
+  .answer small { grid-area: mark; min-height: 11px; }
+  .answer:not([aria-disabled="true"]):active { background: #334150; }
+  .answer[data-mark="locked"] { border-color: var(--acid); }
+  .answer[data-mark="correct"] { border-color: var(--ice); color: var(--ice); background: #1a3733; }
+  .answer[data-mark="wrong"] { border-color: var(--warning); color: var(--warning); background: #431f33; }
+  .answer[data-mark="removed"] { color: #b8c4d3; background: #141d2a; }
+  .battle-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-height: 48px; }
+  .battle-actions .outline { flex: none; }
+  .battle-actions .outline[aria-disabled="true"] { border-color: #697585; color: #b9c6d5; }
+  .tableau { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); align-items: center; gap: 8px; }
+  .tableau .descriptor, .career .descriptor { z-index: 1; }
+  .result-word { font-size: clamp(62px,12vw,175px); color: var(--ice); letter-spacing: -.035em; }
+  .result-word.loss { color: var(--warning); }
+  .result-art { position: relative; align-self: end; height: 100%; min-height: 0; isolation: isolate; }
+  .result-art::before { content: ""; position: absolute; inset: 10% 4% 3%; background: var(--agent); opacity: .55; clip-path: polygon(35% 0,100% 0,70% 100%,0 100%); z-index: -1; }
+  .result-art img { position: absolute; bottom: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 10px 12px #050b14); }
+  .vault { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.45fr); align-items: center; gap: 10px; }
+  .vault .descriptor { z-index: 1; }
+  .vault.discovery .scene-heading { font-size: clamp(44px,7vw,109px); }
+  .vault-stage { position: relative; height: 100%; min-height: 0; display: grid; align-items: end; isolation: isolate; }
+  .vault-stage::before {
+    content: ""; position: absolute; inset: 5% 0 9%; z-index: -2;
+    background: radial-gradient(ellipse at 52% 42%,#6c4ab94b,transparent 64%); border: 1px solid #99a5c038; clip-path: var(--bevel);
+  }
+  .vault-chest { position: absolute; bottom: 12%; width: min(100%, 620px); left: 50%; transform: translateX(-50%); pointer-events: none; }
+  .vault-chest img { display: block; width: 100%; filter: drop-shadow(0 10px 16px #000c); }
+  .vault-chest .open-art, .aperture { position: absolute; inset: 0; opacity: 0; }
+  .vault-stage[data-step="released"] .open-art, .vault-stage[data-step="emerging"] .open-art, .vault-stage[data-step="receipt"] .open-art { opacity: 1; }
+  .vault-stage[data-step="released"] .closed-art, .vault-stage[data-step="emerging"] .closed-art, .vault-stage[data-step="receipt"] .closed-art { opacity: 0; }
+  .aperture { z-index: -1; inset: auto 18% 25%; height: 62%; background: radial-gradient(ellipse at 50% 92%,#b598ffed,#724eff55 38%,transparent 71%); clip-path: polygon(30% 100%,3% 0,99% 0,73% 100%); }
+  .vault-stage[data-step="released"] .aperture { animation: vent 840ms var(--snap) both; }
+  .vault-stage[data-step="emerging"] .vault-chest { opacity: .30; }
+  .vault-stage[data-step="receipt"] .vault-chest { opacity: 0; }
+  @keyframes vent { 0% { opacity: .14; transform: scaleY(.48); transform-origin: bottom; } 23% { opacity: .66; } 100% { opacity: .22; transform: none; } }
+  .prize { position: absolute; inset: 2% 4% 5%; display: grid; place-items: center; z-index: 1; pointer-events: none; }
+  .prize::before { content: ""; position: absolute; inset: 6% 8% 14%; z-index: -1; clip-path: polygon(34% 0,100% 0,70% 100%,0 100%); background: linear-gradient(155deg,#bd53348f,#58302b45); }
+  .prize img { width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: drop-shadow(0 7px 10px #040913); }
+  .prize.duplicate img { filter: grayscale(1) opacity(.66) drop-shadow(0 7px 10px #040913); }
+  .prize.duplicate::before { background: #96a6bc33; }
+  .prize .ico { width: min(44%,175px); height: auto; aspect-ratio: 1; color: var(--acid); filter: drop-shadow(0 0 13px #e6c35d6d); }
+  .vault-stage[data-step="emerging"] .prize { animation: unveil 440ms var(--snap) both; }
+  @keyframes unveil { from { opacity: .35; clip-path: inset(12% 0 48%); } to { opacity: 1; clip-path: inset(0); } }
+  .career { grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: center; gap: 17px; }
+  .record {
+    border: 1px solid #818d9f; border-left: 5px solid var(--ice); padding: clamp(11px,3vw,28px);
+    min-width: 0; background: radial-gradient(ellipse at 84% 39%,#41756a52,transparent 64%),#101c27; box-shadow: inset 0 -5px #070d15;
+  }
+  .record strong { display: block; margin-block: 8px; font: 800 clamp(1.65rem,4vw,3.8rem)/.86 var(--display); text-transform: uppercase; }
+  dialog { width: min(560px,calc(100% - 30px)); max-height: calc(100dvh - 28px); padding: clamp(13px,3vw,24px); color: var(--paper); background: #121d2a; border: 1px solid #8295ae; border-top: 3px solid var(--acid); }
+  dialog::backdrop { background: #04080fe3; }
+  .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding-bottom: 10px; }
+  .dialog-head h2 { font-size: clamp(1.9rem,6vw,3.6rem); }
+  .director-controls { display: grid; gap: 3px; margin-block: 9px; }
+  .director-controls label { min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid #61738a; }
+  .director-controls input { flex: none; width: 22px; height: 22px; accent-color: var(--acid); }
+  .director-controls select { min-height: 45px; max-width: 58%; background: #0c141f; color: var(--paper); border: 1px solid #8497ad; }
+  .jump-row { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 9px; }
+  .credits { padding-top: 9px; border-top: 1px solid #5a6c80; display: grid; gap: 5px; font-size: .81rem; }
+  .credits strong { color: var(--acid); }
+  .js-notice { position: absolute; z-index: 20; top: 25%; left: var(--gutter); right: var(--gutter); padding: 18px; color: var(--paper); background: #152137; }
+  @media (max-width: 750px) {
+    :root { --gutter: 12px; --header: 56px; --footer: 69px; }
+    .game[data-phase="match"] { --footer: 28px; }
+    .scene { padding-inline: calc(var(--gutter) + 4px); }
+    .hud { gap: 4px; }
+    .feed { letter-spacing: .02em; font-size: .6rem; }
+    .hud-right .micro { display: none; }
+    .identity { gap: 3px; }
+    .game[data-phase="match"] .logo { width: 68px; }
+    .dock { padding-top: 6px; gap: 2px; grid-template-columns: repeat(5,minmax(0,1fr)); }
+    .dock::before { top: 5px; }
+    .key { letter-spacing: .035em; padding-top: 6px; }
+    .key .ico { width: 21px; height: 21px; }
+    .game[data-scene="arena"][data-fighter="shadow"] .backdrop {
+      background: linear-gradient(0deg,#080c15 0%,#080c15e3 13%,#080b158c 30%,transparent 61%,#070c1675 100%),linear-gradient(90deg,#060a1270,transparent 50%,#060a1288),url("../assets/images/brand/brawlers-key-visual.jpg") 50% 43% / cover no-repeat;
+    }
+    .arena { grid-template-columns: 1fr; align-content: end; gap: 10px; padding-top: 7px; padding-bottom: 9px; }
+    .arena-title { font-size: clamp(63px,13.7vw,115px); margin: 7px 0 4px; }
+    .arena-title small { display: inline; font-size: .48em; margin-right: 3px; }
+    .arena-copy .kicker { font-size: .63rem; }
+    .arena-portrait { left: 59%; height: 79%; bottom: 17%; }
+    .nameplate { min-height: 48px; }
+    .nameplate strong { font-size: 1.29rem; }
+    .deploy-bay { width: 100%; }
+    .deploy-bay .actuator { min-height: 64px; }
+    .deploy-bay .actuator strong { font-size: 2.2rem; }
+    .deploy-annotation { display: none; }
+    .descriptor { gap: 6px; }
+    .scene-heading { font-size: clamp(35px,9.2vw,65px); }
+    .hangar, .armory, .draft { padding-block: 8px; gap: 7px; }
+    .hangar { grid-template-rows: auto minmax(0,1fr) auto; }
+    .hangar-body { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 4px; }
+    .hangar-body .descriptor { padding-bottom: 3px; }
+    .hangar-body .scene-heading { overflow-wrap: normal; font-size: clamp(26px,7.2vw,55px); }
+    .hangar-body .actuator strong { font-size: clamp(1.25rem,4.6vw,1.7rem); }
+    .hangar-body .faceplate { gap: 5px; padding-inline: 7px; }
+    .hangar-body .actuator-puck { width: 26px; height: 26px; }
+    .hangar-body .actuator-puck .ico { width: 16px; height: 16px; }
+    .hangar-body .faceplate::after { width: 8px; right: 4px; }
+    .hangar-photo { grid-column: 2; }
+    .art-index { font-size: min(27vw,150px); top: 12%; }
+    .portrait-key { min-height: 57px; padding: 3px 2px; }
+    .portrait-key img { width: 125%; left: -7%; top: -5%; }
+    .portrait-key .ico { top: 4px; left: 4px; width: 12px; height: 12px; }
+    .roster { grid-template-columns: repeat(6,minmax(0,1fr)); gap: 1px; }
+    .route-edge { display: none; }
+    .armory-main { gap: 7px; }
+    .footer-action { gap: 7px; }
+    .footer-action .actuator { width: min(55%,260px); }
+    .footer-action .actuator strong { font-size: 1.35rem; }
+    .footer-action .faceplate { gap: 5px; padding-inline: 5px; }
+    .footer-action .actuator-puck { width: 27px; height: 27px; }
+    .footer-action .actuator-puck .ico { width: 18px; height: 18px; }
+    .footer-action .faceplate::after { width: 8px; right: 4px; }
+    .crest-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px; align-content: center; }
+    .crest { height: min(25vh,156px); }
+    .crest .ico { width: min(31%,49px); }
+    .search { grid-template-columns: 1fr; align-content: center; gap: 9px; }
+    .scan { width: min(33vh,60%); justify-self: center; }
+    .result-word { font-size: clamp(49px,13vw,112px); }
+    .tableau, .career { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; padding-block: 9px; }
+    .tableau .result-art { grid-row: 1; }
+    .tableau .descriptor { grid-row: 2; }
+    .vault { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; padding-block: 9px; }
+    .vault.discovery .scene-heading { font-size: clamp(36px,10vw,65px); }
+    .vault .descriptor { grid-row: 2; }
+    .vault-stage { grid-row: 1; }
+    .vault-chest { width: min(100%,490px); bottom: 8%; }
+    .career { grid-template-rows: auto auto; align-content: center; }
+  }
+  @media (max-height: 660px) {
+    .crest { height: min(20vh,154px); min-height: 69px; }
+    .crest .ico { width: min(25%,38px); }
+    .portrait-key { min-height: 48px; }
+  }
+  @media (max-height: 470px) and (min-width: 600px) {
+    :root { --header: 49px; --footer: 57px; }
+    .game[data-phase="match"] { --footer: 22px; }
+    .hud .logo { width: 128px; }
+    .dock { padding-block: 3px 4px; }
+    .dock::before { top: 2px; }
+    .key { padding-block: 3px 2px; gap: 2px; }
+    .scene-heading { font-size: clamp(32px,9.8vh,56px); }
+    .arena { grid-template-columns: minmax(0,1fr) auto; }
+    .deploy-bay { width: 245px; }
+    .arena-title { font-size: 89px; }
+    .arena-title small { display: inline; }
+    .hangar, .armory, .draft { padding-block: 5px; gap: 5px; }
+    .crest-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .crest { height: min(31vh,124px); }
+    .faceoff .banner img { height: 170%; }
+    .battle { grid-template-columns: minmax(0,.8fr) minmax(0,1fr); grid-template-rows: 1fr; align-items: center; }
+    .battle .match-art { height: 100%; }
+    .tableau, .vault, .career { grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-template-rows: 1fr; }
+    .vault .descriptor, .tableau .descriptor { grid-row: 1; grid-column: 1; }
+    .vault-stage, .tableau .result-art { grid-row: 1; grid-column: 2; }
+    .search { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 355px) {
+    :root { --gutter: 9px; }
+    .scene { padding-inline: 12px; }
+    .hud .feed { letter-spacing: 0; }
+    .game[data-phase="match"] .logo { width: 48px; }
+    .deploy-bay .faceplate { padding-block: 5px; }
+    .deploy-bay .actuator { min-height: 57px; }
+    .portrait-key strong { font-size: .68rem; }
+    .socket strong { font-size: .91rem; }
+  }
+  html[data-reduced="true"] *, html[data-reduced="true"] *::after, html[data-reduced="true"] *::before { animation: none !important; transition: none !important; }
+  html[data-reduced="true"] button:active .faceplate, html[data-reduced="true"] button:active .ico { transform: none !important; }
+  html[data-reduced="true"] .actuator:not([aria-disabled="true"]):active .faceplate { box-shadow: inset 0 0 0 4px #1a15288a; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::after, *::before { animation: none !important; transition: none !important; }
+    button:active .faceplate, button:active .ico { transform: none !important; }
+  }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="defs" aria-hidden="true">
+  <symbol id="g-arena" viewBox="0 0 32 32"><path d="M10 3H22L29 10V22L22 29H10L3 22V10ZM18 7L11 18H17L14 25L22 13H16Z"/></symbol>
+  <symbol id="g-hangar" viewBox="0 0 32 32"><path d="M12 5L18 8V15L12 20L6 15V8ZM4 28V24L12 21L20 24V28M22 4L27 7V14L23 18M23 21L29 24V28"/></symbol>
+  <symbol id="g-armory" viewBox="0 0 32 32"><path d="M3 10L7 7L11 10V24L7 28L3 24ZM12 5L16 1L20 5V24L16 29L12 24ZM21 10L25 7L29 10V24L25 28L21 24M5 18H9M14 13H18M23 18H27"/></symbol>
+  <symbol id="g-vault" viewBox="0 0 32 32"><path d="M3 13V9L8 4H24L29 9V13M3 13H29V27H3ZM7 13V27M25 13V27M13 11H19V18H13ZM13 7H19"/></symbol>
+  <symbol id="g-career" viewBox="0 0 32 32"><path d="M5 3H27V17L16 29L5 17ZM16 7L18 12L23 13L19 17L20 22L16 19L12 22L13 17L9 13L14 12Z"/></symbol>
+  <symbol id="g-gear" viewBox="0 0 32 32"><path d="M11 3H21L23 8L28 10V22L23 24L21 29H11L9 24L4 22V10L9 8ZM11 12L16 9L21 12V20L16 23L11 20Z"/></symbol>
+  <symbol id="g-duel" viewBox="0 0 32 32"><path d="M3 4H12L22 16L12 28H3L13 16ZM17 4H23L31 16L23 28H17M4 12L0 16L4 20"/></symbol>
+  <symbol id="g-back" viewBox="0 0 32 32"><path d="M19 5L8 16L19 27M26 8L18 16L26 24"/></symbol>
+  <symbol id="g-equip" viewBox="0 0 32 32"><path d="M16 2L30 16L16 30L2 16ZM9 16L14 21L23 11"/></symbol>
+  <symbol id="g-lock" viewBox="0 0 32 32"><path d="M9 14V8L13 4H19L23 8V14M6 14H26V25L22 29H10L6 25ZM16 19V24"/></symbol>
+  <symbol id="g-ban" viewBox="0 0 32 32"><path d="M10 3H22L29 10V22L22 29H10L3 22V10ZM6 26L26 6"/></symbol>
+  <symbol id="g-pick" viewBox="0 0 32 32"><path d="M12 3H3V12M20 3H29V12M29 20V29H20M12 29H3V20M16 8L24 16L16 24L8 16Z"/></symbol>
+  <symbol id="g-wait" viewBox="0 0 32 32"><path d="M4 10L10 4H22L28 10V22L22 28H10L4 22ZM9 17H13L16 11L19 21L22 15H25"/></symbol>
+  <symbol id="g-close" viewBox="0 0 32 32"><path d="M7 7L25 25M25 7L7 25M3 11V3H11M21 3H29V11M29 21V29H21M11 29H3V21"/></symbol>
+  <symbol id="g-science" viewBox="0 0 32 32"><path d="M11 3H21M13 3V13L5 25L8 29H24L27 25L19 13V3M9 21H23M12 25H16"/></symbol>
+  <symbol id="g-space" viewBox="0 0 32 32"><path d="M16 8C5 8 5 24 16 24C27 24 27 8 16 8ZM8 7C-6 10 5 31 22 24C39 17 26-4 22 8M3 25L29 7"/></symbol>
+  <symbol id="g-sports" viewBox="0 0 32 32"><path d="M10 3H22L29 10V22L22 29H10L3 22V10M3 16H29M16 3V29M7 6L12 16L7 26M25 6L20 16L25 26"/></symbol>
+  <symbol id="g-tech" viewBox="0 0 32 32"><path d="M7 7H25V25H7ZM12 12H20V20H12M3 10H7M3 16H7M3 22H7M25 10H29M25 16H29M25 22H29M10 3V7M16 3V7M22 3V7M10 25V29M16 25V29M22 25V29"/></symbol>
+  <symbol id="g-shield" viewBox="0 0 32 32"><path d="M4 5L16 2L28 5V16L24 23L16 30L8 23L4 16ZM16 9L22 15L16 23L10 15Z"/></symbol>
+  <symbol id="g-double" viewBox="0 0 32 32"><path d="M13 2L3 18H10L7 29L19 12H12ZM25 2L15 18H22L19 29L31 12H24Z"/></symbol>
+  <symbol id="g-streak" viewBox="0 0 32 32"><path d="M13 19L9 23L3 17V11L11 3H17L23 9L19 13M19 13L23 9L29 15V21L21 29H15L9 23L13 19M11 21L21 11"/></symbol>
+  <symbol id="g-half" viewBox="0 0 32 32"><path d="M3 6H12V13H3ZM20 6H29V13H20ZM3 20H12V27H3ZM20 20H29V27H20M16 2V30"/></symbol>
+  <symbol id="g-time" viewBox="0 0 32 32"><path d="M6 3H26M6 29H26M9 3V10L16 16L23 10V3M9 29V22L16 16L23 22V29"/></symbol>
+  <symbol id="g-shard" viewBox="0 0 32 32"><path d="M13 2L27 10L20 30L4 20ZM13 2L15 15L27 10M15 15L20 30M15 15L4 20"/></symbol>
+</svg>
+<div class="game" id="lab" data-scene="arena" data-fighter="shadow" data-phase="world">
+  <div class="backdrop" aria-hidden="true"></div><div class="texture" aria-hidden="true"></div><div class="horizon" aria-hidden="true"></div><div class="cut" aria-hidden="true"></div>
+  <header class="hud">
+    <div class="identity"><button type="button" class="knob back" id="back" data-act="back" aria-label="Leave exhibition" hidden><svg class="ico" aria-hidden="true"><use href="#g-back"/></svg></button><img class="logo" src="../assets/images/brand/brain-brawlers-chalk.png" width="1100" height="350" alt="Brain Brawlers"></div>
+    <p class="feed micro"><span class="indicator" aria-hidden="true"></span> Relay / Exhibition</p>
+    <div class="hud-right"><span class="micro">Design cut 02</span><button type="button" class="knob" id="director-trigger" data-act="director" aria-label="Open director controls" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#g-gear"/></svg></button></div>
+  </header>
+  <main class="stages" id="stage" aria-label="Playable design prototype"></main>
+  <nav class="dock" id="dock" aria-label="World destinations"></nav>
+  <div class="match-strip micro" id="match-strip" hidden><span>Local AI / Exhibition</span><span>No game saves</span></div>
+  <p id="announcer" class="sr" role="status"></p>
+  <p id="asset-notice" class="asset-notice" role="alert" hidden>Some exhibition art could not load. Open the HTML from the project or its local preview to see the artwork.</p>
+</div>
+<noscript><p class="js-notice">Enable JavaScript to play the exhibition. <a href="INTERACTION_CONTROL_SPEC.html#map">Read the component specification</a> instead.</p></noscript>
+<dialog id="director" aria-labelledby="director-title">
+  <header class="dialog-head"><h2 id="director-title">Director controls</h2><button type="button" class="knob" data-act="close-director" aria-label="Close director controls" autofocus><svg class="ico" aria-hidden="true"><use href="#g-close"/></svg></button></header>
+  <p class="fine">This is an art and interaction prototype, not a live match. It never writes a save or grants a reward.</p>
+  <div class="director-controls">
+    <label><span id="motion-label">Reduce motion</span><input id="reduce" type="checkbox"></label>
+    <label>Rehearse failed operations <input id="fail" type="checkbox"></label>
+    <label for="reward">Vault outcome <select id="reward"><option value="brawler">New Brawler</option><option value="duplicate">Duplicate</option><option value="power">New power</option></select></label>
+  </div>
+  <div class="jump-row" aria-label="Jump to a study">
+    <button type="button" class="outline" data-act="jump" data-value="arena">Arena</button>
+    <button type="button" class="outline" data-act="jump" data-value="draft">Draft</button>
+    <button type="button" class="outline" data-act="jump" data-value="battle">Battle</button>
+    <button type="button" class="outline" data-act="jump" data-value="vault">Vault</button>
+    <button type="button" class="outline" data-act="reset">Reset exhibition</button>
+  </div>
+  <div class="credits">
+    <a href="INTERACTION_CONTROL_SPEC.html#map">Component states and timing reference</a>
+    <p><strong>Riot:</strong> <a href="https://playvalorant.com/en-us/news/game-updates/preview-the-future-of-valorant-s-interface/">Clear lobby hierarchy and mirrored faceoff</a>. We put the painting and one decisive action on stage.</p>
+    <p><strong>Housemarque:</strong> <a href="https://blog.playstation.com/2021/05/11/unpacking-returnals-ux-design-gameplay-first-ui-retro-futuristic-tech-and-accessibility/">Gameplay-first feedback</a>. Lock an answer quietly; confine the impact to the fighters.</p>
+    <p><strong>Supercell:</strong> <a href="https://sc-brawlstars.zendesk.com/hc/en-us/articles/49526654082203-Unlocking-Brawlers">Preview, eligibility and unlock are distinct</a>. Never confuse an inspected Brawler with an equipped one.</p>
+  </div>
+</dialog>
+<dialog id="leave" aria-labelledby="leave-title">
+  <header class="dialog-head"><h2 id="leave-title">Leave the duel?</h2></header>
+  <p class="fine">This exhibition has no live timer or penalty. In the actual game, forfeiting counts as a loss.</p>
+  <div class="jump-row"><button type="button" class="outline" data-act="keep" autofocus>Keep playing</button><button type="button" class="outline" data-act="end">End exhibition</button></div>
+</dialog>
+<script>
+  'use strict';
+  const $ = (s, node = document) => node.querySelector(s);
+  const art = '../assets/images/';
+  const roster = {
+    shadow: { name: 'Nightblade', role: 'Eclipse assassin', trait: 'Swift Strike', tint: '#b4345a', owned: true },
+    arcane: { name: 'Astral Sage', role: 'Celestial strategist', trait: 'Arcane Insight', tint: '#604aa2', owned: true },
+    sylva: { name: 'Thorn Ranger', role: 'Botanical scout', trait: 'Keen Eye', tint: '#647338' },
+    titan: { name: 'Iron Bastion', role: 'Defensive engineer', trait: 'Bulwark', tint: '#97734d' },
+    ember: { name: 'Ember Sentinel', role: 'Solar specialist', trait: 'Solar Resolve', tint: '#b85436' },
+    frost: { name: 'Frost Warden', role: 'Glacial analyst', trait: 'Glacial Guard', tint: '#376f9a' },
+  };
+  const powers = {
+    half: { name: '50:50', use: 'Remove two incorrect answers.' },
+    time: { name: 'Extra Time', use: 'Add five seconds to a live question.' },
+    shield: { name: 'Mind Shield', use: 'Block the next incoming attack.' },
+    double: { name: 'Double Damage', use: 'Double the next correct-answer base damage.' },
+    streak: { name: 'Streak Saver', use: 'Preserve your combo after one miss.' },
+  };
+  const crests = {
+    science: { name: 'Science', tint: '#463065' },
+    space: { name: 'Space', tint: '#244466' },
+    sports: { name: 'Sports', tint: '#713b30' },
+    tech: { name: 'Technology', tint: '#245450' },
+  };
+  const stops = { arena: 'Arena', hangar: 'Brawlers', armory: 'Armory', vault: 'Vault', career: 'Career' };
+  const fresh = () => ({
+    equipped: 'shadow', inspected: 'shadow', kit: ['half', 'time', 'shield'], slot: 2, candidate: '',
+    busy: '', notice: '', error: false, socketStamp: false,
+    ban: '', pick: '', crest: '', crestStamp: '', searchFailed: false,
+    answer: -1, revealed: false, used: '', last: null, vault: 'closed', prize: 'brawler',
+  });
+  let state = fresh();
+  let route = 'arena';
+  const game = $('.game'), stage = $('#stage'), dock = $('#dock'), director = $('#director'), leave = $('#leave');
+  const reduce = $('#reduce'), failures = $('#fail'), reward = $('#reward');
+  const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const timers = new Set(), vaultMotion = new Set();
+  const waits = { search: 850, write: 620, publish: 535 };
+  const lines = ['Venus', 'Mars', 'Neptune', 'Saturn'];
+  let cut, manualMotion = false;
+  const reduced = () => manualMotion || systemMotion.matches;
+  const owned = id => roster[id].owned === true;
+  const rival = () => state.equipped === 'arcane' ? 'ember' : 'arcane';
+  const glyph = id => `<svg class="ico" aria-hidden="true"><use href="#g-${id}"/></svg>`;
+  const actor = id => `${art}fighters/human/${id}.png`;
+  const message = text => { $('#announcer').textContent = text; };
+  const heading = (tag, title, line = '') => `<div class="descriptor"><p class="kicker">${tag}</p><h1 class="scene-heading" tabindex="-1">${title}</h1>${line ? `<p class="fine">${line}</p>` : ''}</div>`;
+  const note = text => `<p class="notice${state.error ? ' error' : ''}">${text}</p>`;
+  const actuator = (key, icon, label, { alt = false, disabled = false, tone = '', meta = '', value = '' } = {}) =>
+    `<button type="button" class="actuator${alt ? ' alt' : ''}" data-act="${key}" data-key="${key}${value ? '-' + value : ''}" data-value="${value}" data-tone="${tone}" aria-disabled="${disabled}"><span class="faceplate"><span class="actuator-puck">${glyph(icon)}</span><span>${meta ? `<small>${meta}</small>` : ''}<strong>${label}</strong></span></span></button>`;
+  const button = (key, text, icon = '', extra = '', instance = key) =>
+    `<button type="button" class="outline" data-act="${key}" data-key="${instance}" ${extra}>${icon ? glyph(icon) : ''}${text}</button>`;
+  function delay(ms, callback, group = timers) {
+    const timer = setTimeout(() => { group.delete(timer); callback(); }, ms);
+    group.add(timer);
+  }
+  function clear(group) { group.forEach(clearTimeout); group.clear(); }
+  function motion() {
+    document.documentElement.dataset.reduced = String(reduced());
+    reduce.checked = reduced();
+    reduce.disabled = systemMotion.matches;
+    $('#motion-label').textContent = systemMotion.matches ? 'Reduce motion (system on)' : 'Reduce motion';
+    if (reduced()) {
+      cut?.cancel();
+      if (route === 'vault' && ['pressure', 'released', 'emerging'].includes(state.vault)) {
+        clear(vaultMotion);
+        vaultStep('receipt');
+      }
+    }
+  }
+  function transition() {
+    cut?.cancel();
+    if (reduced()) return;
+    cut = $('.cut').animate([
+      { clipPath: 'polygon(0 0,12% 0,5% 100%,0 100%)', opacity: .7 },
+      { clipPath: 'polygon(69% 0,100% 0,93% 100%,61% 100%)', opacity: .55 },
+      { clipPath: 'polygon(100% 0,100% 0,100% 100%,100% 100%)', opacity: 0 },
+    ], { duration: 245, easing: 'cubic-bezier(.18,.7,.24,1)' });
+  }
+  function paint(focusHeading = false, successor = '') {
+    const focused = stage.contains(document.activeElement) ? document.activeElement.dataset.key : '';
+    stage.innerHTML = scenes[route]();
+    state.socketStamp = false;
+    state.crestStamp = '';
+    if (director.open || leave.open) return;
+    if (focusHeading) $('h1', stage).focus({ preventScroll: true });
+    else if (focused) {
+      const replacement = stage.querySelector(`[data-key="${focused}"]`) ||
+        (successor && stage.querySelector(`[data-key="${successor}"]`)) || $('h1', stage);
+      replacement.focus({ preventScroll: true });
+    }
+  }
+  function go(next) {
+    clear(timers); clear(vaultMotion);
+    const changed = route !== next;
+    route = next;
+    state.busy = state.notice = '';
+    state.error = false;
+    message('');
+    if (next === 'vault') state.vault = 'closed';
+    if (next === 'hangar' && changed) state.inspected = state.equipped;
+    game.dataset.scene = next;
+    game.dataset.fighter = state.equipped;
+    game.dataset.phase = Object.hasOwn(stops, next) ? 'world' : 'match';
+    dock.hidden = game.dataset.phase !== 'world';
+    $('#match-strip').hidden = !dock.hidden;
+    $('#back').hidden = !dock.hidden;
+    [...dock.children].forEach(key => {
+      if (key.dataset.value === next) key.setAttribute('aria-current', 'page');
+      else key.removeAttribute('aria-current');
+    });
+    paint(true);
+    if (changed) transition();
+  }
+  function resetMatch() {
+    state.ban = state.pick = state.crest = state.crestStamp = state.used = '';
+    state.answer = -1;
+    state.revealed = state.searchFailed = false;
+  }
+  function runSearch() {
+    resetMatch();
+    const fail = failures.checked;
+    go('search');
+    message('Acquiring a local AI rival.');
+    delay(waits.search, () => {
+      if (fail) { state.searchFailed = true; paint(); message('Search failed. Retry or return to Arena.'); }
+      else { go('draft'); message(roster[rival()].name + ' found. Ban one crest.'); }
+    });
+  }
+  function confirmWrite(operation, success) {
+    const fail = failures.checked;
+    state.busy = operation;
+    state.notice = operation === 'equip' ? 'Confirming equipment...' : 'Confirming socket...';
+    state.error = false;
+    paint();
+    message(state.notice);
+    delay(waits.write, () => {
+      state.busy = '';
+      state.error = fail;
+      state.notice = fail ? operation === 'fit' ? 'Not saved. The previous power is still installed.' : 'Not saved. Your previous Brawler is still equipped.' : success();
+      paint();
+      message(state.notice);
+    });
+  }
+  const mixLabel = () => state.pick ? `Selected: ${crests[state.pick].name}` : 'Category sample';
+  function matchArt(impact = false) {
+    return `<div class="match-art">
+      ${[state.equipped, rival()].map((id, side) => `<figure class="banner${side ? ' rival' : ''}" style="--agent:${roster[id].tint};margin:0"><img src="${actor(id)}" alt=""><figcaption class="banner-label"><span class="micro">${side ? 'Local AI' : 'You'} / Brawler</span><strong>${roster[id].name}</strong></figcaption></figure>`).join('')}
+      <span class="vs-seam" aria-hidden="true"></span>${impact ? `<span class="flash${state.answer === 1 ? '' : ' wrong'}" aria-hidden="true"></span>` : ''}</div>`;
+  }
+  const prizes = {
+    brawler: { title: 'Ember Sentinel', badge: 'Discovered / Brawler', line: 'Solar specialist. A live equip would be a separate action.', id: 'ember' },
+    duplicate: { title: '+15 shards', badge: 'Duplicate / Sample receipt', line: 'Nightblade is already owned. No second unlock.', id: 'shadow' },
+    power: { title: 'Double Damage', badge: 'Discovered / Power', line: 'Ready to inspect in Armory. Never auto-fitted.', icon: 'double' },
+  };
+  function vaultStep(step) {
+    state.vault = step;
+    paint(false, 'replay');
+    if (step === 'receipt') message(prizes[state.prize].badge + ': ' + prizes[state.prize].title + '. Exhibition only.');
+    else if (step === 'released') message('Chest opened. Revealing the practice item.');
+  }
+  function openVault() {
+    if (!['closed', 'failed'].includes(state.vault)) return;
+    const fail = failures.checked;
+    state.prize = reward.value;
+    vaultStep('validating');
+    message('Confirming the sample receipt. Chest still closed.');
+    delay(waits.write, () => {
+      if (fail) {
+        vaultStep('failed');
+        message('Receipt could not be confirmed. The chest stayed closed.');
+        return;
+      }
+      if (reduced()) { vaultStep('receipt'); return; }
+      vaultStep('pressure');
+      delay(1375, () => vaultStep('released'), vaultMotion);
+      delay(2200, () => vaultStep('emerging'), vaultMotion);
+      delay(2650, () => vaultStep('receipt'), vaultMotion);
+    });
+  }
+  const scenes = {
+    arena: () => `<section class="scene arena">
+      ${state.equipped === 'shadow' ? '' : `<img class="arena-portrait" src="${actor(state.equipped)}" alt="">`}
+      <div class="arena-copy"><p class="kicker">01 / Arena</p><h1 class="arena-title" tabindex="-1"><small>The</small> Relay<b>.</b></h1>
+        <button type="button" class="nameplate" data-act="nav" data-value="hangar" data-key="nameplate" aria-label="Inspect ${roster[state.equipped].name} in Brawlers">${glyph('hangar')}<span><strong>${roster[state.equipped].name}</strong><small class="micro">${roster[state.equipped].trait}</small></span></button>
+      </div>
+      <div class="deploy-bay"><p class="deploy-annotation micro">1 v 1 / Exhibition kit ready</p>${actuator('duel','duel','Duel',{meta:'Local AI / 1 v 1'})}</div>
+    </section>`,
+    hangar: () => {
+      const entry = roster[state.inspected];
+      const equipped = state.inspected === state.equipped;
+      return `<section class="scene hangar" style="--fighter-color:${entry.tint}">
+        <header class="route-head"><p class="kicker">02 / Brawlers</p><span class="route-edge micro">Roster / ${Object.keys(roster).length}</span></header>
+        <div class="hangar-body"><span class="art-index" aria-hidden="true">0${Object.keys(roster).indexOf(state.inspected) + 1}</span>
+          <div class="descriptor"><p class="state-tag micro${owned(state.inspected) ? '' : ' locked'}">${equipped ? 'Equipped' : owned(state.inspected) ? 'Owned / Preview' : 'Locked / Preview'}</p>
+            <h1 class="scene-heading" tabindex="-1">${entry.name}</h1><p class="fine">${entry.role} / ${entry.trait}</p>
+            ${actuator('equip',equipped ? 'equip' : owned(state.inspected) ? 'hangar' : 'lock',state.busy ? 'Saving' : equipped ? 'Equipped' : !owned(state.inspected) ? 'Locked' : state.error ? 'Retry equip' : 'Equip',{
+              alt:true, disabled:!!state.busy || equipped || !owned(state.inspected), tone:state.error ? 'error' : equipped ? 'confirmed' : '',
+            })}
+            ${state.notice ? note(state.notice) : !owned(state.inspected) ? '<p class="fine">Collect from a live reward. Preview does not equip.</p>' : ''}
+          </div>
+          <div class="hangar-photo"><img src="${actor(state.inspected)}" alt="${entry.name} illustration"></div>
+        </div>
+        <div class="roster" role="group" aria-label="Brawler portraits">
+          ${Object.entries(roster).map(([id, f]) => `<button type="button" class="portrait-key" style="--tint:${f.tint}" data-act="portrait" data-value="${id}" data-key="portrait-${id}" aria-pressed="${state.inspected === id}" aria-disabled="${!!state.busy}" aria-label="${f.name}${id === state.equipped ? ', equipped' : !owned(id) ? ', locked' : ', owned'}"><img src="${actor(id)}" alt="">${id === state.equipped ? glyph('equip') : owned(id) ? '' : glyph('lock')}<strong>${f.name}</strong></button>`).join('')}
+        </div>
+      </section>`;
+    },
+    armory: () => {
+      const other = state.candidate && state.kit.includes(state.candidate) && state.kit[state.slot] !== state.candidate;
+      const same = state.candidate && state.kit[state.slot] === state.candidate;
+      const say = state.notice || (other ? 'Already fitted in another socket.' : same ? 'Already seated here.' : state.candidate ? powers[state.candidate].use : 'Select a socket and inspect a replacement.');
+      return `<section class="scene armory">
+        <header class="route-head">${heading('03 / Armory','Seat the power.')}<span class="route-edge micro">Three sockets / One replacement</span></header>
+        <div class="armory-main">
+          <div class="socket-rack" role="group" aria-label="Installed powers">${state.kit.map((id,i) => `<button type="button" class="socket" data-act="slot" data-value="${i}" data-key="slot-${i}" aria-pressed="${i === state.slot}" aria-disabled="${!!state.busy}" data-state="${i === state.slot && state.busy ? 'writing' : i === state.slot && state.socketStamp ? 'seated' : ''}"><span class="micro">0${i + 1} / ${i === state.slot ? 'Selected' : 'Fitted'}</span><span class="socket-well">${glyph(id)}</span><strong>${powers[id].name}</strong></button>`).join('')}</div>
+          <div class="power-menu" role="group" aria-label="Inspect a replacement">${['double','streak','shield'].map(id => button('power',powers[id].name,id,`data-value="${id}" aria-pressed="${state.candidate === id}" aria-disabled="${!!state.busy}"`,'power-' + id)).join('')}</div>
+        </div>
+        <div class="footer-action">${note(say)}${actuator('fit',state.busy ? 'wait' : same ? 'equip' : 'armory',state.busy ? 'Saving' : state.error ? 'Retry fit' : same ? 'Seated' : 'Fit socket 0' + (state.slot + 1),{alt:true,disabled:!!state.busy || !state.candidate || !!other || !!same,tone:state.error ? 'error' : same ? 'confirmed' : ''})}</div>
+      </section>`;
+    },
+    search: () => `<section class="scene search">
+      <div class="descriptor"><p class="kicker">Duel / Local AI</p><h1 class="scene-heading" tabindex="-1">${state.searchFailed ? 'Signal lost.' : 'Find a rival.'}</h1><p class="fine">${state.searchFailed ? 'Search could not complete. Retry or go back to Arena.' : 'Acquiring a match. Nothing leaves this device.'}</p>
+        ${state.searchFailed ? actuator('duel','duel','Retry search',{tone:'error'}) : button('back','Cancel search','back')}
+      </div><div class="scan${state.searchFailed ? ' failed' : ''}" aria-hidden="true">${glyph(state.searchFailed ? 'close' : 'wait')}</div>
+    </section>`,
+    draft: () => {
+      const phase = state.pick ? 'locked' : state.ban ? 'pick' : 'ban';
+      return `<section class="scene draft">
+        <header class="route-head">${heading('Duel / Category draft',phase === 'locked' ? 'Mix locked.' : phase === 'ban' ? 'Make the cut.' : 'Set the terms.')}<span class="route-edge micro">Rival / ${roster[rival()].name}</span></header>
+        <div class="crest-grid" role="group" aria-label="Category crests">${Object.entries(crests).map(([id,k],i) => `<button class="crest${state.crestStamp === id ? ' strike' : ''}" type="button" style="--tint:${k.tint}" data-act="crest" data-value="${id}" data-key="crest-${id}" data-mark="${state.ban === id ? 'banned' : state.pick === id ? 'picked' : ''}" aria-pressed="${state.crest === id}" aria-disabled="${phase === 'locked' || state.ban === id}"><span class="crest-shell" aria-hidden="true"></span><span class="micro">0${i + 1}</span>${glyph(id)}<span class="crest-name">${k.name}</span><span class="stamp micro">${state.ban === id ? 'Banned' : state.pick === id ? '&#10003; Picked' : state.crest === id ? 'Selected' : '&nbsp;'}</span></button>`).join('')}</div>
+        <div class="footer-action"><p class="fine">${phase === 'locked' ? 'Two decisions, then the faceoff.' : phase === 'ban' ? 'Remove one crest.' : 'Choose one of the remaining crests.'}</p>${phase === 'locked' ? actuator('faceoff','duel','Faceoff',{alt:true}) : actuator('commit',phase,phase === 'ban' ? 'Ban crest' : 'Pick crest',{disabled:!state.crest})}</div>
+      </section>`;
+    },
+    faceoff: () => `<section class="scene faceoff"><h1 class="sr" tabindex="-1">Faceoff</h1><div class="match-art">
+      ${[state.equipped,rival()].map((id,i) => `<div class="banner${i ? ' rival' : ''}" style="--agent:${roster[id].tint}"><img src="${actor(id)}" alt=""><div class="banner-label"><span class="micro">${i ? 'Local AI' : 'Player 01'} / Ready</span><strong>${roster[id].name}</strong></div></div>`).join('')}<span class="vs-seam" aria-hidden="true"></span><span class="versus-mark" aria-hidden="true">VS</span>
+      </div><div class="footer-action"><p class="kicker">${mixLabel()}</p>${actuator('battle','duel','Enter duel',{alt:true})}</div></section>`,
+    battle: () => {
+      const removed = state.used === 'half' ? [0,2] : [];
+      return `<section class="scene battle">
+        ${matchArt(state.revealed)}
+        <div class="question-deck"><p class="kicker">Exhibition / 01 / No timer</p><h1 tabindex="-1">Which planet is known as the Red Planet?</h1>
+          <div class="answer-grid" role="group" aria-label="Answer options">${lines.map((text,i) => {
+            const mark = state.revealed && i === 1 ? 'correct' : state.revealed && state.answer === i ? 'wrong' : state.answer === i ? 'locked' : removed.includes(i) ? 'removed' : '';
+            const label = ({ correct:'&#10003; Correct',wrong:'&#215; Wrong',locked:'Locked',removed:'Removed' })[mark] || '&nbsp;';
+            return `<button type="button" class="answer" data-act="answer" data-value="${i}" data-key="answer-${i}" data-mark="${mark}" aria-disabled="${state.answer >= 0 || removed.includes(i)}"><b>${'ABCD'[i]}</b><span>${text}</span><small class="micro">${label}</small></button>`;
+          }).join('')}</div>
+          <div class="battle-actions">${button('half',state.used ? '50:50 used' : '50:50 ready','half',`aria-disabled="${!!state.used || state.answer >= 0}"`)}
+            ${state.revealed ? button('result','See result','duel') : `<p class="fine">${state.answer >= 0 ? 'Answer locked. Resolving...' : state.used ? 'Two options removed.' : 'One answer. Make it count.'}</p>`}</div>
+        </div>
+      </section>`;
+    },
+    result: () => {
+      const right = state.last === 'win', id = right ? state.equipped : rival();
+      return `<section class="scene tableau"><div class="descriptor"><p class="kicker">Exhibition / Result</p><h1 class="result-word${right ? '' : ' loss'}" tabindex="-1">${right ? 'Victory.' : 'Defeat.'}</h1><p class="fine">${right ? 'You answered correctly.' : 'The correct answer was Mars.'} Practice result only.</p>${actuator('nav','vault','Enter Vault',{alt:true,meta:'Practice reveal',value:'vault'})}</div>
+        <div class="result-art" style="--agent:${roster[id].tint}"><img src="${actor(id)}" alt="${roster[id].name}"></div></section>`;
+    },
+    vault: () => {
+      const step = state.vault, revealed = step === 'emerging' || step === 'receipt';
+      const result = prizes[state.prize];
+      const copy = ({ closed:'Open a practice chest. This does not grant rewards.', validating:'Confirming the preview. The chest stays closed.', pressure:'Seal confirmed.', released:'Seal released.', failed:'Not opened. No result was granted. Clear the failure fixture to retry.' })[step];
+      return `<section class="scene vault${revealed ? ' discovery' : ''}">
+        <div class="descriptor"><p class="kicker">${revealed ? result.badge : '04 / Vault'}</p><h1 class="scene-heading" tabindex="-1">${revealed ? result.title : 'Containment.'}</h1><p class="fine">${revealed ? result.line : copy}</p>
+          ${step === 'receipt' ? button('replay', 'Replay chest', 'back') : actuator('open-vault', step === 'failed' ? 'close' : 'vault', step === 'failed' ? 'Retry open' : step === 'closed' ? 'Open chest' : revealed ? 'Discovering' : step === 'validating' ? 'Securing' : 'Opening', {alt:true,disabled:!['closed','failed'].includes(step),tone:step === 'failed' ? 'error' : ''})}
+        </div>
+        <div class="vault-stage" data-step="${step}">
+          <div class="aperture" aria-hidden="true"></div>
+          <div class="vault-chest"><img class="closed-art" src="${art}chests/arc-closed.png" alt="${['released','emerging','receipt'].includes(step) ? '' : 'Closed Arc chest'}"><img class="open-art" src="${art}chests/arc-open.png" alt="${step === 'released' ? 'Opened Arc chest' : ''}"></div>
+          ${revealed ? `<div class="prize ${state.prize}">${result.id ? `<img src="${actor(result.id)}" alt="">` : glyph(result.icon)}</div>` : ''}
+        </div>
+      </section>`;
+    },
+    career: () => `<section class="scene career"><div class="descriptor"><p class="kicker">05 / Career</p><h1 class="scene-heading" tabindex="-1">The record.</h1><p class="fine">Exhibition outcomes are shown here on this visit only.</p>${button('nav','Back to Arena','back','data-value="arena"')}</div>
+      <div class="record"><p class="micro">Local / Exhibit 01</p><strong>${state.last === 'win' ? 'Victory' : state.last === 'loss' ? 'Defeat' : 'No result yet'}</strong><p class="fine">${state.last ? 'One played question. No currency or XP granted.' : 'Run the Duel to see a recorded exhibition result.'}</p></div></section>`,
+  };
+  const canFit = () => state.candidate && !state.kit.includes(state.candidate);
+  const actions = {
+    nav: id => { if (Object.hasOwn(stops,id) && id !== route) go(id); },
+    director: () => director.showModal(),
+    'close-director': () => director.close(),
+    jump: id => {
+      if (!['arena','draft','battle','vault'].includes(id)) return;
+      director.close(); resetMatch(); go(id);
+    },
+    reset: () => { director.close(); state = fresh(); failures.checked = false; reward.value = 'brawler'; go('arena'); },
+    back: () => { if (route === 'battle' && !state.revealed) leave.showModal(); else go('arena'); },
+    keep: () => leave.close(),
+    end: () => { leave.close(); go('arena'); },
+    duel: runSearch,
+    portrait: id => {
+      if (!Object.hasOwn(roster,id) || state.inspected === id || state.busy) return;
+      state.inspected = id; state.notice = ''; state.error = false; paint();
+      message(roster[id].name + (owned(id) ? '. Preview selected.' : '. Locked preview.'));
+    },
+    equip: () => {
+      const id = state.inspected;
+      if (state.busy || id === state.equipped || !owned(id)) return;
+      confirmWrite('equip',() => {
+        state.equipped = id; game.dataset.fighter = id; return roster[id].name + ' equipped in the exhibition.';
+      });
+    },
+    slot: i => {
+      if (!['0','1','2'].includes(i) || state.busy) return;
+      state.slot = Number(i); state.candidate = state.notice = ''; state.error = false; paint();
+    },
+    power: id => {
+      if (!Object.hasOwn(powers,id) || state.busy) return;
+      state.candidate = id; state.notice = ''; state.error = false; paint();
+    },
+    fit: () => {
+      if (state.busy || !canFit()) return;
+      const id = state.candidate, slot = state.slot;
+      confirmWrite('fit',() => {
+        state.kit[slot] = id; state.socketStamp = true; return powers[id].name + ' seated. Other sockets unchanged.';
+      });
+    },
+    crest: id => {
+      if (!Object.hasOwn(crests,id) || state.pick || id === state.ban) return;
+      state.crest = id; paint(); message(crests[id].name + ' selected. Not yet committed.');
+    },
+    commit: () => {
+      if (!state.crest || state.pick || state.crest === state.ban) return;
+      const name = crests[state.crest].name, picking = !!state.ban;
+      state.crestStamp = state.crest;
+      if (picking) state.pick = state.crest; else state.ban = state.crest;
+      state.crest = ''; paint(false, 'faceoff');
+      message(name + (picking ? ' picked. Faceoff is ready.' : ' banned. Pick a different crest.'));
+    },
+    faceoff: () => { if (state.ban && state.pick) go('faceoff'); },
+    battle: () => { state.answer = -1; state.revealed = false; state.used = ''; go('battle'); },
+    half: () => { if (!state.used && state.answer < 0) { state.used = 'half'; paint(); message('50:50 used. Venus and Neptune removed.'); } },
+    answer: value => {
+      if (!['0','1','2','3'].includes(value) || state.answer >= 0 || (state.used === 'half' && ['0','2'].includes(value))) return;
+      state.answer = Number(value); paint(); message('Answer locked. Awaiting resolution.');
+      delay(waits.publish, () => {
+        state.revealed = true; state.last = state.answer === 1 ? 'win' : 'loss'; paint();
+        message(state.answer === 1 ? 'Correct. Mars.' : 'Incorrect. The answer is Mars.');
+      });
+    },
+    result: () => { if (state.revealed) go('result'); },
+    'open-vault': openVault,
+    replay: () => { go('vault'); message('Practice chest reset.'); },
+  };
+  document.addEventListener('click', event => {
+    const control = event.target instanceof Element && event.target.closest('button[data-act]');
+    if (!control || control.getAttribute('aria-disabled') === 'true') return;
+    actions[control.dataset.act](control.dataset.value);
+  });
+  document.addEventListener('error', event => {
+    if (!(event.target instanceof HTMLImageElement) || !game.contains(event.target)) return;
+    $('#asset-notice').hidden = false;
+    console.warn('Relay exhibition image could not load:', event.target.src);
+  }, true);
+  [director, leave].forEach(dialog => dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { event.preventDefault(); dialog.close(); }
+  }));
+  reduce.addEventListener('change', () => { manualMotion = reduce.checked; motion(); });
+  systemMotion.addEventListener('change', motion);
+  dock.innerHTML = Object.entries(stops).map(([id,label]) => `<button type="button" class="key" data-act="nav" data-value="${id}">${glyph(id)}<span>${label}</span></button>`).join('');
+  for (const name of ['arc-closed','arc-open']) new Image().src = `${art}chests/${name}.png`;
+  motion();
+  go('arena');
+</script>
+</body>
+</html>

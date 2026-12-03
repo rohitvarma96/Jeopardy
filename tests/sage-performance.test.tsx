@@ -215,7 +215,7 @@ test('reduction, mode inspection and background park the actor and cancel pendin
   await fireEvent.press(screen.getByRole('button', { name: 'Choose game mode' }));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
   expect(screen.getByRole('button', { name: 'Attack: Constellation', disabled: true })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'AI Duel selected' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await act(() => usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: true } })));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Attack: Constellation' }));

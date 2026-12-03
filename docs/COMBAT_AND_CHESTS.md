@@ -19,8 +19,10 @@
 - Move beats (src/components/battle/moves.ts) drive animation. The hit-stop is
   cosmetic and never pauses or changes the battle timer.
 - Published hits produce Bangers lettering: **STRIKE**, **BLOCK**, the
-  signature's name (**THORN VOLLEY!**), and **KO** for the finishing blow, whose
-  name is also called as it starts. A zero-damage hit does not invent a strike.
+  signature's name (**THORN VOLLEY!**), and **KO** for the finishing blow, where
+  the full-screen KO takeover (KnockoutTakeover, Aayush's redesign) stamps the
+  result. The arena does not shake (his redesign removed the camera shake). A
+  zero-damage hit does not invent a strike.
   KO requires an actual finishing event; blocked hits break on a shield of light.
 - A wrong answer or timeout **fizzles**: the prop sputters out in sparks and
   smoke and the body slumps for 450 ms.
@@ -76,10 +78,13 @@ smoke and reveals the actual saved reward in the same stage.
 Identity appears from 2200 ms; actions/receipt from 2650 ms; the canvas releases
 at 3200 ms without another entrance or camera reset.
 
-There is no pre-open vapor. Rear plumes sit behind the lid; tapered front plumes
-are rooted at each source-specific mouth and masked by the repainted front rim.
-The original raster material has internal shade/light and bounded texture
-advection. It is stylized volume, not a fluid simulation. No crystal, loot beam,
+There is no pre-open vapor. A narrow pressure jet rolls into unequal banks and
+small eddies, exposing brighter edges and shaded interiors as it thins. The
+offline bake advects and lights one 3D density field; runtime interpolates its
+near and far depth passes with no growing or sliding cloud sprites. The far
+pass goes behind the lid, the near pass starts at each painting's cavity and
+the original front rim occludes it. The vapor is gone before the final
+receipt settles. No crystal, loot beam,
 new lid geometry or character deformation is involved.
 
 Chest/smoke/seam and actual incoming reward art gate the clock. Family and item

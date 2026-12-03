@@ -17,10 +17,10 @@ test('mode selection offers AI Duel and, online, Friend Challenge', async () => 
   await render(<Arena />);
   await fireEvent.press(screen.getByRole('button', { name: 'Choose game mode' }));
   expect(screen.getByRole('header', { name: 'Game modes' })).toBeTruthy();
-  expect(screen.getByText('FRIEND CHALLENGE')).toBeTruthy();
+  expect(screen.getByText('Friend challenge')).toBeTruthy();
   // Offline (no account connected here): Friend Challenge waits for a connection.
   expect(screen.getByRole('button', { name: 'Challenge a friend' }).props.accessibilityState.disabled).toBe(true);
   expect(screen.getByText('Friend Challenge needs an internet connection.')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'AI Duel selected' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.queryByTestId('world-overlay')).toBeNull();
 });

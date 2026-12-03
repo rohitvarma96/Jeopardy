@@ -1,140 +1,283 @@
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { COMMIT_MS, span, useCommitProgress } from '../../src/components/world/CommitMotion';
-import { FIGHTERS, getFighter } from '../../src/data/fighters';
-import { brawlerRecord, careerMilestones, careerStats } from '../../src/features/progression/career';
-import { freshCareerRecord, markCareerPresented, milestonesCompletedBy } from '../../src/features/progression/celebrations';
-import type { MatchRecord } from '../../src/game/rewards';
-import { usePlayerStore } from '../../src/store/player-store';
-import { routes } from '../../src/navigation/routes';
-import { volt } from '../../src/theme';
+import { humanFighters } from '../../src/assets/human-fighters';
+import { careerInsignia } from '../../src/assets/relay-broadcast';
 import { AppText } from '../../src/components/ui';
 import { PagedItems } from '../../src/components/ui/PagedItems';
-import { SceneTabs, SceneText, SigilButton, worldColors } from '../../src/components/world/SceneControls';
-import { WorldScene } from '../../src/components/world/WorldScene';
+import { PressTravel } from '../../src/components/ui/RelayFeedback';
+import { CutlinePoster } from '../../src/components/world/CutlinePoster';
+import { SceneAction, SigilButton, worldColors } from '../../src/components/world/SceneControls';
+import { SceneTabs } from '../../src/components/world/SceneTabs';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
+import { WorldScene } from '../../src/components/world/WorldScene';
+import { FIGHTERS, getFighter } from '../../src/data/fighters';
+import { brawlerRecord, careerMilestones, careerStats } from '../../src/features/progression/career';
+import type { MatchRecord } from '../../src/game/rewards';
+import type { FighterId } from '../../src/game/types/fighter';
+import type { PlayerProfile } from '../../src/game/types/player';
+import { useBattleMotion } from '../../src/hooks/useBattleMotion';
+import { routes } from '../../src/navigation/routes';
+import { usePlayerStore } from '../../src/store/player-store';
+import { volt } from '../../src/theme';
+import { cutline } from '../../src/theme/cutline';
 
-type CareerSection = 'progress' | 'record' | 'milestones';
-const SECTIONS = (['progress', 'record', 'milestones'] as const).map((id) => ({ id, label: id }));
-const resultWord = (winner: 'player' | 'opponent' | null) => winner === 'player' ? 'Victory' : winner === null ? 'Draw' : 'Defeat';
+const sections = [
+  { id: 'progress', label: 'Progress', accessibilityLabel: 'progress', icon: 'arena' },
+  { id: 'record', label: 'Record', accessibilityLabel: 'record', icon: 'career' },
+  { id: 'milestones', label: 'Milestones', accessibilityLabel: 'milestones', icon: 'equip' },
+] as const;
+type CareerSection = typeof sections[number]['id'];
 
 export default function Career() {
   const router = useRouter();
-  const player = usePlayerStore();
+  const { status, profile, matches, collectionIds, fighterId } = usePlayerStore();
   const [section, setSection] = useState<CareerSection>('progress');
   const [milestoneIndex, setMilestoneIndex] = useState(0);
-  const stats = careerStats(player.matches);
-  const owned = FIGHTERS.filter((fighter) => player.collectionIds.includes(`fighter:${fighter.id}`)).length;
-  const milestones = careerMilestones(player.matches, owned);
-  const milestone = milestones[milestoneIndex];
-  const brawler = brawlerRecord(player.matches, player.fighterId);
-  // Tabs stay mounted, so each focus decides afresh: a newly earned result is presented once,
-  // and any later visit shows plain receipts.
-  const [fresh, setFresh] = useState<MatchRecord | null>(null);
-  const [completed, setCompleted] = useState<ReturnType<typeof milestonesCompletedBy>>([]);
-  useFocusEffect(useCallback(() => {
-    const state = usePlayerStore.getState();
-    const record = state.status === 'ready' ? freshCareerRecord(state.matches) : null;
-    if (record) markCareerPresented(record.matchId);
-    const collected = FIGHTERS.filter((entry) => state.collectionIds.includes(`fighter:${entry.id}`)).length;
-    setFresh(record);
-    setCompleted(record ? milestonesCompletedBy(state.matches, collected) : []);
-  }, []));
-  const progress = useCommitProgress(fresh?.matchId ?? null, { duration: COMMIT_MS.career, delay: 150 });
-  const { xp, xpForNextLevel: next, level } = player.profile;
-  const after = xp / next;
-  const before = fresh && fresh.levelBefore === fresh.levelAfter ? Math.max(0, xp - fresh.xp) / next : 0;
-  const leveled = !!fresh && fresh.levelAfter > fresh.levelBefore;
-  const fill = useAnimatedStyle(() => ({
-    width: `${(fresh ? before + (after - before) * span(progress.get(), .1, .55) : after) * 100}%`,
-  }));
-  const medallion = useAnimatedStyle(() => {
-    const p = leveled ? span(progress.get(), .45, .72) : 1;
-    return { transform: [{ scale: 1.35 - p * .35 }, { rotate: '-4deg' }] };
-  });
-  const earned = useAnimatedStyle(() => ({ opacity: fresh ? span(progress.get(), 0, .25) : 0 }));
-  const milestoneStamp = useAnimatedStyle(() => {
-    const p = span(progress.get(), .62, .92);
-    return { opacity: p, transform: [{ scale: 1.25 - p * .25 }, { rotate: '-2deg' }] };
-  });
+  const { width, height, fontScale } = useWindowDimensions();
+  const motion = useBattleMotion();
+  const compact = height < 720 || fontScale >= 1.5;
+  const wide = width >= 850 && fontScale < 1.5;
+  const owned = FIGHTERS.filter((fighter) => collectionIds.includes(`fighter:${fighter.id}`)).length;
+  const medals = careerMilestones(matches, owned);
   return <WorldScene title="Career" tab>
-    <SceneTabs label="Career sections" tabs={SECTIONS} selected={section} onSelect={setSection} />
-    {player.status === 'ready' ? section === 'progress' ? <View style={styles.progress}>
-      <View style={styles.identity}>
-        <Animated.View style={[styles.medallion, medallion]}><AppText style={styles.level}>{level}</AppText><AppText style={styles.levelLabel}>{leveled ? 'LEVEL UP' : 'LEVEL'}</AppText></Animated.View>
-        <View style={styles.identityCopy}><AppText style={styles.name}>{player.profile.username}</AppText><SceneText muted>Rank: {player.profile.rank}</SceneText></View>
-      </View>
-      <View style={styles.xpRow}>
-        <SceneText>{xp} / {next} XP to level {level + 1}</SceneText>
-        {fresh ? <Animated.View style={earned}><AppText allowFontScaling={false} style={styles.earned}>+{fresh.xp} XP SAVED</AppText></Animated.View> : null}
-      </View>
-      <View accessible accessibilityRole="progressbar" accessibilityLabel={`XP to level ${level + 1}`}
-        accessibilityValue={{ min: 0, max: next, now: xp }} style={styles.track}>
-        <Animated.View testID="career-xp-fill" style={[styles.fill, fill]} />
-      </View>
-      <View style={styles.stats}>
-        {[['Wins', stats.wins], ['Losses', stats.losses], ['Accuracy', stats.accuracy === null ? '--' : `${stats.accuracy}%`], ['Best combo', stats.bestCombo]].map(([label, value]) => <View key={label} style={styles.stat}>
-          <AppText allowFontScaling={false} style={styles.statValue}>{value}</AppText><AppText maxFontSizeMultiplier={1.3} style={styles.statLabel}>{label}</AppText>
-        </View>)}
-      </View>
-      <View style={styles.mastery}><WorldIcon name="brawlers" color={worldColors.pink} size={30} /><View style={styles.identityCopy}>
-        <SceneText>{getFighter(player.fighterId).name} / {brawler.matches} played</SceneText><SceneText muted>{brawler.wins} wins / {owned} of 6 Brawlers collected</SceneText>
-      </View></View>
-      {completed.length ? <Animated.View accessible accessibilityLabel={`Milestone achieved: ${completed.map((entry) => entry.label).join(', ')}`}
-        style={[styles.milestoneStamp, milestoneStamp]}>
-        <WorldIcon name="equip" size={20} color={worldColors.ink} />
-        <AppText allowFontScaling={false} style={styles.milestoneStampText}>MILESTONE / {completed.map((entry) => entry.label.toUpperCase()).join(' + ')}</AppText>
-      </Animated.View>
-        : <SceneText muted style={styles.disclaimer}>Records saved to your account. Milestones are recognition only, with no extra reward claims.</SceneText>}
-    </View> : section === 'record' ? <View style={styles.record}>
-      <AppText style={styles.sectionTitle}>MATCH RECORD</AppText>
-      {player.matches.length ? <PagedItems items={player.matches.slice(0, 30)} keyExtractor={(match) => match.matchId} label="Records" itemHeight={70}
-        renderItem={(match) => <Pressable accessibilityRole="button"
-          accessibilityLabel={`${resultWord(match.outcome.winner)} vs ${match.fighters.opponent.name}, ${match.matchId}`}
-          onPress={() => router.push({ pathname: routes.result, params: { matchId: match.matchId } })} style={styles.match}>
-          <WorldIcon name="career" color={match.outcome.winner === 'player' ? worldColors.acid : match.outcome.winner === null ? worldColors.paper : worldColors.pink} />
-          <View style={styles.identityCopy}><SceneText>{resultWord(match.outcome.winner).toUpperCase()} / {match.fighters.opponent.name}</SceneText>
-            <SceneText muted>{match.fighters.player.score} damage / {match.xp} XP</SceneText></View>
-          <WorldIcon name="next" size={18} />
-        </Pressable>} /> : <SceneText>No completed matches yet. Your first duel starts the record.</SceneText>}
-    </View> : <View style={styles.milestones}>
-      <WorldIcon name={milestone.value >= milestone.goal ? 'equip' : 'career'} size={90} color={worldColors.acid} />
-      <AppText style={styles.milestoneTitle}>{milestone.label}</AppText>
-      <SceneText>{Math.min(milestone.value, milestone.goal)} / {milestone.goal} / {milestone.value >= milestone.goal ? 'ACHIEVED' : 'IN PROGRESS'}</SceneText>
-      <SceneText muted>Permanent recognition from your saved record. No daily expiry, purchases or extra rewards.</SceneText>
-      <View style={styles.milestoneNav}><SigilButton icon="back" label="Previous milestone" disabled={milestoneIndex === 0} onPress={() => setMilestoneIndex(milestoneIndex - 1)} />
-        <SceneText>{milestoneIndex + 1} / {milestones.length}</SceneText>
-        <SigilButton icon="next" label="Next milestone" disabled={milestoneIndex === milestones.length - 1} onPress={() => setMilestoneIndex(milestoneIndex + 1)} /></View>
-    </View> : null}
+    <SceneTabs label="Career sections" items={sections} selected={section} onSelect={setSection} />
+    {status !== 'ready' ? null : section === 'progress'
+      ? <Dossier profile={profile} fighterId={fighterId} matches={matches} owned={owned} compact={compact} wide={wide} />
+      : section === 'record' ? <View style={styles.record}>
+        <View style={styles.sectionHeader}>
+          <AppText accessibilityRole="header" style={styles.heading}>Duel history</AppText>
+          <AppText style={styles.headerChip}>{matches.length} saved</AppText>
+        </View>
+        {matches.length ? <PagedItems items={matches.slice(0, 30)} keyExtractor={(match) => match.matchId} label="Records" itemHeight={70}
+          renderNavigation={({ page, total, previous, next }) => <CareerPager
+            page={page} total={total} label="Records" previous={previous} next={next} />}
+          renderItem={(match) => <ArchiveEntry match={match} motion={motion}
+            onPress={() => router.push({ pathname: routes.result, params: { matchId: match.matchId, from: 'archive' } })} />}
+        /> : <View style={styles.empty}>
+          <CutlinePoster tone="graphite" />
+          <View style={styles.emptyMark}><Image source={careerInsignia['first-duel'].etched} resizeMode="contain" style={styles.emblem} accessible={false} aria-hidden /></View>
+          <View style={styles.emptyCopy}>
+            <AppText accessibilityRole="header" style={styles.display}>No duels yet</AppText>
+            <AppText style={styles.bodyText}>Your first completed duel will appear here.</AppText>
+          </View>
+          <SceneAction label="Back to Arena" icon="arena" variant="outline" style={styles.emptyAction}
+            onPress={() => router.navigate(routes.arena)} />
+        </View>}
+      </View> : <View style={styles.milestones}>
+        <View style={styles.sectionHeader}>
+          <AppText accessibilityRole="header" style={styles.heading}>Milestones</AppText>
+          <AppText style={styles.headerChip}>{medals.filter(({ value, goal }) => value >= goal).length} of {medals.length} earned</AppText>
+        </View>
+        <Milestone medal={medals[milestoneIndex]} />
+        <CareerPager page={milestoneIndex} total={medals.length} label="milestone"
+          previous={() => setMilestoneIndex(index => Math.max(0, index - 1))}
+          next={() => setMilestoneIndex(index => Math.min(medals.length - 1, index + 1))} />
+      </View>}
   </WorldScene>;
 }
+
+function Dossier({ profile, fighterId, matches, owned, compact, wide }: {
+  profile: PlayerProfile; fighterId: FighterId; matches: readonly MatchRecord[]; owned: number;
+  compact: boolean; wide: boolean;
+}) {
+  const stats = careerStats(matches);
+  const brawler = brawlerRecord(matches, fighterId);
+  const level = String(profile.level).padStart(2, '0');
+  const fighter = getFighter(fighterId);
+  const paint = humanFighters[fighterId];
+  const latest = matches[0];
+  return <View style={[styles.dossier, wide && styles.wideDossier]}>
+    <View testID="career-dossier" style={[styles.hero, compact && styles.compactHero]}>
+      <CutlinePoster tone="signal" word={level} compact={compact} />
+      <View style={styles.heroArt} pointerEvents="none" aria-hidden>
+        <View style={[styles.fighterPaint, { aspectRatio: paint.width / paint.height }]}>
+          <Image source={paint.source} resizeMode="stretch" style={styles.foil} accessible={false} />
+        </View>
+      </View>
+      <View style={styles.heroCopy}>
+        <AppText style={styles.printLabel}>Player profile</AppText>
+        <View style={styles.heroIdentity}>
+          <AppText accessibilityRole="header" maxFontSizeMultiplier={1.2} numberOfLines={2}
+            style={[styles.playerName, compact && styles.compactPlayer]}>{profile.username}</AppText>
+          <AppText numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.rank}>Rank: {profile.rank}</AppText>
+        </View>
+        <View style={styles.levelPlate}>
+          <AppText allowFontScaling={false} style={styles.levelLabel}>Level</AppText>
+          <AppText allowFontScaling={false} numberOfLines={1} style={styles.level}>{level}</AppText>
+        </View>
+      </View>
+    </View>
+    <View style={[styles.dossierData, wide && styles.wideData]}>
+      <View style={styles.plate}>
+        <View style={styles.inline}>
+          <AppText style={styles.eyebrow}>Level {profile.level + 1} progress</AppText>
+          <AppText style={styles.xp}>{profile.xp} / {profile.xpForNextLevel} XP</AppText>
+        </View>
+        <CareerGauge label={`XP to level ${profile.level + 1}`} now={profile.xp} goal={profile.xpForNextLevel} accent={cutline.lime} />
+        {latest ? <AppText style={styles.caption} numberOfLines={1}>Last duel: +{latest.xp} XP</AppText> : null}
+      </View>
+      <View style={styles.ledger}>
+        <Readout label="Wins" value={stats.wins} color={cutline.confirm} />
+        <Readout label="Losses" value={stats.losses} />
+        <Readout label="Accuracy" value={stats.accuracy === null ? '--' : `${stats.accuracy}%`} />
+        <Readout label="Best combo" value={`x${stats.bestCombo}`} />
+      </View>
+      <View style={styles.mastery}>
+        <View style={styles.copy}>
+          <AppText numberOfLines={1} style={styles.eyebrow}>Equipped Brawler</AppText>
+          <AppText numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.fighterName}>{fighter.name}</AppText>
+          <AppText maxFontSizeMultiplier={1.2} style={styles.caption}>{brawler.matches} played · {brawler.wins} won</AppText>
+        </View>
+        <View style={styles.roster}><AppText style={styles.readout} allowFontScaling={false}>{owned}/{FIGHTERS.length}</AppText>
+          <AppText style={styles.caption}>Collected</AppText></View>
+      </View>
+    </View>
+  </View>;
+}
+
+function Readout({ label, value, color = worldColors.paper }: { label: string; value: number | string; color?: string }) {
+  return <View accessible accessibilityLabel={`${label}: ${value}`} style={styles.stat}>
+    <AppText allowFontScaling={false} numberOfLines={1} style={[styles.readout, { color }]}>{value}</AppText>
+    <AppText numberOfLines={1} style={styles.statLabel} allowFontScaling={false}>{label}</AppText>
+  </View>;
+}
+
+function CareerGauge({ label, now, goal, accent }: { label: string; now: number; goal: number; accent: string }) {
+  return <View accessible accessibilityRole="progressbar" accessibilityLabel={label}
+    accessibilityValue={{ min: 0, max: goal, now }} style={styles.gauge}>
+    <View style={[styles.gaugeFill, { width: `${now / goal * 100}%`, backgroundColor: accent }]} />
+    <View style={styles.dividers} pointerEvents="none" aria-hidden>{[1, 2, 3, 4, 5, 6, 7].map(i => <View key={i} style={styles.divider} />)}</View>
+  </View>;
+}
+
+function ArchiveEntry({ match, onPress, motion }: { match: MatchRecord; onPress: () => void; motion: boolean }) {
+  const [focused, setFocused] = useState(false);
+  const won = match.outcome.winner === 'player';
+  const accent = won ? cutline.confirm : cutline.warning;
+  const opponent = match.fighters.opponent;
+  return <Pressable accessibilityRole="button"
+    accessibilityLabel={`${won ? 'Victory' : 'Defeat'} vs ${opponent.name}, ${match.matchId}`}
+    accessibilityHint={`${match.outcome.reason === 'forfeit' ? 'Forfeit. ' : ''}${match.fighters.player.score} damage, ${match.xp} XP. Open saved result.`}
+    onPress={onPress} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    style={({ pressed }) => [styles.match, { borderLeftColor: accent }, focused && styles.matchFocus, pressed && styles.matchContact]}>
+    {({ pressed }) => <>
+      <View style={styles.mugshot} pointerEvents="none" aria-hidden>
+        <Image source={humanFighters[opponent.fighterId].source} resizeMode="cover" style={styles.mugshotArt} accessible={false} />
+      </View>
+      <View style={styles.copy}>
+        <AppText style={[styles.eyebrow, { color: accent }]}>
+          {match.outcome.reason === 'forfeit' ? 'Forfeit' : won ? 'Victory' : 'Defeat'}
+        </AppText>
+        <AppText numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.fighterName}>{opponent.name}</AppText>
+      </View>
+      <View style={styles.matchScore}><AppText numberOfLines={1} style={styles.xp}>+{match.xp} XP</AppText>
+        <AppText numberOfLines={1} style={styles.caption}>{match.fighters.player.score} damage</AppText></View>
+      <PressTravel kind="next" pressed={pressed} motionEnabled={motion} pointerEvents="none" aria-hidden>
+        <WorldIcon name="next" size={17} color={accent} />
+      </PressTravel>
+    </>}
+  </Pressable>;
+}
+
+function Milestone({ medal }: { medal: ReturnType<typeof careerMilestones>[number] }) {
+  const data = careerInsignia[medal.id];
+  const earned = medal.value >= medal.goal;
+  const progress = Math.min(medal.value, medal.goal);
+  const accent = earned ? cutline.confirm : cutline.muted;
+  return <View style={styles.exhibit}>
+    <View style={styles.insignia} pointerEvents="none" aria-hidden>
+      <CutlinePoster tone="graphite" />
+      <Image source={earned ? data.earned : data.etched} resizeMode="contain" style={styles.emblem} accessible={false} />
+    </View>
+    <View style={styles.medalData}>
+      <View style={styles.inline}>
+        <AppText accessibilityLiveRegion="polite" style={[styles.eyebrow, { color: accent }]}>{earned ? 'Earned' : 'In progress'}</AppText>
+        <AppText style={styles.xp}>{progress} / {medal.goal}</AppText>
+      </View>
+      <AppText accessibilityRole="header" numberOfLines={2} style={styles.display}>{medal.label}</AppText>
+      <AppText style={styles.bodyText}>{data.goal}</AppText>
+      <CareerGauge label={`${medal.label} progress`} now={progress} goal={medal.goal} accent={accent} />
+    </View>
+  </View>;
+}
+
+function CareerPager({ page, total, label, previous, next }: {
+  page: number; total: number; label: string; previous: () => void; next: () => void;
+}) {
+  return <View style={styles.pager}>
+    <SigilButton icon="back" label={`Previous ${label}`} disabled={page === 0} onPress={previous} />
+    <View style={styles.pagerIndex}>
+      <AppText accessibilityLiveRegion="polite" style={styles.pageNumber}>
+        {String(page + 1).padStart(2, '0')} / {String(total).padStart(2, '0')}
+      </AppText>
+      <AppText style={styles.caption}>{label}</AppText>
+    </View>
+    <SigilButton icon="next" label={`Next ${label}`} disabled={page === total - 1} onPress={next} />
+  </View>;
+}
+
 const styles = StyleSheet.create({
-  progress: { flex: 1, minHeight: 0, justifyContent: 'space-evenly', gap: 6 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  identityCopy: { flex: 1, minWidth: 0 },
-  medallion: { minWidth: 66, padding: 10, alignItems: 'center', backgroundColor: worldColors.paper, borderBottomWidth: 7, borderBottomColor: worldColors.pink, transform: [{ rotate: '-4deg' }] },
-  level: { fontFamily: volt.font.display, fontSize: 42, lineHeight: 44, color: worldColors.ink },
-  levelLabel: { color: worldColors.ink, fontSize: 8 },
-  name: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 28, lineHeight: 30 },
-  xpRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  earned: { color: worldColors.acid, fontFamily: volt.font.technical, fontSize: 9, lineHeight: 14 },
-  milestoneStamp: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 8, paddingVertical: 4, backgroundColor: worldColors.acid },
-  milestoneStampText: { color: worldColors.ink, fontFamily: 'Bangers', fontSize: 16, lineHeight: 19, letterSpacing: .5, flexShrink: 1 },
-  track: { height: 6, backgroundColor: worldColors.ink },
-  fill: { height: 6, backgroundColor: worldColors.acid },
-  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: '2%', rowGap: 8 },
-  stat: { width: '49%', minHeight: 54, borderLeftWidth: 2, borderLeftColor: worldColors.pink, paddingLeft: 10, backgroundColor: '#10131ABB' },
-  statValue: { color: worldColors.acid, fontFamily: volt.font.display, fontSize: 29, lineHeight: 31 },
-  statLabel: { color: worldColors.muted, fontSize: 10, lineHeight: 14 },
-  mastery: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  disclaimer: { fontSize: 10, lineHeight: 15 },
-  record: { flex: 1, minHeight: 0, gap: 10 },
-  sectionTitle: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 30 },
-  match: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#10131ADD', borderLeftWidth: 2, borderLeftColor: worldColors.pink, padding: 10 },
-  milestones: { flex: 1, minHeight: 0, justifyContent: 'space-evenly', alignItems: 'flex-start', gap: 10 },
-  milestoneTitle: { color: worldColors.paper, fontFamily: 'Bangers', fontSize: 38, lineHeight: 41 },
-  milestoneNav: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  foil: { width: '100%', height: '100%' },
+  dossier: { flex: 1, minHeight: 0, gap: 7, marginTop: 6 },
+  wideDossier: { flexDirection: 'row', gap: 17 },
+  hero: { flex: 1, minHeight: 164, overflow: 'hidden', justifyContent: 'center' },
+  compactHero: { minHeight: 133 },
+  heroArt: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '57%', overflow: 'hidden' },
+  fighterPaint: { position: 'absolute', top: '4%', right: '-8%', width: '113%', maxWidth: 430 },
+  heroCopy: { width: '56%', height: '100%', justifyContent: 'space-between', padding: 10, paddingRight: 0, gap: 4 },
+  heroIdentity: { marginTop: 'auto', gap: 2 },
+  playerName: { color: cutline.white, fontFamily: volt.font.display, fontSize: 51, lineHeight: 48, textTransform: 'uppercase' },
+  compactPlayer: { fontSize: 32, lineHeight: 31 },
+  rank: { color: cutline.muted, fontSize: 12, lineHeight: 15 },
+  printLabel: { color: cutline.muted, fontFamily: volt.font.technical, fontSize: 11, lineHeight: 15 },
+  levelPlate: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 7, backgroundColor: cutline.raised, marginTop: 4 },
+  levelLabel: { color: cutline.white, fontSize: 11, lineHeight: 14 },
+  level: { color: cutline.lime, fontFamily: volt.font.display, fontSize: 30, lineHeight: 32 },
+  dossierData: { gap: 6 },
+  wideData: { width: '40%', justifyContent: 'center', gap: 12 },
+  plate: { backgroundColor: cutline.panel, paddingVertical: 8, paddingHorizontal: 10, gap: 5, borderColor: cutline.rule, borderWidth: 1 },
+  inline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  eyebrow: { color: cutline.muted, fontSize: 11, lineHeight: 14 },
+  xp: { color: cutline.white, textAlign: 'right', fontFamily: volt.font.display, fontSize: 16, lineHeight: 17 },
+  gauge: { height: 7, backgroundColor: cutline.rule, overflow: 'hidden' },
+  gaugeFill: { height: '100%' },
+  dividers: { ...StyleSheet.absoluteFill, flexDirection: 'row', justifyContent: 'space-evenly' },
+  divider: { width: 1, backgroundColor: cutline.ink },
+  ledger: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, borderColor: cutline.rule },
+  stat: { flex: 1, minWidth: 0, justifyContent: 'center', alignItems: 'center', paddingVertical: 6, paddingHorizontal: 2 },
+  readout: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 26, lineHeight: 29 },
+  statLabel: { color: cutline.muted, fontSize: 11, lineHeight: 14 },
+  mastery: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: cutline.panel, paddingHorizontal: 8, paddingVertical: 4 },
+  copy: { flex: 1, minWidth: 0 },
+  fighterName: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 20, lineHeight: 21, textTransform: 'uppercase' },
+  caption: { color: cutline.muted, fontSize: 11, lineHeight: 14 },
+  roster: { alignItems: 'center', paddingHorizontal: 6, borderLeftWidth: 1, borderLeftColor: cutline.rule, minWidth: 60 },
+  record: { flex: 1, minHeight: 0, gap: 7, paddingTop: 8 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'flex-end', gap: 7 },
+  heading: { flex: 1, color: worldColors.paper, fontFamily: volt.font.display, fontSize: 36, lineHeight: 37, textTransform: 'uppercase' },
+  headerChip: { color: cutline.muted, fontSize: 12, lineHeight: 16, paddingBottom: 4 },
+  empty: { flex: 1, minHeight: 0, alignItems: 'center', padding: 9, gap: 7, overflow: 'hidden' },
+  emptyMark: { flex: 1, minHeight: 0, width: '100%', alignItems: 'center', justifyContent: 'center' },
+  emptyCopy: { alignItems: 'center' },
+  bodyText: { color: cutline.muted, fontSize: 13, lineHeight: 18 },
+  emptyAction: { alignSelf: 'center', width: '78%', maxWidth: 300 },
+  match: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: cutline.rule,
+    borderLeftWidth: 3, backgroundColor: cutline.panel, overflow: 'hidden', padding: 6 },
+  matchFocus: { borderColor: worldColors.paper },
+  matchContact: { opacity: .8 },
+  mugshot: { width: 47, height: 47, overflow: 'hidden', borderColor: cutline.edge, borderWidth: 1, backgroundColor: cutline.raised },
+  mugshotArt: { width: '100%', height: '184%' },
+  matchScore: { alignItems: 'flex-end' },
+  milestones: { flex: 1, minHeight: 0, gap: 7, paddingTop: 8 },
+  exhibit: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  insignia: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
+  emblem: { width: '76%', height: '96%', maxWidth: 272, maxHeight: 272 },
+  medalData: { padding: 10, gap: 3, backgroundColor: cutline.panel },
+  display: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 31, lineHeight: 33, textTransform: 'uppercase' },
+  pager: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+    borderTopWidth: 1, borderColor: cutline.rule },
+  pagerIndex: { alignItems: 'center' },
+  pageNumber: { color: cutline.white, fontFamily: volt.font.technical, fontSize: 13, lineHeight: 18 },
 });

@@ -12,7 +12,8 @@ import { accountSummary, useAccountStore } from '../../store/account-store';
 import { usePlayerStore } from '../../store/player-store';
 import { volt } from '../../theme';
 import { AppText } from '../ui';
-import { SceneText, worldColors } from '../world/SceneControls';
+import { cutline } from '../../theme/cutline';
+import { SceneText } from '../world/SceneControls';
 import { SettingsButton, SettingsHeading, SettingsNotice, ToggleRow } from './SettingsParts';
 
 /**
@@ -132,19 +133,19 @@ function SampleMatch() {
 }
 
 const styles = StyleSheet.create({
-  panel: { flex: 1, minHeight: 0, gap: 18 },
+  panel: { flex: 1, minHeight: 0, gap: 12 },
   identity: { gap: 6 },
-  name: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 30, lineHeight: 33 },
+  name: { color: cutline.white, fontFamily: volt.font.display, fontSize: 26, lineHeight: 29 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  online: { backgroundColor: worldColors.acid },
-  connecting: { backgroundColor: worldColors.muted },
-  offline: { backgroundColor: worldColors.pink },
-  status: { color: worldColors.paper, fontFamily: volt.font.technical, fontSize: 10, lineHeight: 14, letterSpacing: 0.8 },
+  online: { backgroundColor: cutline.lime },
+  connecting: { backgroundColor: cutline.muted },
+  offline: { backgroundColor: cutline.red },
+  status: { color: cutline.white, fontFamily: volt.font.technical, fontSize: 10, lineHeight: 14, letterSpacing: 0.8 },
   group: { gap: 8 },
   apple: { height: 50, width: '100%' },
   bottom: { marginTop: 'auto', gap: 10 },
-  code: { color: worldColors.muted, fontFamily: volt.font.technical, fontSize: 9, lineHeight: 13, letterSpacing: 0.4, textAlign: 'center' },
+  code: { color: cutline.muted, fontFamily: volt.font.technical, fontSize: 9, lineHeight: 13, letterSpacing: 0.4, textAlign: 'center' },
   confirm: { flex: 1, minHeight: 0, justifyContent: 'center', gap: 14 },
-  confirmTitle: { color: volt.color.red, fontFamily: volt.font.display, fontSize: 34, lineHeight: 36 },
+  confirmTitle: { color: cutline.red, fontFamily: volt.font.display, fontSize: 34, lineHeight: 36 },
 });

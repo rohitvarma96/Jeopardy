@@ -156,10 +156,10 @@ test.each([true, false])('saved tableau uses the real winning Brawler and exact 
   const winner = getFighter(record.fighters[record.outcome.winner ?? 'player'].fighterId);
   expect(screen.getByRole('image', { name: `${winner.name} artwork` })).toBeTruthy();
   expect(screen.getByRole('header', { name: won ? 'VICTORY' : 'DEFEAT' })).toBeTruthy();
-  expect(screen.getByText(`+${record.xp} XP / +${record.coins} coins`)).toBeTruthy();
+  expect(screen.getByText(`+${record.xp} XP · +${record.coins} coins`)).toBeTruthy();
   expect(screen.getByRole('progressbar', { name: 'Saved account XP' }).props.accessibilityValue.now).toBe(profile.xp);
   expect(screen.getByRole('progressbar', { name: 'Saved account XP' }).props['aria-valuenow']).toBe(profile.xp);
-  expect(screen.getByText(`LEVEL ${record.levelBefore} -> ${record.levelAfter} / SAVED`)).toBeTruthy();
+  expect(screen.getByText(`Level up: ${record.levelBefore} to ${record.levelAfter}`)).toBeTruthy();
   expect(timing.mock.calls.some(call => call[1]?.duration === (won ? 820 : 520))).toBe(true);
   expect(usePlayerStore.getState()).toBe(before);
   await app.unmount();
@@ -178,7 +178,7 @@ test('history and forfeit remain static receipts, not another earned celebration
   const forfeit = toMatchRecord(grantMatch(DEMO_PLAYER, summarizeMatch(ok(manualBattle(), { type: 'forfeit', side: 'player', atMs: 0 }))).record);
   await app.rerender(<ResultTableau key="forfeit" record={forfeit} fresh />);
   expect(screen.getByRole('header', { name: 'FORFEIT' })).toBeTruthy();
-  expect(screen.getByText('+0 XP / +0 coins')).toBeTruthy();
+  expect(screen.getByText('+0 XP · +0 coins')).toBeTruthy();
   expect(timing).not.toHaveBeenCalled();
 });
 
@@ -189,7 +189,7 @@ test('a finished Practice duel shows its result without rewards and changes no p
   const before = usePlayerStore.getState().profile;
   await render(<Result />);
   expect(screen.getByTestId('result-tableau')).toBeTruthy();
-  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.getByText('Practice: no rewards.')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(usePlayerStore.getState().profile).toEqual(before);
   expect(usePlayerStore.getState().matches).toHaveLength(0);

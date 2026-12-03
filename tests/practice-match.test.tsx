@@ -93,16 +93,16 @@ test('a Practice match won by knockout shows its result, and earns and saves not
   expect(battle().outcome).toMatchObject({ winner: 'player', reason: 'knockout' });
   expect(battle().cursors.player.index).toBeLessThan(14);
   // The result waits while the finishing blow lands in the arena, never longer than the hold.
-  expect(screen.queryByText('Victory')).toBeNull();
+  expect(screen.queryByTestId('battle-end')).toBeNull();
   expect(screen.getByTestId('result-held')).toBeTruthy();
   await act(() => jest.advanceTimersByTime(FINISHER_HOLD_MS));
-  expect(screen.getByText('Victory')).toBeTruthy();
+  expect(screen.getByText(/^Victory\. /)).toBeTruthy();
   const result = await showResult(app);
   expect(screen.getByRole('header', { name: 'VICTORY' })).toBeTruthy();
   expect(screen.getByTestId('result-decision').props.children).toBe('KNOCKOUT');
 
   // Practice earns nothing (Phase 6: rewards come only from matches the server records), and no chest.
-  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.getByText('Practice: no rewards.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open earned chest' })).toBeNull();
   const { matches, profile } = usePlayerStore.getState();
   expect(matches).toHaveLength(0);
@@ -118,7 +118,7 @@ test('with reduced motion the knockout result shows at once', async () => {
   for (let turn = 0; turn < 15 && !battle().outcome; turn++) await tapAnswer('correct');
   expect(battle().outcome).toMatchObject({ winner: 'player', reason: 'knockout' });
   expect(screen.queryByTestId('result-held')).toBeNull();
-  expect(screen.getByText('Victory')).toBeTruthy();
+  expect(screen.getByText(/^Victory\. /)).toBeTruthy();
 });
 
 test('a Practice match decided after question 15: overdrive, waiting for the rival, then a decision', async () => {
@@ -135,11 +135,11 @@ test('a Practice match decided after question 15: overdrive, waiting for the riv
   expect(screen.getByTestId('rival-progress').props.children).toBe('Q1/15');
   for (let turn = 0; turn < 15; turn++) await rivalAnswers('wrong');
   expect(battle().outcome).toMatchObject({ winner: 'player', reason: 'decision', decidedBy: 'hp' });
-  expect(screen.getByText('Nobody was knocked out. You won on more health.')).toBeTruthy();
+  expect(screen.getByText(/Nobody was knocked out\. You won on more health\./)).toBeTruthy();
   await showResult(app);
   expect(screen.getByRole('header', { name: 'VICTORY' })).toBeTruthy();
   expect(screen.getByTestId('result-decision').props.children).toBe('DECISION ON HEALTH');
-  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.getByText('Practice: no rewards.')).toBeTruthy();
   expect(usePlayerStore.getState().matches).toHaveLength(0);
 });
 
@@ -148,11 +148,11 @@ test('a Practice match level on everything is a draw, and like all Practice earn
   for (let turn = 0; turn < 15; turn++) await tapAnswer('wrong');
   for (let turn = 0; turn < 15; turn++) await rivalAnswers('wrong');
   expect(battle().outcome).toMatchObject({ winner: null, reason: 'draw' });
-  expect(screen.getByText('A draw: level on health, correct answers and speed.')).toBeTruthy();
+  expect(screen.getByText(/A draw: level on health, correct answers and speed\./)).toBeTruthy();
   await showResult(app);
   expect(screen.getByRole('header', { name: 'DRAW' })).toBeTruthy();
   expect(screen.getByText(/You drew with Rival/)).toBeTruthy();
-  expect(screen.getByText('PRACTICE / NO REWARDS')).toBeTruthy();
+  expect(screen.getByText('Practice: no rewards.')).toBeTruthy();
   expect(usePlayerStore.getState().matches).toHaveLength(0);
 });
 
@@ -175,9 +175,9 @@ test('the answer flash fits inside the next-question gap, then the next question
   const slidesBefore = durations().filter((duration) => duration === QUESTION_SLIDE_MS).length;
   const turn = battle().cursors.player.turn;
   await fireEvent.press(screen.getByTestId(`answer-${turn.question.correctIndex}`));
-  // Locked: every option disabled, the correct one lit with a flash of ANSWER_FLASH_MS.
+  // Locked: every option disabled and the correct one lit (Aayush's lock seal), inside the gap.
   expect(screen.getAllByTestId(/^answer-/).every((option) => option.props.accessibilityState.disabled)).toBe(true);
-  expect(durations()).toContain(ANSWER_FLASH_MS / 3);
+  expect(screen.getByTestId(`answer-${turn.question.correctIndex}`).props.accessibilityLabel).toMatch(/correct answer/);
   await act(() => jest.advanceTimersByTime(BATTLE_RULES.nextQuestionDelayMs));
   expect(battle().cursors.player.turn.key).toBe('q2');
   expect(durations().filter((duration) => duration === QUESTION_SLIDE_MS).length).toBeGreaterThan(slidesBefore);

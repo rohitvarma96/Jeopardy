@@ -10,6 +10,8 @@ export const CHEST_BREACH = {
   width: number; height: number; closedHeight: number; mouth: { x: number; y: number }; frontY: number;
 }>;
 export type BreachGeometry = (typeof CHEST_BREACH)[ChestFamily];
+const RUPTURE_MS = 1375;
+export const VAPOR_FLOW = { width: 168, height: 144, columns: 6, frames: 36, frameMs: 42, mouthY: .81 } as const;
 
 function ramp(time: number, from: number, to: number) {
   'worklet';
@@ -20,7 +22,7 @@ function ramp(time: number, from: number, to: number) {
 export function breachFrame(progress: number) {
   'worklet';
   const t = Math.max(0, Math.min(1, progress)) * CHEST_PRESENTATION_MS;
-  const release = ramp(t, 1250, 1500), clear = ramp(t, 2050, 2950);
+  const release = ramp(t, 1250, 1500);
   const motionTime = t >= 1000 && t < 1250 ? 1000 : t >= 1250 ? t - 250 : t;
   return {
     phase: t < 350 ? 'isolate' : t < 1000 ? 'pressure' : t < 1250 ? 'hold'
@@ -31,11 +33,7 @@ export function breachFrame(progress: number) {
     push: 1 + ramp(t, 0, 1000) * .08 * (1 - ramp(t, 1500, 2650)),
     seam: ramp(t, 150, 850) * (1 - release),
     shell: 1 - ramp(t, 0, 350) * (1 - release) * .5,
-    opened: t >= 1375,
-    release,
-    sheet: ramp(t, 1375, 1470) * (1 - ramp(t, 1850, 2400)),
-    vapor: ramp(t, 1375, 1675) * (1 - clear),
-    spread: ramp(t, 1450, 2500),
+    opened: t >= RUPTURE_MS,
     chest: 1 - ramp(t, 2150, 2630),
     reward: ramp(t, 2200, 2650),
     rewardLight: ramp(t, 2180, 2370) * (1 - ramp(t, 2500, 2820)),
@@ -63,35 +61,47 @@ export function containmentMouth(progress: number, width: number, height: number
   };
 }
 
-export function containmentCloud(progress: number, index: number, width: number, height: number,
-  geometry: BreachGeometry = CHEST_BREACH.field, fullStage = true) {
+export function containmentFlow(progress: number) {
   'worklet';
-  const f = breachFrame(progress), t = Math.max(0, Math.min(1, progress)) * CHEST_PRESENTATION_MS;
-  const mouth = containmentMouth(progress, width, height, geometry, fullStage);
-  const growth = ramp(t, 1375, index === 2 ? 1660 : 2200), side = index === 0 ? -1 : index === 1 ? 1 : 0;
-  const span = width * ((index === 2 ? .16 : .12) + growth * (index === 2 ? .32 : .65));
-  const tall = width * ((index === 2 ? .05 : .03) + growth * (index === 2 ? .66 : .53));
+  const age = Math.max(0, Math.min(1, progress)) * CHEST_PRESENTATION_MS - RUPTURE_MS;
+  const last = VAPOR_FLOW.frames - 1;
+  const frame = Math.max(0, Math.min(last, age / VAPOR_FLOW.frameMs));
+  const lower = Math.floor(frame);
+  const upper = Math.min(last, lower + 1);
   return {
-    x: mouth.x + side * width * (.035 + f.spread * .26),
-    y: mouth.y - tall * .41,
-    width: span, height: tall,
-    opacity: index === 2 ? f.sheet * .84 : f.vapor * (index === 0 ? .88 : .76),
+    lower,
+    upper,
+    mix: frame - lower,
+    opacity: age > 0 && frame < last ? 1 : 0,
   };
+}
+
+export function vaporProjection(progress: number, width: number, height: number, geometry: BreachGeometry, fullStage: boolean) {
+  'worklet';
+  const fit = breachLayout(width, height, geometry, fullStage);
+  const mouth = containmentMouth(progress, width, height, geometry, fullStage);
+  const span = geometry.width * fit.scale * 1.26;
+  const rise = span * .90;
+  return { left: mouth.x - span / 2, top: mouth.y - rise * VAPOR_FLOW.mouthY, span, rise };
 }
 
 export const CONTAINMENT_VAPOR_SHADER = `
 uniform shader vapor;
-uniform float startX;
-uniform float time;
-uniform float depth;
+uniform float2 cell;
+uniform float columns;
+uniform float lower;
+uniform float upper;
+uniform float blend;
+uniform float nearLayer;
+float2 tile(float index) {
+  return float2(mod(index, columns), floor(index / columns)) * cell;
+}
 half4 main(float2 p) {
-  float2 local = p - float2(startX, 0);
-  float2 drift = float2(
-    sin(local.y * .025 - time * 2.1) * 8.0 + sin(local.y * .067 + time) * 3.0,
-    cos(local.x * .018 + time * 1.7) * 5.0);
-  float2 q = local + drift;
-  if (q.x < 0 || q.x > 511 || q.y < 0 || q.y > 383) return half4(0);
-  half4 color = vapor.eval(q + float2(startX, 0));
-  float sideLight = .78 + .22 * sin(q.x * .01 + q.y * .014 - time * .8);
-  return half4(color.rgb * sideLight * depth, color.a);
+  float2 sampleAt = clamp(p, float2(.5), cell - .5);
+  half3 field = mix(vapor.eval(tile(lower) + sampleAt).rgb, vapor.eval(tile(upper) + sampleAt).rgb, half(blend));
+  half alpha = mix(field.r * .76, field.g * .91, half(nearLayer));
+  half3 cold = mix(half3(.14, .21, .29), half3(.28, .34, .41), half(nearLayer));
+  half3 light = mix(half3(.68, .78, .87), half3(.86, .91, .94), half(nearLayer));
+  half3 rgb = mix(cold, light, smoothstep(half(.12), half(.89), field.b));
+  return half4(rgb * alpha, alpha);
 }`;

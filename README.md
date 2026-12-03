@@ -2,6 +2,10 @@
 
 Current handoff: [done/pending status and resume log](docs/PROJECT_STATUS.md).
 
+The live app uses [Cutline](docs/MOTION_AND_INTERACTION_PLAN.md#cutline--live-design-system):
+editorial Brawler portraits, graphite controls and a paper question brief.
+The older HTML exhibition remains a design reference, not the current app.
+
 An offline trivia duel on Expo SDK 58, with six human fighters, articulated
 Skia combat, a grounded Relay stage and four physical reward chest designs.
 The existing battle engine, progression,
@@ -9,6 +13,10 @@ timers and navigation remain authoritative; animations never calculate damage.
 No backend is included. Native iOS and physical-device release acceptance remain
 open; historical results in the [platform audit](docs/PLATFORM_VERIFICATION.md)
 do not establish verification of the new renderer.
+
+For the animation stack, rendering logic, gameplay boundaries, browser workbench
+and main-branch integration notes, see the
+[animation developer guide](docs/ANIMATION_DEVELOPER_GUIDE.md).
 
 ## Requirements
 

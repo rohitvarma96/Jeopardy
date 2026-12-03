@@ -200,7 +200,7 @@ test('an answer locks in place: the correct option lights, nothing on screen say
   // No zoom: the arena keeps its size and the question stays, locking in place.
   expect(arenaHeight()).toBe(before);
   expect(screen.getByTestId('battle-question')).toBeTruthy();
-  expect(screen.getByTestId('question-clock').props.children).toBe('LOCKED');
+  expect(screen.getByTestId('question-clock').props.children).toBe('REVEAL');
   const correct = screen.getByTestId(`answer-${correctOption(waiting, 'player')}`);
   expect(correct.props.accessibilityLabel).toMatch(/correct answer/);
   // Your own pick stays a neutral "your pick" visually; only assistive tech hears "wrong".

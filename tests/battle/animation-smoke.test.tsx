@@ -96,6 +96,7 @@ test('own-pace play: answers lock, strikes land after their wind-up, the next qu
     </SafeAreaProvider>,
   );
   expect(repeat).toHaveBeenCalled();
+  const frame = screen.getByTestId('battle-arena-region').props.style;
 
   await fireEvent.press(screen.getByRole('button', { name: 'Extra Time booster, ready' }));
   expect(screen.getByText('Extra Time activated')).toBeTruthy();
@@ -111,11 +112,13 @@ test('own-pace play: answers lock, strikes land after their wind-up, the next qu
   // The engine resolved the answer and the hit at once; the bar drops when the strike makes contact.
   expect(answered.cursors.player.turn.status).toBe('final');
   expect(answered.fighters.opponent.hp).toBeLessThan(100);
-  expect(screen.getByTestId('question-clock').props.children).toBe('LOCKED');
+  expect(screen.getByTestId('question-clock').props.children).toBe('REVEAL');
   const firstHit = combatCues(selectBattleView(answered, Date.now()), useBattleStore.getState().arrivals)[0];
   expect(firstHit.contactMs).toBeGreaterThan(ATTACK_LEAD_MS);
   expect(opponentHealth()).toBe(100);
   expect(screen.getByTestId(`damage-${firstHit.key}`)).toBeTruthy();
+  // Aayush's redesign: the arena camera never shakes.
+  expect(StyleSheet.flatten(screen.getByTestId('battle-camera').props.style).transform).toBeUndefined();
 
   // The next question opens after the short delay, not after the animation, with a fresh 12 s.
   await act(() => jest.advanceTimersByTime(BATTLE_RULES.nextQuestionDelayMs));
@@ -131,6 +134,8 @@ test('own-pace play: answers lock, strikes land after their wind-up, the next qu
   if (!result.ok) throw new Error(result.error.message);
   await act(() => useBattleStore.setState({ battle: result.state, nowMs: Date.now() }));
   expect(screen.getByTestId('rival-progress').props.children).toBe('Q1/15');
+  // The arena keeps one size from question to question.
+  expect(screen.getByTestId('battle-arena-region').props.style).toEqual(frame);
 
   const lifecycle = subscribe.mock.calls.filter(([event]) => event === 'change').map(([, listener]) => listener);
   await act(() => lifecycle.forEach((listener) => listener('background')));

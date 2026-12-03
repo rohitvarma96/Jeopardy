@@ -1,0 +1,21 @@
+export const cutline = {
+  ink: '#0C0D0C',
+  panel: '#171917',
+  raised: '#222420',
+  rule: '#3A3D35',
+  edge: '#74786A',
+  white: '#F6F5ED',
+  paper: '#E8E7DE',
+  paperRule: '#B9BCAD',
+  muted: '#B5B8AA',
+  printMuted: '#4C5145',
+  lime: '#C4FF39',
+  red: '#FF4D59',
+  confirm: '#A0F0BE',
+  warning: '#FF9CA1',
+  /** Translucent chrome: alpha-blended fills + hairlines for glass panels that float over art. */
+  glass: 'rgba(23,25,23,0.58)',
+  glassStrong: 'rgba(10,11,10,0.82)',
+  glassRule: 'rgba(246,245,237,0.14)',
+  glassHighlight: 'rgba(246,245,237,0.05)',
+} as const;

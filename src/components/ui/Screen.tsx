@@ -47,7 +47,7 @@ export function Screen({
           {previewLabel ? <Badge label={previewLabel} tone="accent" /> : null}
           {headerAction}
         </View>
-        {!compact ? <AppText tone="secondary">{description}</AppText> : null}
+        {!compact && description ? <AppText tone="secondary">{description}</AppText> : null}
         <View testID="screen-content" style={styles.body}>
           {children}
           {pages ? <PageDeck key={scrollKey} pages={pages} /> : null}
@@ -73,8 +73,9 @@ const styles = StyleSheet.create({
     padding: spacing.medium, gap: spacing.small,
   },
   compact: { padding: spacing.small, gap: spacing.xsmall },
-  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.small },
-  headerTitle: { flexShrink: 1 },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.small,
+    borderBottomWidth: 1, borderColor: colors.border, paddingBottom: 8 },
+  headerTitle: { flexShrink: 1, gap: 3 },
   body: { flex: 1, minHeight: 0, gap: spacing.small },
   footer: { flexShrink: 0, gap: spacing.small },
   navigation: { flexDirection: 'row', gap: spacing.small, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: spacing.small },

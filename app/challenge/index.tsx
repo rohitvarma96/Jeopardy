@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SettingsButton, SettingsHeading, SettingsNotice } from '../../src/components/settings/SettingsParts';
 import { AppText } from '../../src/components/ui';
 import { PagedItems } from '../../src/components/ui/PagedItems';
-import { SceneAction, SceneTabs, SceneText, worldColors } from '../../src/components/world/SceneControls';
+import { SceneAction, SceneText, worldColors } from '../../src/components/world/SceneControls';
+import { SceneTabs } from '../../src/components/world/SceneTabs';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
 import { WorldOverlay } from '../../src/components/world/WorldOverlay';
 import { WorldScene } from '../../src/components/world/WorldScene';
@@ -76,7 +77,7 @@ export default function Challenge() {
 
   return <WorldScene title="Friend challenge" utilities={false}
     onBack={() => (router.canGoBack() ? router.back() : router.replace(routes.arena))} backLabel="Back">
-    <SceneTabs label="Challenge options" tabs={TABS} selected={tab} onSelect={(next) => { setTab(next); setProblem(null); }} />
+    <SceneTabs label="Challenge options" items={TABS} selected={tab} onSelect={(next) => { setTab(next); setProblem(null); }} />
     {!online ? <View style={styles.center}>
       <SceneText>Friend challenges need an internet connection. Practice still works offline.</SceneText>
     </View> : tab === 'code' ? <View style={styles.panel}>

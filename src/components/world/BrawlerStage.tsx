@@ -2,6 +2,7 @@ import { useState, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { FighterId } from '../../game/types/fighter';
+import { cutline } from '../../theme/cutline';
 import { FighterArt } from '../fighters/FighterArt';
 import { HomeRigPerformance } from './HomeRigPerformance';
 import { isHomeRigFighter } from './home-rig';
@@ -31,7 +32,6 @@ export function BrawlerStage({ fighterId, mirror = false, animated = false, inte
     const { width, height: measured } = event.nativeEvent.layout;
     if (width > 0 && measured > 0) setSize((current) => current.width === width && current.height === measured ? current : { width, height: measured });
   }}>
-    <View pointerEvents="none" style={styles.orbit} />
     <View pointerEvents="none" style={styles.floor} />
     {fighterId === 'shadow' && (interactive || deployment) && !mirror
       ? <NightbladePerformance width={size.width} height={size.height} allowed={animated} deployment={deployment} ref={ref} />
@@ -50,8 +50,8 @@ export function BrawlerStage({ fighterId, mirror = false, animated = false, inte
 }
 const styles = StyleSheet.create({
   stage: { flex: 1, minHeight: 0, minWidth: 0, alignItems: 'center', justifyContent: 'flex-end' },
-  orbit: { position: 'absolute', width: '86%', aspectRatio: 1, borderRadius: 500, top: '9%', borderWidth: 1, borderColor: '#FF287B70', backgroundColor: '#FF287B0A' },
-  floor: { position: 'absolute', bottom: 3, width: '72%', height: 12, borderRadius: 100, backgroundColor: '#050811BB', borderBottomWidth: 1, borderBottomColor: '#EEFA3660', transform: [{ scaleY: 0.6 }] },
+  floor: { position: 'absolute', bottom: 3, width: '66%', height: 8, borderRadius: 100, backgroundColor: '#0A0B0A34',
+    borderBottomWidth: 1, borderBottomColor: `${cutline.muted}43`, transform: [{ scaleY: 0.6 }] },
   mirror: { transform: [{ scaleX: -1 }] },
   presentation: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'flex-end' },
 });

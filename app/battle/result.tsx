@@ -21,19 +21,22 @@ import { practiceRecord, usePlayerStore } from '../../src/store/player-store';
  */
 export default function Result() {
   const router = useRouter();
-  const { matchId } = useLocalSearchParams<{ matchId?: string }>();
+  const { matchId, from } = useLocalSearchParams<{ matchId?: string; from?: string }>();
+  const archive = from === 'archive' && !!matchId;
   const battle = useBattleStore((state) => state.battle);
   const player = usePlayerStore();
   const [details, setDetails] = useState(false);
   const [rematchProblem, setRematchProblem] = useState<string | null>(null);
-  const practice = !matchId && battle?.outcome ? practiceRecord(battle, player.profile) : null;
+  // The Practice duel just played is shown but never saved; anything else comes from the server's history.
+  const practice = !archive && !matchId && battle?.outcome ? practiceRecord(battle, player.profile) : null;
   const record = practice ?? player.matches.find((match) => match.matchId === (matchId ?? player.matches[0]?.matchId));
   const won = record?.outcome.winner === 'player';
   const drew = record?.outcome.winner === null;
   const chest = record?.capsule && !record.capsule.opened ? record.capsule : null;
+  const backToArchive = () => { if (router.canGoBack()) router.back(); else router.replace(routes.career); };
   // A friendly match's Rematch challenges the same friend again (Phase 8); Practice starts a new duel.
   const rival = useOnlineMatchStore((state) => (record && state.snapshot?.matchId === record.matchId ? state.snapshot.rival : null));
-  const rematch = record?.mode === 'friendly' ? rival ? async () => {
+  const rematch = archive ? null : record?.mode === 'friendly' ? rival ? async () => {
     setRematchProblem(null);
     try {
       const { challenge } = await createChallenge(rival.userId);
@@ -45,8 +48,8 @@ export default function Result() {
   } : null : playAgain;
   return <WorldScene title={record ? won ? 'Victory' : drew ? 'Draw' : 'Defeat' : 'Results'} utilities={false}
     entrance={false}
-    onBack={leaveBattle} backLabel="Leave results" footer={record ? <View style={styles.actions}>
-      <SceneAction label={chest ? 'Open' : 'Home'}
+    onBack={archive ? backToArchive : leaveBattle} backLabel={archive ? 'Back to duel archive' : 'Leave results'} footer={record ? <View style={styles.actions}>
+      <SceneAction label={chest ? 'Open chest' : 'Arena'}
         accessibilityLabel={chest ? 'Open earned chest' : 'Arena home'} icon={chest ? 'vault' : 'arena'}
         style={styles.primary} onPress={() => chest
           ? router.push({ pathname: routes.rewards, params: { matchId: record.matchId } }) : leaveBattle()} />
@@ -54,8 +57,8 @@ export default function Result() {
       <SigilButton icon="career" label="Inspect match record" onPress={() => setDetails(true)} />
     </View> : undefined}>
     {!record ? <View style={styles.recovery}>
-      <SceneText>{matchId ? 'The requested match was not found.' : 'No result yet. Finish a duel first.'}</SceneText>
-      <SceneAction label="Arena home" icon="arena" onPress={leaveBattle} />
+      <SceneText>{matchId ? 'The requested match was not found.' : 'No results yet. Finish a duel first.'}</SceneText>
+      <SceneAction label={archive ? 'Duel archive' : 'Arena home'} icon={archive ? 'career' : 'arena'} onPress={archive ? backToArchive : leaveBattle} />
     </View> : <ResultTableau key={record.matchId} record={record}
       fresh={Boolean(practice)}
       account={!practice && player.matches[0]?.matchId === record.matchId && player.profile.level === record.levelAfter ? player.profile : undefined} />}
@@ -72,8 +75,6 @@ export default function Result() {
         { label: 'Attacks blocked', value: record.fighters.player.stats.attacksBlocked },
       ]} keyExtractor={(item) => item.label} label="Match details" itemHeight={52}
         renderItem={(item) => <SceneText>{item.label}: {item.value}</SceneText>} />
-      <SceneText muted>{practice ? 'Damage is the score. Practice earns no rewards.'
-        : 'Damage is the score, not XP or remaining HP. Rewards are saved exactly once.'}</SceneText>
     </WorldOverlay> : null}
   </WorldScene>;
 }

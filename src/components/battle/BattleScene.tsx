@@ -14,15 +14,13 @@ import { impactWords, transitionFeedback, type CombatCue } from './combatFeedbac
 import { battlePresentation, type CombatPresentation } from './combatPresentation';
 import type { EventArrivals } from './combatQueue';
 import { FeedbackPulse } from './FeedbackPulse';
-import { FinisherCallout, ImpactWord } from './ImpactWord';
-import { SIGNATURE_NAMES, type MoveKind } from './moves';
-
-/** How hard the arena shakes when each move lands, and for how long. */
-const SHAKE: Record<MoveKind, number> = { punch: 2, kick: 3, signature: 3.5, finisher: 4.5 };
-const SHAKE_MS = 220;
+import { ImpactWord } from './ImpactWord';
+import { KnockoutTakeover } from './KnockoutTakeover';
+import { SIGNATURE_NAMES } from './moves';
 
 type SceneProps = {
   view: BattleView; motionEnabled: boolean; motionReady?: boolean; outcomeOnly?: boolean; fill?: boolean;
+  openBackdrop?: boolean;
   presentation?: CombatPresentation;
   /** When each event reached this device; the arena queues strikes from them. Omitted: all at once. */
   arrivals?: EventArrivals;
@@ -30,7 +28,7 @@ type SceneProps = {
   inspection?: CombatInspection & { clock: CombatClock };
 };
 
-export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOnly = false, fill = false, presentation: study, arrivals, replayKey = 0, inspection }: SceneProps) {
+export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOnly = false, fill = false, openBackdrop = false, presentation: study, arrivals, replayKey = 0, inspection }: SceneProps) {
   const window = useWindowDimensions();
   const [width, setWidth] = useState(window.width - spacing.large * 2);
   const [measuredHeight, setMeasuredHeight] = useState(80);
@@ -47,20 +45,6 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
   const { cues } = presentation;
   const scheduledWords = impactWords(cues, Boolean(study));
   const words = motionEnabled ? scheduledWords : scheduledWords.slice(-1);
-  const shake = useAnimatedStyle(() => {
-    let x = 0, y = 0;
-    if (motionEnabled && (inspection?.effects ?? true)) {
-      for (const cue of cues) {
-        const time = elapsed.value - cue.contactMs;
-        if (time >= 0 && time < SHAKE_MS && (cue.damage > 0 || cue.blocked)) {
-          const strength = cue.blocked ? 1.2 : SHAKE[cue.finishing ? 'finisher' : cue.move];
-          x += Math.sin(time * 0.13) * strength * (1 - time / SHAKE_MS);
-          y += Math.cos(time * 0.17) * strength * 0.45 * (1 - time / SHAKE_MS);
-        }
-      }
-    }
-    return { transform: [{ translateX: x }, { translateY: y }] };
-  });
 
   return (
     <View testID="battle-scene" pointerEvents="none"
@@ -69,13 +53,13 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
         if (measured.width > 0) setWidth(measured.width);
         if (fill && measured.height > 0) setMeasuredHeight(measured.height);
       }}
-      style={[styles.scene, fill ? styles.fill : { height }]}>
-      {(inspection?.backdrop ?? true) ? <Image source={battleAssets.arena.source}
+      style={[styles.scene, fill ? styles.fill : { height }, openBackdrop && styles.openBackdrop]}>
+      {!openBackdrop && (inspection?.backdrop ?? true) ? <Image source={battleAssets.arena.source}
         resizeMode={width / height > battleAssets.arena.width / battleAssets.arena.height ? 'contain' : 'cover'}
         style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]} accessible={false} /> : null}
-      <Animated.View style={[StyleSheet.absoluteFill, shake]}>
+      <View testID="battle-camera" style={StyleSheet.absoluteFill}>
         <CombatStage presentation={presentation} geometry={geometry} clock={clock} motionEnabled={motionEnabled} inspection={inspection} />
-      </Animated.View>
+      </View>
       {SIDES.map((side) => <View key={side} testID={`fighter-${side}`} accessible accessibilityRole="image"
         accessibilityLabel={`${getFighter(presentation.fighters[side]).name} artwork`}
         accessibilityHint={presentation.defeats[side] === undefined ? undefined : 'Defeated Brawler. Its silhouette disappears from the arena.'}
@@ -84,7 +68,7 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
           left: actorPosition(side, geometry).x - fighterHeight / 3,
           bottom: height < 120 ? 5 : 14,
         }} />)}
-      {(inspection?.lettering ?? true) && !study && !cues.some(cue => cue.finishing) && (!fill || height >= 110) ? <View style={styles.transition}>
+      {(inspection?.lettering ?? true) && !openBackdrop && !study && !cues.some(cue => cue.finishing) && (!fill || height >= 110) ? <View style={styles.transition}>
         <FeedbackPulse eventKey={transition.key} motionEnabled={motionEnabled} elapsed={inspection?.clock.elapsed}>
           <AppText testID={transition.overdrive ? 'overdrive-banner' : 'arena-banner'} variant="caption" maxFontSizeMultiplier={1.3}
             style={[styles.sceneLabel, view.outcome?.winner === 'player' && styles.winningLabel,
@@ -92,14 +76,15 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
         </FeedbackPulse>
       </View> : null}
       {(inspection?.lettering ?? true) && !study ? cues.map((cue) => <DamageLabel key={cue.key} cue={cue} clock={clock} geometry={geometry} motionEnabled={motionEnabled} />) : null}
-      {(inspection?.lettering ?? true) ? cues.filter((cue) => cue.move === 'finisher').map((cue) => <FinisherCallout key={`callout-${cue.key}`}
-        cue={cue} elapsed={elapsed} motionEnabled={motionEnabled} height={height} width={width} top={Math.max(4, height * .06)}
-        name={SIGNATURE_NAMES[presentation.fighters[cue.attacker]]} />) : null}
       {(inspection?.lettering ?? true) ? words.map((cue, index) => <ImpactWord key={`word-${cue.key}`} cue={cue} elapsed={elapsed}
         height={height} width={width} top={Math.max(4, actorPosition('player', geometry).ground - fighterHeight * .5)}
         name={SIGNATURE_NAMES[presentation.fighters[cue.attacker]]}
         motionEnabled={motionEnabled} study={Boolean(study)} untilMs={words[index + 1]?.contactMs} />) : null}
-      {(inspection?.lettering ?? true) && !outcomeOnly && !study ? SIDES.map((side) => (
+      {(inspection?.lettering ?? true) ? words.filter((cue) => cue.finishing).map((cue) => (
+        <KnockoutTakeover key={`ko-${cue.key}`} cue={cue} elapsed={elapsed}
+          winner={view.outcome?.winner === 'player'} motionEnabled={motionEnabled} />
+      )) : null}
+      {(inspection?.lettering ?? true) && !openBackdrop && !outcomeOnly && !study ? SIDES.map((side) => (
         <FighterFeedback key={side} view={view} side={side} motionEnabled={motionEnabled} elapsed={inspection?.clock.elapsed} />
       )) : null}
     </View>
@@ -152,6 +137,7 @@ function FighterFeedback({ view, side, motionEnabled, elapsed }: { view: BattleV
 
 const styles = StyleSheet.create({
   scene: { borderRadius: radii.large, overflow: 'hidden', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
+  openBackdrop: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
   fill: { flex: 1 },
   transition: { position: 'absolute', top: 7, maxWidth: '94%', alignSelf: 'center' },
   sceneLabel: { color: '#E8D3A5', backgroundColor: '#101422DD', paddingHorizontal: 10, paddingVertical: 3, borderRadius: radii.full, fontSize: 10, letterSpacing: 0.6 },

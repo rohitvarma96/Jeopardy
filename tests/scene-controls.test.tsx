@@ -4,19 +4,20 @@ import { StyleSheet } from 'react-native';
 
 import { SceneAction, worldColors, type SceneActionVariant } from '../src/components/world/SceneControls';
 import { volt } from '../src/theme';
+import { cutline } from '../src/theme/cutline';
 
 test.each<{ variant: SceneActionVariant; color: string }>([
-  { variant: 'signal', color: volt.color.red },
-  { variant: 'primary', color: volt.color.acid },
-  { variant: 'outline', color: '#718092' },
-])('$variant actions use the Relay plate, inset keyline and transparent corner cuts', async ({ variant, color }) => {
+  { variant: 'signal', color: cutline.red },
+  { variant: 'primary', color: cutline.lime },
+  { variant: 'outline', color: cutline.edge },
+])('$variant actions keep the cut-corner silhouette and a single registration mark', async ({ variant, color }) => {
   await render(<SceneAction label="Action" variant={variant} onPress={jest.fn<() => void>()} />);
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-fill', { includeHiddenElements: true }).props.style))
     .toMatchObject({ backgroundColor: color, left: 12, right: 12 });
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-top-cut', { includeHiddenElements: true }).props.style))
     .toMatchObject({ borderLeftWidth: 12, borderBottomWidth: 12, borderLeftColor: 'transparent' });
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-keyline').props.style))
-    .toMatchObject({ top: 6, bottom: 6, left: 6, right: 6, borderWidth: 1 });
+    .toMatchObject({ top: 7, right: 13, height: 2 });
   expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Action' }).props.style))
     .toMatchObject({ minWidth: 48, minHeight: variant === 'signal' ? 72 : 64 });
   expect(JSON.stringify(screen.toJSON())).not.toContain('Canvas');
@@ -28,7 +29,7 @@ test('short command text preserves explicit confirmation semantics and the origi
   expect(screen.getByText('PICK')).toBeTruthy();
   expect(screen.queryByText('CONFIRM PICK')).toBeNull();
   expect(StyleSheet.flatten(screen.getByText('PICK').props.style))
-    .toMatchObject({ fontFamily: volt.font.display, color: volt.color.ink, fontSize: 30, textAlign: 'center' });
+    .toMatchObject({ fontFamily: volt.font.display, color: cutline.ink, fontSize: 30, textAlign: 'center' });
   await fireEvent.press(screen.getByRole('button', { name: 'Confirm pick' }));
   expect(onPress).toHaveBeenCalledTimes(1);
 });
@@ -55,10 +56,10 @@ test('keyboard focus outlines the actual command plate and clears on blur', asyn
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-fill', { includeHiddenElements: true }).props.style))
     .toMatchObject({ backgroundColor: worldColors.paper });
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-keyline').props.style))
-    .toMatchObject({ borderColor: worldColors.paper });
+    .toMatchObject({ backgroundColor: worldColors.paper });
   await fireEvent(button, 'blur');
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-fill', { includeHiddenElements: true }).props.style))
-    .toMatchObject({ backgroundColor: volt.color.red });
+    .toMatchObject({ backgroundColor: cutline.red });
 });
 
 test('a disabled phase transition cannot leave a stale focus outline on the next command', async () => {
@@ -68,7 +69,7 @@ test('a disabled phase transition cannot leave a stale focus outline on the next
   await app.rerender(<SceneAction label="Pick" variant="signal" disabled onPress={onPress} />);
   await app.rerender(<SceneAction label="Pick" variant="signal" onPress={onPress} />);
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-fill', { includeHiddenElements: true }).props.style))
-    .toMatchObject({ backgroundColor: volt.color.red });
+    .toMatchObject({ backgroundColor: cutline.red });
   expect(StyleSheet.flatten(screen.getByTestId('scene-action-keyline').props.style))
-    .toMatchObject({ borderColor: '#15151F80' });
+    .toMatchObject({ backgroundColor: '#171A1059' });
 });

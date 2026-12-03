@@ -1,136 +1,148 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { PlayerAvatar } from '../src/components/player/PlayerAvatar';
+import { PlayerDataNotice } from '../src/components/player/PlayerDataNotice';
 import { AccountPanel } from '../src/components/settings/AccountPanel';
-import { SettingsHeading, SettingsNotice, ToggleRow } from '../src/components/settings/SettingsParts';
-import { AppText } from '../src/components/ui';
-import { SceneAction, SceneTabs, SceneText, worldColors } from '../src/components/world/SceneControls';
-import { WorldScene } from '../src/components/world/WorldScene';
+import { AppText, Button, IconSlot, LoadingState, Screen, SelectableCard } from '../src/components/ui';
+import { PagedItems } from '../src/components/ui/PagedItems';
+import { SceneTabs } from '../src/components/world/SceneTabs';
 import { normalizeUsername, PLAYER_AVATARS, usernameError } from '../src/data/player';
 import type { AvatarId, PlayerSettings } from '../src/game/types/player';
 import { routes } from '../src/navigation/routes';
 import { usePlayerStore } from '../src/store/player-store';
-import { volt } from '../src/theme';
+import { layout, spacing, typography, volt } from '../src/theme';
+import { cutline } from '../src/theme/cutline';
 
-type SettingsTab = 'profile' | 'account' | 'preferences';
-const TABS = [
-  { id: 'profile', label: 'Profile' },
-  { id: 'account', label: 'Account' },
+const sections = [
+  { id: 'identity', label: 'Name' }, { id: 'avatar', label: 'Avatar' }, { id: 'account', label: 'Account' },
   { id: 'preferences', label: 'Preferences' },
 ] as const;
-
-const PREFERENCES = [
-  { key: 'reducedMotion', label: 'Reduce motion', description: "Calmer battles: less shaking and flashing. If your phone's own Reduce Motion is on, the game always follows it." },
-  { key: 'soundEnabled', label: 'Sound effects', description: 'For sounds still to come. The game is silent for now.' },
+const preferences = [
+  { key: 'soundEnabled', label: 'Sound effects', description: 'Saved for future audio. Duels are currently silent.' },
+  { key: 'reducedMotion', label: 'Reduce motion', description: 'Limit animations. Your device setting always applies.' },
 ] as const;
 
-/**
- * Settings: three tabs under one title, each a single fixed screen. Profile (name and avatar, saved
- * to the account with one button), Account (sign-in, tester tools, deletion) and Preferences (saved
- * at once, on this phone only). Unsaved profile edits survive switching tabs.
- */
 export default function Settings() {
-  const router = useRouter();
   const player = usePlayerStore();
-  const [tab, setTab] = useState<SettingsTab>('profile');
+  const [section, setSection] = useState<typeof sections[number]['id']>('identity');
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftAvatar, setDraftAvatar] = useState<AvatarId | null>(null);
-  const [busy, setBusy] = useState<'profile' | 'preference' | null>(null);
-  const [notice, setNotice] = useState<{ tab: SettingsTab; text: string } | null>(null);
+  const [busy, setBusy] = useState<'identity' | 'preference' | null>(null);
+  const [notice, setNotice] = useState('');
+  const [nameFocused, setNameFocused] = useState(false);
   const username = draftName ?? player.profile.username;
   const avatarId = draftAvatar ?? player.avatarId;
   const problem = usernameError(username);
   const changed = normalizeUsername(username) !== player.profile.username || avatarId !== player.avatarId;
-  const leave = () => router.canGoBack() ? router.back() : router.replace(routes.arena);
-
-  const saveProfile = async () => {
-    setBusy('profile');
-    setNotice(null);
-    try {
-      if (await player.saveIdentity(username, avatarId)) {
-        setDraftName(null);
-        setDraftAvatar(null);
-        setNotice({ tab: 'profile', text: 'Profile saved.' });
-      }
-    } finally { setBusy(null); }
-  };
-  const togglePreference = async (key: keyof PlayerSettings) => {
+  const savePreference = async (key: keyof PlayerSettings) => {
     setBusy('preference');
-    setNotice(null);
+    setNotice('');
     try {
-      if (await player.saveSettings({ ...player.settings, [key]: !player.settings[key] })) setNotice({ tab: 'preferences', text: 'Preference saved.' });
+      if (await player.saveSettings({ ...player.settings, [key]: !player.settings[key] })) setNotice('Preference saved.');
     } finally { setBusy(null); }
   };
 
-  return <WorldScene title="Settings" utilities={false} onBack={leave} backLabel="Back"
-    footer={tab === 'profile' && player.status === 'ready' ? <SceneAction label="Save profile" icon="equip"
-      disabled={!changed || problem !== null || busy !== null} loading={busy === 'profile'} onPress={saveProfile} /> : null}>
-    <SceneTabs label="Settings sections" tabs={TABS} selected={tab} onSelect={(next) => { setTab(next); setNotice(null); }} />
-    <View testID={`settings-${tab}`} style={styles.panel}>
-      {tab === 'profile' ? <>
-        <View style={styles.identity}>
-          <PlayerAvatar username={username} avatarId={avatarId} appearance="volt" />
-          <View style={styles.identityCopy}>
-            <AppText numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.name}>{normalizeUsername(username) || 'Your name'}</AppText>
-            <SceneText muted>{changed ? 'Not saved yet' : 'How opponents see you'}</SceneText>
+  return (
+    <Screen
+      title="Settings"
+      description="Your name and avatar save to your account. Preferences stay on this phone."
+      backHref={routes.career}
+      previewLabel={null}
+      footer={player.status === 'ready' && (section === 'identity' || section === 'avatar') ? <Button label="Save identity" loading={busy === 'identity'} disabled={!changed || problem !== null || busy !== null} onPress={async () => {
+        setBusy('identity');
+        setNotice('');
+        try {
+          if (await player.saveIdentity(username, avatarId)) {
+            setDraftName(null); setDraftAvatar(null); setNotice('Identity saved.');
+          }
+        } finally { setBusy(null); }
+      }} /> : null}
+    >
+      <PlayerDataNotice />
+      {player.status === 'ready' ? <>
+        <SceneTabs label="Settings sections" items={sections} selected={section} onSelect={setSection} />
+        {section === 'identity' ? <View style={styles.page}>
+          <View style={styles.identity}>
+            <PlayerAvatar username={username} avatarId={avatarId} />
+            <AppText variant="heading" style={styles.preview} numberOfLines={2}>{username.trim() || 'Player'}</AppText>
           </View>
-        </View>
+          <AppText variant="label" nativeID="player-name-label">Player name</AppText>
+          <TextInput
+            accessibilityLabel="Player name"
+            accessibilityHint="Between 2 and 24 characters. Use Save identity to apply changes."
+            value={username}
+            onChangeText={(value) => { setDraftName(value); setNotice(''); }}
+            onFocus={() => setNameFocused(true)} onBlur={() => setNameFocused(false)}
+            editable={busy === null}
+            maxLength={24}
+            autoCorrect={false}
+            autoCapitalize="words"
+            returnKeyType="done"
+            selectionColor={cutline.lime}
+            style={[styles.input, nameFocused && styles.inputFocus]}
+          />
+          {problem ? <AppText accessibilityRole="alert" style={styles.error}>{problem}</AppText> : null}
+        </View> : section === 'avatar'
+          ? <PagedItems items={PLAYER_AVATARS} keyExtractor={(item) => item.id} label="Avatars" columns={2} itemHeight={89}
+            renderItem={(avatar) => (
+              <SelectableCard label={`${avatar.label} avatar`} selected={avatar.id === avatarId}
+                disabled={busy !== null} onPress={() => { setDraftAvatar(avatar.id); setNotice(''); }} style={styles.avatarChoice}>
+                <IconSlot name={avatar.icon} size="small" />
+                <AppText variant="label">{avatar.label}</AppText>
+              </SelectableCard>
+            )} />
+          : section === 'account' ? <View style={styles.page}><AccountPanel /></View>
+          : <View style={styles.page}>
+            {preferences.map(item => <Preference key={item.key} label={item.label} description={item.description}
+              value={player.settings[item.key]} disabled={busy !== null} onPress={() => void savePreference(item.key)} />)}
+            {busy === 'preference' ? <LoadingState label="Saving preference..." /> : null}
+          </View>}
+      </> : null}
+      {notice ? <AppText accessibilityLiveRegion="polite">{notice}</AppText> : null}
+    </Screen>
+  );
+}
 
-        <View style={styles.group}>
-          <SettingsHeading nativeID="player-name-label">Player name</SettingsHeading>
-          <TextInput accessibilityLabel="Player name" accessibilityHint="Between 2 and 24 characters. Use Save profile to apply changes."
-            value={username} onChangeText={(value) => { setDraftName(value); setNotice(null); }}
-            editable={busy === null} maxLength={24} autoCorrect={false} autoCapitalize="words" returnKeyType="done"
-            selectionColor={worldColors.acid} style={styles.input} />
-          {problem ? <SettingsNotice problem>{problem}</SettingsNotice> : <SceneText muted style={styles.hint}>2 to 24 characters</SceneText>}
-        </View>
-
-        <View style={styles.group}>
-          <SettingsHeading>Avatar</SettingsHeading>
-          <View accessibilityRole="radiogroup" accessibilityLabel="Avatars" style={styles.avatars}>
-            {PLAYER_AVATARS.map((avatar) => {
-              const selected = avatar.id === avatarId;
-              return <Pressable key={avatar.id} accessibilityRole="radio" accessibilityLabel={`${avatar.label} avatar`}
-                accessibilityState={{ checked: selected, disabled: busy !== null }} disabled={busy !== null}
-                onPress={() => { setDraftAvatar(avatar.id); setNotice(null); }}
-                style={({ pressed }) => [styles.avatar, selected && styles.avatarSelected, pressed && styles.pressed]}>
-                <Ionicons name={avatar.icon} size={26} color={selected ? worldColors.ink : worldColors.acid} />
-                <AppText allowFontScaling={false} style={[styles.avatarLabel, selected && styles.avatarLabelSelected]}>{avatar.label.toUpperCase()}</AppText>
-              </Pressable>;
-            })}
-          </View>
-        </View>
-      </> : tab === 'account' ? <AccountPanel /> : <>
-        {PREFERENCES.map((item) => <ToggleRow key={item.key} label={item.label} description={item.description}
-          value={player.settings[item.key]} disabled={busy !== null} onPress={() => void togglePreference(item.key)} />)}
-        <SceneText muted style={styles.hint}>Preferences save straight away and stay on this phone.</SceneText>
-      </>}
-      {notice?.tab === tab ? <SettingsNotice>{notice.text}</SettingsNotice> : null}
-    </View>
-  </WorldScene>;
+function Preference({ label, description, value, disabled, onPress }: {
+  label: string; description: string; value: boolean; disabled: boolean; onPress: () => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityHint={description}
+      aria-checked={value} accessibilityState={{ checked: value, disabled }} disabled={disabled} onPress={onPress}
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      style={({ pressed }) => [styles.preference, pressed && !disabled && styles.pressed, focused && styles.preferenceFocus]}>
+      <View style={styles.preferenceText}>
+        <AppText variant="label">{label}</AppText>
+        <AppText variant="caption" tone="secondary">{description}</AppText>
+      </View>
+      <View style={[styles.toggle, value && styles.toggleOn]} pointerEvents="none" aria-hidden>
+        <View style={[styles.thumb, value && styles.thumbOn]} />
+      </View>
+    </Pressable>
+  );
 }
 
 const styles = StyleSheet.create({
-  panel: { flex: 1, minHeight: 0, gap: 18 },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  identityCopy: { flex: 1, minWidth: 0 },
-  name: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 30, lineHeight: 33 },
-  group: { gap: 8 },
   input: {
-    minHeight: 52, paddingHorizontal: 14, color: worldColors.paper, fontSize: 17,
-    backgroundColor: '#10131AEE', borderWidth: 1, borderColor: '#677183', borderLeftWidth: 3, borderLeftColor: worldColors.pink,
+    minHeight: layout.touchTarget, color: cutline.white, backgroundColor: cutline.panel,
+    borderColor: cutline.edge, borderWidth: 1,
+    padding: spacing.small, fontSize: typography.body,
   },
-  hint: { fontSize: 12, lineHeight: 17 },
-  avatars: { flexDirection: 'row', gap: 8 },
-  avatar: {
-    flex: 1, minHeight: 76, alignItems: 'center', justifyContent: 'center', gap: 6,
-    backgroundColor: '#10131ADD', borderWidth: 1, borderColor: '#677183',
-  },
-  avatarSelected: { backgroundColor: worldColors.acid, borderColor: worldColors.acid },
-  avatarLabel: { color: worldColors.paper, fontFamily: volt.font.technical, fontSize: 9, letterSpacing: 0.5 },
-  avatarLabelSelected: { color: worldColors.ink },
-  pressed: { transform: [{ translateY: 2 }], opacity: 0.85 },
+  inputFocus: { borderColor: cutline.lime },
+  error: { color: cutline.warning },
+  avatarChoice: { minWidth: 0, padding: 6, gap: 3 },
+  page: { flex: 1, minHeight: 0, gap: spacing.small },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: spacing.small, backgroundColor: cutline.panel, padding: 8 },
+  preview: { color: cutline.white, fontFamily: volt.font.display, flex: 1, minWidth: 0 },
+  preference: { minHeight: layout.touchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.small,
+    padding: 7, borderWidth: 1, borderColor: cutline.rule, backgroundColor: cutline.panel },
+  preferenceText: { flex: 1, minWidth: 0, gap: spacing.xsmall },
+  preferenceFocus: { borderColor: cutline.white },
+  pressed: { backgroundColor: cutline.raised },
+  toggle: { width: 40, height: 23, borderWidth: 1, borderColor: cutline.edge, padding: 3, justifyContent: 'center' },
+  toggleOn: { borderColor: cutline.lime, backgroundColor: cutline.lime },
+  thumb: { width: 14, height: 14, backgroundColor: cutline.muted },
+  thumbOn: { alignSelf: 'flex-end', backgroundColor: cutline.ink },
 });

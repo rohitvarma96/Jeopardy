@@ -14,10 +14,10 @@ afterEach(() => { jest.restoreAllMocks(); });
 
 const callbacks = { onOpen: jest.fn<() => void>(), onBack: jest.fn<() => void>(), onRevealComplete: jest.fn<() => void>() };
 
-test.each(CHEST_FAMILIES)('%s uses the exact closed/open paintings and section 06 composition', async family => {
+test.each(CHEST_FAMILIES)('%s keeps the exact closed/open paintings and cavity placement', async family => {
   const app = await render(<ChestRitual family={family} opened={false} opening={false} {...callbacks} />);
-  expect(screen.getByText('UNLOCK\nTHE LATCH.')).toBeTruthy();
-  expect(screen.getByText('TAP THE CHEST LATCH')).toBeTruthy();
+  expect(screen.getByRole('header', { name: CHESTS[family].name })).toBeTruthy();
+  expect(screen.getByText('Tap the chest to open')).toBeTruthy();
   expect(StyleSheet.flatten(screen.getByTestId('ritual-heading').props.style)).toMatchObject({ top: '16%' });
   expect(StyleSheet.flatten(screen.getByTestId('ritual-chest').props.style))
     .toMatchObject({ top: '35%', left: '8%', width: '84%', height: '36%' });
@@ -28,7 +28,7 @@ test.each(CHEST_FAMILIES)('%s uses the exact closed/open paintings and section 0
   expect(StyleSheet.flatten(closed.props.style)).toMatchObject({ opacity: 1 });
   expect(StyleSheet.flatten(open.props.style)).toMatchObject({ opacity: 0 });
   await app.rerender(<ChestRitual family={family} opened opening {...callbacks} />);
-  expect(screen.getByText('REWARD SECURED / CONTAINMENT ACTIVE')).toBeTruthy();
+  expect(screen.getByText('Opening chest…')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Chest discovery pending', disabled: true })).toBeTruthy();
   expect(StyleSheet.flatten(screen.getByTestId('chest-open-painting', { includeHiddenElements: true }).props.style))
     .toMatchObject({ opacity: 0 });
@@ -46,7 +46,7 @@ test('settled discovery uses the unaltered full-body painting without replaying 
   expect(StyleSheet.flatten(screen.getByTestId('ritual-brawler-frame').props.style))
     .toMatchObject({ top: '15%', left: '12%', width: '76%', height: '75%' });
   expect(StyleSheet.flatten(art.props.style).filter).toBeUndefined();
-  expect(screen.getByText('RARE / SWIFT STRIKE')).toBeTruthy();
+  expect(screen.getByText('Rare · Swift Strike')).toBeTruthy();
   expect(timing).not.toHaveBeenCalled();
 });
 
@@ -55,8 +55,8 @@ test('duplicate retains the actual faded grayscale Brawler and exact saved shard
     discovery={{ item: getCollectible('fighter:shadow'), duplicate: true, shards: 15 }} />);
   expect(screen.getByTestId('ritual-brawler').props.source).toBe(duplicateBrawlers.shadow);
   expect(StyleSheet.flatten(screen.getByTestId('ritual-brawler').props.style)).toMatchObject({ opacity: .24 });
-  expect(screen.getByText('DUPLICATE BRAWLER')).toBeTruthy();
-  expect(screen.getByText('+15 SHARDS')).toBeTruthy();
+  expect(screen.getByText('Already owned')).toBeTruthy();
+  expect(screen.getByText('+15 shards')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Equip' })).toBeNull();
 });
 

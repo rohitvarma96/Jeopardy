@@ -142,7 +142,7 @@ test('app reduction and mode inspection stop decorative Arena work; other Brawle
   expect(screen.getByTestId('arena-living-canvas')).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: 'Choose game mode' }));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'AI Duel selected' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByTestId('arena-living-canvas')).toBeTruthy();
   await act(() => usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: true } })));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();

@@ -154,7 +154,7 @@ describe('friendly results (Phase 8)', () => {
     useOnlineMatchStore.setState({ matchId: 'match-7', snapshot: { matchId: 'match-7', rival: card } as SeatSnapshot });
     mockParams.matchId = 'match-7';
     await render(<Result />);
-    expect(screen.getByText(/Friendly match \/ \+\d+ XP/)).toBeTruthy();
+    expect(screen.getByText(/Friendly match · \+\d+ XP/)).toBeTruthy();
     await act(async () => { await fireEvent.press(screen.getByRole('button', { name: 'Rematch' })); });
     expect(api.challenges.at(-1)).toMatchObject({ toUserId: 'user-grace' });
     expect(mockRouter.replace).toHaveBeenLastCalledWith({ pathname: routes.onlineMatch, params: { matchId: 'match-1' } });

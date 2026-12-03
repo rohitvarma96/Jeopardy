@@ -1,5 +1,146 @@
 # Brain Brawlers / Motion and interaction plan
 
+Open the [Relay Response exhibition](INTERACTION_DESIGN_BOARD.html) to try the
+proposed UI in the Arena, Hangar, Armory, duel, and Vault. The companion
+[control specification](INTERACTION_CONTROL_SPEC.html#map) covers the full
+component inventory and before/during/after states. The exhibition's poster
+layout and sample match remain separate from the game.
+
+**Adopted in the existing game:** command faceplates travel inside their
+unchanged targets, utility glyphs respond by function, the original dock seats
+the selected notch, and a brief edge cue replaces motion of the entire scene.
+Real draft commits stamp the crests; real saves trigger the equip seal or
+socket clamps. Battle locks and power cues remain local to their control, and a
+chest press does not change the reveal, its painting, or its save gate. Arena
+still shows the equipped live Brawler on the original stage. Reduced motion
+keeps the states and labels but removes their travel.
+
+### Cutline / live design system
+
+The current app takes the references in three directions: the restraint of
+black-and-white technical drawings, one high-energy lime control accent, and
+the editorial scale and negative space of performance-car imagery. No
+reference assets or logos are part of the game. Original Brawler, power and
+chest art still provide the identity. Lime means selected or actionable,
+red marks the duel or a warning, and confirmed results pair color with a
+check, lock, cut or explicit label.
+
+| Surface | Cutline redesign |
+| --- | --- |
+| Shell, nav, commands, overlays | Quiet graphite chrome, chalk focus, clear page labels and one corner cut. The five angled keys retain the route-driven charge handoff and original tap bounds. |
+| Arena and Brawlers | Red live portrait in Arena; paper editorial roster with clear owned/equipped/locked markers. Settings and power shortcuts stay reachable. |
+| Armory and Vault | Flat equipment bays with an actual device preview; a paper chest exhibit and distinct earned/practice states. Preserve fitting, inspection and exact rewards. |
+| Career and Settings | Paper identity sheet, compact metrics, portrait records, and original insignia. Labeled sections instead of paging through forms; the same save and retry paths. |
+| Rival search, draft and entrance | One display headline, original faceoff art, a visible offline search state and neutral category plates that highlight only real decisions. |
+| Live battle and Overline | Light paper brief above matte answer gates, a thin timer, clean health and power indicators, and readable result states. No changes to the camera, rules, or response timing. |
+| Results, chest opening and recovery | Clear saved receipts, shorter status copy, practical retry, and original paintings and vapor. Developer studies and older exhibitions are not the live design. |
+
+Type uses one condensed display face for names, section headings and
+number plates, a normal body face for instructions and options, and
+monospace only where values or pagination benefit. Remove invented
+instrument jargon and repeat labels only when needed to separate a mode
+from an action. No permanent animated texture on the reading surface.
+
+#### Glass chrome
+
+Chrome that sits over a Brawler portrait, poster art or a dimmed scene is
+translucent rather than a flat opaque fill, so the art reads through the
+controls the way a Brawler's own interface would float over its world.
+`src/components/world/Glass.tsx` holds the two primitives:
+
+- `GlassPanel` — an alpha-filled surface with a hairline edge (`cutline.glass`
+  / `cutline.glassStrong` + `cutline.glassRule`). Used for name plates over
+  art, the sigil chips in the top bar, currency pills, and the modal sheet in
+  `WorldOverlay`, so the dimmed scene behind a dialog stays legible.
+  Primary and signal `SceneAction` buttons stay fully opaque — translucency is
+  chrome, not the call to action.
+- `StatusPill` — a dot-and-label chip (confirm green = ready/confirmed,
+  lime = active search, muted = idle, warning = alert) for compact state
+  like the acquisition banners' Ready tag. Only rendered once a state is
+  determinate; an in-progress state (e.g. still searching) relies on its
+  existing headline and animation rather than a redundant pill.
+
+Sharp, unrounded corners remain the rule for panels, cards and buttons;
+`StatusPill`'s full pill radius is the one deliberate exception, reserved for
+small status chips.
+
+### Approved dock and Duel acquisition
+
+- The existing five destinations use Cutline versions of the exhibition's angled key faces.
+  **Arc Relay** gives them a 340 ms handoff. On touch the glyph compresses
+  inside its target. After the navigator accepts a different destination, the
+  old face drains, a light slug travels on the rail, and the receiving key
+  draws in the original acid face with a short edge strike. Dark lettering
+  appears with the acid face, not ahead of it. Reselecting the current key
+  never launches an arc. A quick change redirects the carrier from where it is.
+  The five hit targets, safe area and Vault's saved pending count are unchanged.
+- Duel opens **Find Your Rival**: the equipped Brawler occupies the red player
+  frame, and the local AI occupies the instrumented unknown-signal frame. The
+  receiver has one 720 ms sweep, then holds steady while acquisition is pending.
+  Failure removes the sweep and exposes the real error and Retry; Cancel remains
+  available. Real acquisition and match-ID reservation advance directly to
+  Draft. There is no extra hold, percentage-complete display, or new save.
+- Motion reduction keeps the selected key, identity and receiver status legible
+  without the seat or sweep. Rebuild the original dock plates and dial with
+  `node scripts\build-relay-interface.cjs`; they are bundled rasters, not added
+  during gameplay as GPU canvases.
+
+### Earlier Relay material and interaction finish
+
+Cutline replaces the brushed alloy and colored bevels with matte surfaces.
+The interactions below remain; decorative inlays do not own layout, hit
+testing or the accessibility tree.
+
+- **Command and navigation:** bright pressed lettering and rails reveal the
+  dark command interior without moving the outer cut or label. Outside release
+  restores the original face. The dock keeps its approved angled keys and
+  selected placement. Scene changes carry one short input-transparent streak.
+- **Preview, write, confirm:** the old socket stays visible as its brackets open
+  and the proposed power appears as a small candidate chip. Actual settlement
+  closes the clamps and brings one raking light across the face. Equip uses a
+  corresponding mint stamp. Failed or invalid equipment never shows a receipt.
+- **Draft and reading:** real bans leave a cut, real picks leave a mint seal.
+  Answer rows and their text stay fixed; a neutral lock shows before published
+  correctness. Keep one-shot payoff effects off the reading area, and keep the
+  approved Vault reveal and result rules unchanged.
+
+### Relay crests and power devices
+
+The [live component audit](INTERACTION_CONTROL_SPEC.html#live-audit) records
+what to preserve, what shipped in this pass, and what still needs redesign.
+The category grid and VS belt now share eight authored insignia; the same six
+devices carry from Arena to the Armory, and the five compatible designs into
+Battle. Their existing hit targets, rows, and silhouettes are not replaced.
+
+- **Draft:** touch lights the artwork and compresses it inside the crest.
+  Release leaves a corner bracket and `SELECTED`, not a committed mark.
+  Confirming a ban cuts across a cold crest. Confirming a pick leaves the mint
+  seal; the remaining included crests say `IN MIX`. The final five carry their
+  artwork onto VS without making the question header busier.
+- **Armory:** numbered chips identify powers already in sockets; a lock and
+  `LEGACY` are separate states. Inspection opens the current socket with a
+  candidate chip while the installed device remains visible. `SAVING` keeps
+  the old device; only a successful write yields `FITTED`, the closed clamp
+  and light sweep. A failed write reports inline without swapping out the
+  Armory, so the selection and original kit stay visible for retry. Second
+  Chance remains inspectable, not deployable.
+- **Battle:** Ready and Wait are distinct. Spent hardware goes unlit
+  immediately; a thin persistent rail and text indicate an armed effect that
+  is still live. No animated light or extra chrome competes with the prompt.
+  All states remain legible with reduced motion.
+
+### Career dossier and archive
+
+Career keeps its three fixed-screen sections and the existing world dock.
+Progress shows the equipped Brawler beside the player dossier, an actual XP
+circuit, a compact performance strip and the latest saved XP receipt. The
+archive uses opponent portraits, outcome marks and saved damage/XP; the
+detail screen returns to the archive and does not grant again. Milestones
+page through four original insignia: etched for in progress, finished metal
+for earned. The arrows stop at their endpoints, and visiting a milestone
+does not play a new unlock or create a claim. Page changes, tab contact and
+selection are cosmetic; no changes to ranking, progression or rewards.
+
 **Status: reference chest opening, repeatable Vault practice, initial Arena
 idles/smoke, battle ambience, the first signature hit/KO/saved-result slice and
 the authored Astral Sage home pilot are implemented. The other five authored
@@ -189,7 +330,75 @@ ambient clock; neither pass changes battle deadlines.
 - A few distant particles cross the scene slowly, away from answer text.
 - Reactor and floor indicators breathe with long cycles.
 - No reading-time camera movement, large weapon flourishes, foreground smoke
-  over the prompt, constant shake or decorative countdowns.
+  over the prompt, or decorative countdowns.
+
+### Signal Deck / question and answer states
+
+Cutline places the question on a light paper brief, separate from the
+graphite answers and powers. It is shared by the live duel and the Overline
+study. The question and four answer targets keep their size and shape. The
+fight no longer expands when the answer is known. The camera has no screen-wide
+shake or zoom, including on KO. Authored attacks, pauses at contact, knockback
+and vaporization remain on their existing clock inside the stage.
+
+| Beat | Visual and input contract |
+| --- | --- |
+| Read | A monochrome category mark and thin lime time trace frame the paper brief. Answers sit in flat, lettered lanes. Final seconds turn steady coral without flashing. |
+| Focus / press | White focus rim for keyboard; a lime contact and short inset travel on the address tab. Text, target and surrounding frame remain still. An outside release restores the rest face without submitting. |
+| Accepted input | The selected lane shows a neutral lock and the other lanes go quiet. No correctness or damage signal before resolution is published. |
+| 50:50 | A cut mark and dimmed but legible text distinguish both disabled choices without crossing out multiple lines. The remaining targets are unchanged. Extra Time still updates the real timer. |
+| Published resolution | One short inset trace and seal: mint check on the correct answer, coral X on a wrong submitted answer. A timeout does not invent a selection. Damage still comes from real hits. |
+| Finish / next | Next exchange uses the existing clock. On finish the inactive power tray becomes the result command without moving the arena or replacing the answer panel. Reduced motion keeps all the same settled cues. |
+
+### The Overline / playable battle proposal
+
+[Play the Overline sparring study](http://127.0.0.1:8191/battle/broadcast-preview).
+This is a new presentation, not a reskin of the live battle or another
+matchmaking route. It reuses the actual painted rigs, question scoring, AI,
+powers and hit choreography in an isolated 36 HP sparring session. Until
+started, there is no running deadline. It cannot grant XP, rank or loot.
+The existing live duel is unchanged.
+
+**Direction: one suspended arena, two beats of attention.** During a
+question the central deck has the cleanest field and strongest text
+contrast; the Brawlers still face each other above it, holding grounded
+stances. Health and exchange number sit at the seam joining the arena and
+the deck. On release the input quiets, a side-specific light moves through
+the stage structure, then the actual clash is the strongest motion on
+screen. The answer remains visible below the action. No zoom, page jump,
+camera shake or cinematic takeover. The same layout reads top to bottom on
+a phone and stays centered on a wide display.
+
+| Beat | Deck | Fight and space |
+| --- | --- | --- |
+| **Read** | One prompt, four reachable gates, segmented real timer. No extra decisions while reading. | Distant eclipse and skyline, quiet transit light, pinned steel span, two actors. Floor and rim define real depth. No moving layer crosses the text. |
+| **Commit** | The chosen gate goes blue and seals, not green. Rival readiness can show, but not the rival's choice. | Hold the stances; no damage or fake wind-up predicted from your input. Exit/reset remains separate. |
+| **Publish** | Mint correct seal, coral miss marker, or timeout without a chosen answer. 50:50 and armed powers keep their rules. | The published side powers the outside rail. Existing contact drives a character-specific trail, recoil, guard or KO; never a screen-wide flash. Two hits stay ordered, and a block does not show false damage. |
+| **Settle** | Keep the explanation in place while the exchange closes. The next question uses the real deadline. | Let contact effects decay inside the span. On finish, retain the final tableau and expose Replay in the practice tray. Motion reduction settles to the same result and leaves the input readable. |
+
+**Reference decisions, not copied visuals.**
+[Capcom's Drive Impact development column](https://www.streetfighter.com/6/en-us/column/detail/effects02)
+describes graphic impact built around a distinct mechanic; use one strong
+strike treatment rather than a constant FX layer.
+[Riot's 2XKO balance team's stage discussion](https://2xko.riotgames.com/en-us/news/dev/2xko-live-balance-philosophy/)
+explains why fighting needs room to read positions. Preserve actor
+silhouettes and negative space above the deck instead of expanding the
+camera on hit.
+[Riot VFX artist Tyier Godette's 2XKO interview](https://www.vfxapprentice.com/blog/2xko-vfx-artist-interview-tyier-godette)
+describes keeping effects within what the move communicates; the rail and
+contact cues here represent actual hits or guards, not invented reach.
+[Jackbox's Trivia Murder Party 3 playtest diary](https://www.jackboxgames.com/blog/trivia-murder-party-3-dev-diary-6)
+reinforces that frequent small correct-answer payoffs matter; preserve the
+question-to-hit loop rather than adding an extra phase of input.
+
+**Production proposal after the look is approved:** first test all question
+lengths on compact physical devices and large text; bind the rig and artwork
+to the existing live state projections, not the proof's 36 HP; verify the
+whole deck and camera stay in bounds through lock, no-hit, block, double
+hit and KO. Time the visual HP loss trail to each published contact while
+keeping the actual numeric value authoritative. Add local audio and haptics
+only once the silent timing is proved. Keep one combat canvas and budget
+lighting/particles on device.
 
 ### During actual resolution
 
@@ -267,8 +476,9 @@ the discovery/duplicate composition.
 1. **Closed:** the original closed painting and UNLOCK THE LATCH composition.
 2. **Contained:** after saving/art readiness, keep the lid visually closed,
    isolate the stage and build seam pressure. Hold motion from 1000-1250 ms.
-3. **Release:** switch to the original open painting at 1375 ms and start
-   tapered smoke at its projected mouth. No pre-open vapor graphic or crystal.
+3. **Release:** switch to the original open painting at 1375 ms. Only then
+   start a tight jet at its projected mouth that rolls outward and dissipates.
+   No pre-open vapor graphic or crystal.
 4. **Discovery:** the actual saved painting/emblem emerges from 2200 ms within
    the same canvas; identity and then actions/receipt resolve by 3200 ms. The
    original final framing remains. Settled re-entry does not replay an entrance.
@@ -389,11 +599,12 @@ the smoke. The added state owns presentation only.
 #### Renderer and verification
 
 [ChestBreach](../src/components/player/ChestBreach.tsx) uses one short-lived Skia
-canvas: original open texture, three cubic vapor ribbons with noise breakup,
-localized light and four authored neutral shutter pieces.
-[Geometry and phase sampling](../src/components/player/chest-breach.ts) share
-the controller's 650 + 800 ms linear clock. The 80 ms pressure hold freezes flow
-and assembly, not merely the caption. This is stylized vapor, not fluid simulation.
+canvas. One baked, self-shadowed vapor field supplies two depth passes around
+the original lid and front rim. The shader interpolates consecutive frames;
+the volume's only scene transform registers it to the mouth. The
+[phase sampler](../src/components/player/chest-breach.ts) still uses the
+3200 ms ritual clock and the 250 ms closed hold. An offline, art-directed
+volume replaces the old scaled sheets; no runtime fluid solver is needed.
 
 The selected open texture preloads, but no canvas is mounted on closed, settled,
 reduced-motion or obscured chests. Native and effect artwork readiness plus

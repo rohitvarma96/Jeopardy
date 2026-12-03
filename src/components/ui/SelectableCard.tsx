@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { colors, layout, radii, spacing } from '../../theme';
+import { cutline } from '../../theme/cutline';
 import { AppText } from './AppText';
 
 type SelectableCardProps = {
@@ -27,6 +28,7 @@ export function SelectableCard({
   children,
   style,
 }: SelectableCardProps) {
+  const [focused, setFocused] = useState(false);
   return (
     <Pressable
       accessibilityRole={role}
@@ -35,11 +37,14 @@ export function SelectableCard({
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
       onPress={onPress}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       style={({ pressed }) => [
         styles.card,
         selected && styles.selected,
         disabled && styles.disabled,
         pressed && !disabled && styles.pressed,
+        focused && !disabled && styles.focused,
         style,
       ]}
     >
@@ -64,8 +69,9 @@ const styles = StyleSheet.create({
     padding: spacing.medium,
     gap: spacing.small,
   },
-  selected: { borderColor: colors.gold },
+  selected: { borderColor: colors.gold, backgroundColor: '#222A17' },
+  focused: { borderColor: cutline.white },
   disabled: { opacity: 0.5 },
-  pressed: { opacity: 0.8 },
+  pressed: { backgroundColor: cutline.raised },
   marker: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsmall },
 });

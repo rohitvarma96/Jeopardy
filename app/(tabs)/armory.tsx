@@ -1,55 +1,31 @@
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
+import { useRef, useState } from 'react';
+import { Image, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { COMMIT_MS, SavedSeal, span, useCommitProgress } from '../../src/components/world/CommitMotion';
+import { powerDevices } from '../../src/assets/relay-units';
 import { BOOSTERS, getBooster, isBattleBoosterId } from '../../src/data/boosters';
 import { replacePower } from '../../src/features/loadout/preparation';
 import type { BoosterId } from '../../src/game/types/booster';
 import { usePlayerStore } from '../../src/store/player-store';
 import { volt } from '../../src/theme';
+import { cutline } from '../../src/theme/cutline';
 import { AppText } from '../../src/components/ui';
+import { PressTravel, RelayClamps, RelayGlint } from '../../src/components/ui/RelayFeedback';
+import { UnitArt, UnitField, UnitSelection } from '../../src/components/ui/RelayUnit';
+import { CutlinePoster } from '../../src/components/world/CutlinePoster';
 import { SceneAction, SceneText, SigilButton, worldColors } from '../../src/components/world/SceneControls';
 import { WorldIcon } from '../../src/components/world/WorldIcon';
 import { WorldOverlay } from '../../src/components/world/WorldOverlay';
 import { WorldScene } from '../../src/components/world/WorldScene';
-
-/** The fitted power rises from the collection below, seats with a flash, then settles. */
-function SocketGlyph({ fitting, progress, children }: { fitting: boolean; progress: SharedValue<number>; children: ReactNode }) {
-  const travel = useAnimatedStyle(() => {
-    if (!fitting) return { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
-    const lift = span(progress.get(), 0, .14), seat = span(progress.get(), .14, .62), settle = span(progress.get(), .62, .8);
-    return {
-      opacity: .35 + seat * .65,
-      transform: [{ translateY: 64 - lift * 8 - seat * 56 }, { scale: .82 + seat * .36 - settle * .18 }],
-    };
-  });
-  const flash = useAnimatedStyle(() => {
-    const p = fitting ? span(progress.get(), .55, .9) : 1;
-    return { opacity: p > 0 && p < 1 ? 1 - p : 0, transform: [{ scale: 1 + p * .22 }] };
-  });
-  return <>
-    <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={styles.flashWrap}>
-      <Animated.View style={[styles.flash, flash]} />
-    </View>
-    <Animated.View style={travel}>{children}</Animated.View>
-  </>;
-}
 
 export default function Armory() {
   const player = usePlayerStore();
   const [slot, setSlot] = useState(0);
   const [inspected, setInspected] = useState<BoosterId | null>(null);
   const [saving, setSaving] = useState(false);
+  const [fitError, setFitError] = useState<string | null>(null);
+  const write = useRef(false);
+  const [seated, setSeated] = useState<{ index: number; id: BoosterId } | null>(null);
   const [guide, setGuide] = useState(false);
-  // A fit is shown only for the tuple that actually saved; the previous kit stays authoritative until then.
-  const [fit, setFit] = useState<{ slot: number; id: BoosterId; key: string } | null>(null);
-  const fitting = fit && player.boosterIds[fit.slot] === fit.id ? fit.key : null;
-  const fitProgress = useCommitProgress(fitting, { duration: COMMIT_MS.fit });
-  const trace = useAnimatedStyle(() => {
-    const p = fitting ? span(fitProgress.get(), .6, 1) : 0;
-    return { opacity: p > 0 && p < 1 ? 1 : 0, transform: [{ rotate: '-10deg' }, { scaleX: p }] };
-  });
   const { height, fontScale } = useWindowDimensions();
   const compact = height < 720 || fontScale >= 1.5;
   const selected = inspected ?? player.boosterIds[slot];
@@ -58,89 +34,146 @@ export default function Armory() {
   const compatible = isBattleBoosterId(selected);
   const duplicate = player.boosterIds.some((id, index) => id === selected && index !== slot);
   const already = player.boosterIds[slot] === selected;
-  const reason = !owned ? 'Collect this power from an earned chest.' : !compatible ? 'Legacy power: not available in continuous duels.'
-    : duplicate ? 'Already in another socket. Powers must be distinct.' : already ? 'Equipped. Tap a socket, then inspect a replacement.' : `Ready to replace socket 0${slot + 1}.`;
-  return <WorldScene title="Armory" tab footer={<View style={styles.actions}>
+  const canFit = owned && compatible && !duplicate && !already;
+  const saveError = !saving && fitError !== null && player.error === fitError;
+  const reason = !compatible ? 'This legacy power cannot be used in duels.' : !owned ? 'Find this power in an earned chest.'
+    : duplicate ? 'Already equipped in another slot.' : already ? `Equipped in slot ${slot + 1}.` : `Ready to fit in slot ${slot + 1}.`;
+  return <WorldScene title="Armory" tab inlineSaveError={saving || saveError} footer={<View style={styles.actions}>
     <SigilButton icon="info" label="Inspect power guide" onPress={() => setGuide(true)} />
-    <SceneAction label={already ? 'Equipped' : `Fit socket ${slot + 1}`} icon="equip" loading={saving}
-      disabled={player.status !== 'ready' || !owned || !compatible || duplicate || already}
+    <SceneAction label={already ? 'Equipped' : `Fit to slot ${slot + 1}`}
+      accessibilityLabel={already ? 'Equipped' : `Fit socket ${slot + 1}`} icon="equip" loading={saving}
+      disabled={player.status !== 'ready' || !canFit}
       style={styles.fit} onPress={async () => {
+        if (write.current) return;
         const next = replacePower(player.boosterIds, slot, selected);
+        write.current = true;
+        setSeated(null);
         setSaving(true);
         try {
-          if (await player.saveLoadout(next)) setFit({ slot, id: selected, key: `${slot}:${selected}:${Date.now()}` });
-        } finally { setSaving(false); }
+          if (await player.saveLoadout(next)) {
+            setFitError(null);
+            setSeated({ index: slot, id: selected });
+          } else setFitError(usePlayerStore.getState().error);
+        } finally { write.current = false; setSaving(false); }
       }} />
   </View>}>
     {player.status === 'ready' ? <>
       <View style={styles.intro}>
-        <AppText maxFontSizeMultiplier={1.2} style={[styles.title, compact && styles.compactTitle]}>BUILD YOUR EDGE.</AppText>
-        <SceneText muted>3 sockets. One power per question.</SceneText>
+        <AppText maxFontSizeMultiplier={1.2} style={[styles.title, compact && styles.compactTitle]}>Loadout</AppText>
+        <SceneText muted>Choose a slot, then a power.</SceneText>
       </View>
-      <View style={styles.console}>
-        <View pointerEvents="none" style={styles.consoleRule} />
-        <Animated.View pointerEvents="none" style={[styles.consoleRule, styles.trace, trace]} />
-        {player.boosterIds.map((id, index) => <Pressable key={index} accessibilityRole="radio"
-          accessibilityLabel={`Power socket ${index + 1}: ${getBooster(id).name}`}
-          accessibilityState={{ checked: slot === index, disabled: saving }} disabled={saving}
-          onPress={() => { setSlot(index); setInspected(null); }}
-          style={[styles.socket, slot === index && styles.activeSocket, !isBattleBoosterId(id) && styles.repair]}>
-          <SocketGlyph fitting={!!fitting && fit?.slot === index} progress={fitProgress}>
-            <WorldIcon name={id} size={compact ? 30 : 44} color={slot === index ? worldColors.ink : worldColors.acid} />
-          </SocketGlyph>
-          <AppText allowFontScaling={false} style={[styles.socketNumber, slot === index && { color: worldColors.ink }]}>0{index + 1} / {isBattleBoosterId(id) ? 'READY' : 'REPAIR'}</AppText>
-        </Pressable>)}
-        {fitting ? <SavedSeal label="LOCKED IN" progress={fitProgress} start={.68} style={styles.seal} /> : null}
-      </View>
-      <View style={styles.inspection}>
-        <AppText maxFontSizeMultiplier={1.2} style={styles.powerName}>{power.name.toUpperCase()}</AppText>
-        <SceneText style={styles.reason}>{reason}</SceneText>
+      <View style={styles.workbench}>
+        <CutlinePoster />
+        <View style={styles.inspection}>
+          <AppText maxFontSizeMultiplier={1.2} style={styles.powerName}>{power.name.toUpperCase()}</AppText>
+          {compatible ? <SceneText style={styles.effect}>{power.effect}</SceneText> : null}
+          {saveError ? <AppText accessibilityRole="alert" style={[styles.reason, styles.saveError]}>
+            Changes not saved. Your kit is unchanged.
+          </AppText> : <SceneText style={styles.reason}>{reason}</SceneText>}
+        </View>
+        {!compact ? <View pointerEvents="none" aria-hidden style={styles.blueprint}>
+          <Image accessible={false} source={powerDevices[selected].schematic}
+            resizeMode="contain" style={[styles.device, (!owned || !compatible) && styles.dormantDevice]} />
+        </View> : null}
+        <View style={styles.console}>
+        {player.boosterIds.map((id, index) => {
+          const active = slot === index;
+          const fitted = seated?.index === index && seated.id === id;
+          const phase = active && saving ? 'writing' : fitted ? 'seated' : active && canFit ? 'preview' : null;
+          const compatibleSocket = isBattleBoosterId(id);
+          const status = phase === 'writing' ? 'SAVING' : phase === 'seated' ? 'FITTED'
+            : phase === 'preview' ? 'PREVIEW' : compatibleSocket ? 'READY' : 'REPAIR';
+          return <Pressable key={index} accessibilityRole="radio"
+            accessibilityLabel={`Power socket ${index + 1}: ${getBooster(id).name}`}
+            accessibilityHint={phase === 'preview' ? `${power.name} preview, not fitted.` : status}
+            aria-checked={active} accessibilityState={{ checked: active, disabled: saving }} disabled={saving}
+            onPress={() => { setSlot(index); setInspected(null); setSeated(null); }}
+            style={({ pressed }) => [styles.socket, active && styles.activeSocket, !compatibleSocket && styles.repair,
+              pressed && !saving && styles.contact]}>
+            {({ pressed }) => <>
+              {!active ? <UnitField art={powerDevices[id]} dormant={!compatibleSocket} pressed={pressed && !saving} /> : null}
+              {active ? <UnitSelection color={cutline.ink} /> : null}
+              {fitted ? <RelayGlint color={worldColors.confirmed} /> : null}
+              {phase ? <RelayClamps phase={phase} testID={fitted ? 'power-seated' : 'power-socket-preview'} color={worldColors.ink} /> : null}
+              {phase === 'preview' || phase === 'writing' ? <View pointerEvents="none" aria-hidden style={styles.candidate}>
+                <UnitArt art={powerDevices[selected]} size={18} />
+              </View> : null}
+              <PressTravel pressed={pressed && !saving} pointerEvents="none">
+                <UnitArt art={powerDevices[id]} size={compact ? 30 : 44} drawSize={compact ? 44 : 58} dormant={!compatibleSocket} />
+              </PressTravel>
+              <AppText allowFontScaling={false} style={[styles.socketNumber, active && { color: worldColors.ink }]}>0{index + 1} · {status}</AppText>
+            </>}
+          </Pressable>;
+        })}
+        </View>
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Power collection" style={styles.collection}>
         {BOOSTERS.map((booster) => {
           const collected = player.collectionIds.includes(`booster:${booster.id}`);
+          const legacy = !isBattleBoosterId(booster.id);
+          const installed = player.boosterIds.indexOf(booster.id);
+          const focused = selected === booster.id;
+          const art = powerDevices[booster.id];
+          const inventory = legacy ? 'Legacy, unavailable in duels.' : !collected ? 'Locked.'
+            : installed !== -1 ? `Fitted to socket ${installed + 1}.` : 'Owned.';
           return <Pressable key={booster.id} accessibilityRole="radio" accessibilityLabel={booster.name}
-            accessibilityHint={`${booster.effect} ${collected ? 'Owned.' : 'Locked.'}`}
-            accessibilityState={{ checked: selected === booster.id, disabled: saving }} disabled={saving}
-            onPress={() => setInspected(booster.id)}
-            style={[styles.power, selected === booster.id && styles.selectedPower]}>
-            <WorldIcon name={booster.id} size={compact ? 22 : 27} color={collected && isBattleBoosterId(booster.id) ? worldColors.acid : worldColors.muted} />
-            <AppText allowFontScaling={false} style={styles.powerLabel}>{booster.name}</AppText>
-            {!collected ? <View style={styles.lock}><WorldIcon name="lock" size={10} /></View> : null}
+            accessibilityHint={`${booster.effect} ${inventory}`}
+            aria-checked={focused} accessibilityState={{ checked: focused, disabled: saving }} disabled={saving}
+            onPress={() => { setInspected(booster.id); setSeated(null); }}
+            style={({ pressed }) => [styles.power, focused && styles.selectedPower, pressed && !saving && styles.contact]}>
+            {({ pressed }) => <>
+              <UnitField art={art} dormant={!collected || legacy} pressed={pressed && !saving} />
+              <PressTravel pressed={pressed && !saving} pointerEvents="none">
+                <UnitArt art={art} size={compact ? 22 : 27} drawSize={compact ? 32 : 40} aboveLabel dormant={!collected || legacy} />
+              </PressTravel>
+              <AppText allowFontScaling={false} style={styles.powerLabel}>{booster.name}</AppText>
+              {focused ? <UnitSelection color={worldColors.acid} /> : null}
+              {legacy || !collected || installed !== -1 ? <View pointerEvents="none" aria-hidden style={styles.inventory}>
+                {!collected && !legacy ? <WorldIcon name="lock" size={11} /> : <AppText allowFontScaling={false}
+                  style={[styles.inventoryLabel, !legacy && styles.fittedLabel]}>{legacy ? 'LEGACY' : `0${installed + 1}`}</AppText>}
+              </View> : null}
+            </>}
           </Pressable>;
         })}
       </View>
     </> : null}
     {guide ? <WorldOverlay title={power.name} onClose={() => setGuide(false)}>
-      <WorldIcon name={selected} size={70} color={worldColors.acid} />
+      <UnitArt art={powerDevices[selected]} size={70} dormant={!owned || !compatible} />
       <SceneText>{power.effect}</SceneText>
-      <SceneText muted>Each compatible power is used once per match. At most one activation per question, before you answer.</SceneText>
+      <SceneText muted>Each power can be used once per duel. Use at most one before answering a question.</SceneText>
       <SceneText>{reason}</SceneText>
     </WorldOverlay> : null}
   </WorldScene>;
 }
 const styles = StyleSheet.create({
-  intro: { gap: 3 },
-  title: { color: worldColors.paper, fontFamily: 'Bangers', fontSize: 44, lineHeight: 47, transform: [{ rotate: '-2deg' }] },
+  intro: { gap: 3, paddingBottom: 5 },
+  title: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 53, lineHeight: 51, textTransform: 'uppercase' },
   compactTitle: { fontSize: 30, lineHeight: 33 },
-  console: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  consoleRule: { position: 'absolute', top: '50%', left: 0, right: 0, height: 1, backgroundColor: '#FF287B70', transform: [{ rotate: '-10deg' }] },
-  socket: { flex: 1, minHeight: 78, maxHeight: 120, aspectRatio: 0.9, borderWidth: 2, borderColor: '#8E9AA8', backgroundColor: '#111A26', alignItems: 'center', justifyContent: 'center', gap: 7 },
-  activeSocket: { backgroundColor: worldColors.acid, borderColor: worldColors.paper, transform: [{ translateY: -10 }, { rotate: '-3deg' }] },
+  workbench: { flex: 1, minHeight: 155, justifyContent: 'space-between', padding: 6, gap: 4, marginBottom: 5, overflow: 'hidden' },
+  blueprint: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center' },
+  device: { width: '66%', height: '92%', maxWidth: 230, maxHeight: 225 },
+  dormantDevice: { opacity: .58 },
+  console: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  socket: { flex: 1, minHeight: 78, borderWidth: 1, borderColor: cutline.edge, backgroundColor: cutline.raised, alignItems: 'center', justifyContent: 'center', gap: 7 },
+  activeSocket: { backgroundColor: cutline.lime, borderColor: cutline.white },
   repair: { borderColor: worldColors.pink },
-  socketNumber: { color: worldColors.muted, fontFamily: volt.font.technical, fontSize: 8, lineHeight: 12 },
-  inspection: { gap: 3, minHeight: 62, paddingBottom: 8 },
-  powerName: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 30, lineHeight: 32 },
+  socketNumber: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 11, lineHeight: 14 },
+  inspection: { gap: 2, paddingHorizontal: 3, backgroundColor: cutline.panel },
+  powerName: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 27, lineHeight: 28 },
+  effect: { color: cutline.white, fontSize: 12, lineHeight: 16 },
   reason: { color: worldColors.muted, fontSize: 12, lineHeight: 17 },
+  saveError: { color: '#FFB7CF' },
   collection: { flexDirection: 'row', flexWrap: 'wrap', gap: '2%', rowGap: 6 },
-  power: { width: '32%', minHeight: 61, padding: 5, gap: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: '#10131ADD', borderWidth: 1, borderColor: '#677183' },
-  selectedPower: { borderColor: worldColors.acid, backgroundColor: '#EEFA3610' },
-  powerLabel: { color: worldColors.paper, fontSize: 9, lineHeight: 12, textAlign: 'center' },
-  lock: { position: 'absolute', top: 4, right: 4 },
+  power: { width: '32%', minHeight: 61, padding: 5, gap: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: cutline.panel, borderWidth: 1, borderColor: cutline.rule },
+  selectedPower: { borderColor: cutline.lime },
+  contact: { opacity: .85 },
+  powerLabel: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 13, lineHeight: 14, textAlign: 'center' },
+  inventory: { position: 'absolute', top: 3, right: 3, minWidth: 15, minHeight: 13,
+    paddingHorizontal: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: cutline.ink, borderBottomColor: cutline.edge, borderBottomWidth: 1 },
+  inventoryLabel: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 8, lineHeight: 10, letterSpacing: .3 },
+  fittedLabel: { color: worldColors.confirmed },
+  candidate: { position: 'absolute', top: 5, right: 5, width: 20, height: 19, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: cutline.raised, borderBottomWidth: 1, borderBottomColor: worldColors.ink },
   actions: { flexDirection: 'row', gap: 8 },
   fit: { flex: 1 },
-  trace: { height: 2, backgroundColor: worldColors.acid },
-  flashWrap: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-  flash: { ...StyleSheet.absoluteFill, borderWidth: 3, borderColor: worldColors.paper },
-  seal: { top: 0, right: 0 },
 });
