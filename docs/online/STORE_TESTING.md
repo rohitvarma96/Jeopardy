@@ -174,7 +174,7 @@ Suggested answers, based on what the app and server actually do (check them befo
 | Privacy policy | The URL above |
 | App access | **All functionality is available without special access** (a guest account is created automatically) |
 | Ads | **No**, the app has no ads |
-| Content rating | Fill the IARC questionnaire: category **Game**. Violence: **fantasy/cartoon** combat between characters (no blood, nothing realistic). No sexual content, language, drugs or gambling with money. Randomised rewards (chests) **cannot be bought**. Users **do interact**: players see each other's names and play live matches (no chat, no free text, no sharing of location or photos). Expect a low age rating (around PEGI 7 / Everyone 10+). |
+| Content rating | Fill the IARC questionnaire: category **Game**. Violence: **fantasy/cartoon** combat between characters (no blood, nothing realistic). No sexual content, language, drugs or gambling with money. Randomised rewards (chests) **cannot be bought**. Players play each other live and see each other's player names (filtered), but there is **no chat, voice, image or audio exchange**, so "users interact or exchange content" is **No**; no location sharing. No digital purchases (nothing is sold; coins, shards and chests are earned only and cannot be cashed out). Expect a low age rating (around PEGI 7 / Everyone 10+). |
 | Target audience | **13 and over** (13-15, 16-17, 18+). Not designed for children; this matches the privacy policy. |
 | News app | No |
 | Data safety | See below |
