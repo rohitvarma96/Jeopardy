@@ -19,8 +19,11 @@
     },
     "preview": {
       "node": "24.13.0",
-      "channel": "preview",
+      "channel": "production",
       "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
       "env": {
         "APP_BUNDLE_ID": "com.ideaverse.brainbrawlers",
         "EXPO_PUBLIC_API_URL": "https://brain-brawlers-api-staging.brain-brawlers-server.workers.dev",

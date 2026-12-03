@@ -80,7 +80,11 @@ test('builds and over-the-air updates share one runtime, one channel per profile
   const eas = JSON.parse(readFileSync('eas.json', 'utf8'));
   expect(app.runtimeVersion).toEqual({ policy: 'appVersion' });
   expect(app.updates.url).toBe(`https://u.expo.dev/${app.extra.eas.projectId}`);
-  for (const [profile, build] of Object.entries<{ channel: string }>(eas.build)) expect(build.channel).toBe(profile);
+  // Tester builds (TestFlight, and the installable Android APK from `preview`) share one channel, so one
+  // `npm run update:testers` reaches every tester's phone.
+  expect(Object.fromEntries(Object.entries<{ channel: string }>(eas.build).map(([profile, build]) => [profile, build.channel])))
+    .toEqual({ development: 'development', preview: 'production', production: 'production' });
+  expect(eas.build.preview.android).toEqual({ buildType: 'apk' });
 
   // Store builds take these from eas.json; over-the-air updates from .env (scripts/update-testers.cjs).
   const dotenv = Object.fromEntries(readFileSync('.env', 'utf8').split(/\r?\n/)

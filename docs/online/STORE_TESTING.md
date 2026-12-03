@@ -41,7 +41,10 @@ Everything else, including the staging server, works.
 
 ### Over-the-air updates (EAS Update)
 - The TestFlight and Play builds include `expo-updates` and listen on the **production** channel (`eas.json`,
-  `"channel"` per build profile). At launch they check for a newer update; if one arrives within 10 seconds of
+  `"channel"` per build profile). So does the installable Android test build (`preview` profile, an APK).
+- **Android without Google Play:** `npx eas-cli@latest build --platform android --profile preview` makes an APK.
+  The build page on expo.dev has an **Install** link and QR code; open it on the Android phone, download, and
+  allow installs from the browser once. Play Console is only needed for the store itself. At launch they check for a newer update; if one arrives within 10 seconds of
   launch the app restarts into it (a dark screen with a yellow spinner for a moment), otherwise it applies on
   the next launch (`src/services/app-updates.ts`).
 - Publish: in `d:\Jeopardy`, run `npm run update:testers`. It bundles the code in your working folder (commit
