@@ -23,5 +23,8 @@ const extra = process.argv.slice(2);
 const message = extra.some((arg) => arg === '-m' || arg.startsWith('--message')) ? [] : ['--auto'];
 const args = ['--yes', 'eas-cli@latest', 'update', '--channel', 'production', '--environment', 'production', ...message, ...extra];
 console.log(`Publishing to TestFlight / Play test builds (server: ${process.env.EXPO_PUBLIC_API_URL})`);
-const result = spawnSync('npx', args, { cwd: root, stdio: 'inherit', shell: process.platform === 'win32', env: process.env });
+// Windows runs npx through the shell, which splits on spaces: quote arguments such as the message.
+const windows = process.platform === 'win32';
+const quoted = windows ? args.map((arg) => (/[\s"]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg)) : args;
+const result = spawnSync('npx', quoted, { cwd: root, stdio: 'inherit', shell: windows, env: process.env });
 process.exit(result.status ?? 1);
