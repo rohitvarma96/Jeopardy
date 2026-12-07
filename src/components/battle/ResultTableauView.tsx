@@ -91,7 +91,8 @@ export function ResultTableauView({ record, account, progress }: {
           <AppText allowFontScaling={false} style={styles.micro}>{label}</AppText></View>)}
     </View>
     <Animated.View testID="saved-result-receipt" style={[styles.receipt, receipt]}>
-      <SceneText>{practice ? 'Practice match' : friendly ? `Friendly match · +${record.xp} XP` : `+${record.xp} XP · +${record.coins} coins`}</SceneText>
+      <SceneText>{practice ? 'Practice match' : friendly ? `Friendly match · +${record.xp} XP`
+        : `${record.mode === 'open' ? 'Open challenge · ' : ''}+${record.xp} XP · +${record.coins} coins`}</SceneText>
       <AppText maxFontSizeMultiplier={1.2} style={styles.savedLevel}>{practice ? 'Practice: no rewards.' : forfeit ? 'No reward chest for forfeits.'
         : record.levelAfter > record.levelBefore ? `Level up: ${record.levelBefore} to ${record.levelAfter}`
         : friendly ? `Friendly: XP only · Level ${record.levelAfter}` : `Saved · Level ${record.levelAfter}`}</AppText>

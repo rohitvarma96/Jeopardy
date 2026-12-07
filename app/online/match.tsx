@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 
@@ -14,6 +14,7 @@ import { leaveBattle } from '../../src/features/battle/session';
 import type { CancelReason, SeatSnapshot } from '../../src/features/online-match/protocol';
 import { useOnlineBattleSource } from '../../src/features/online-match/source';
 import { useOnlineMatchStore } from '../../src/features/online-match/store';
+import { routes } from '../../src/navigation/routes';
 import { volt } from '../../src/theme';
 
 function OnlineBattle() {
@@ -42,6 +43,7 @@ function calledOffText(reason: CancelReason | null, rival: string) {
  * off, whichever the server says the match is in. Leaving before the battle calls the match off.
  */
 export default function OnlineMatch() {
+  const router = useRouter();
   const { matchId } = useLocalSearchParams<{ matchId?: string }>();
   const snapshot = useOnlineMatchStore((state) => state.snapshot);
   const connection = useOnlineMatchStore((state) => state.connection);
@@ -66,10 +68,19 @@ export default function OnlineMatch() {
     <OnlineBattle />
   </>;
 
-  const rival = snapshot?.rival?.name ?? 'Your friend';
+  const open = snapshot?.mode === 'open';
+  const rival = snapshot?.rival?.name ?? (open ? 'Your rival' : 'Your friend');
+  // An open challenge that never got going (a rival who did not show up): search again straight away.
+  const searchAgain = () => {
+    useOnlineMatchStore.getState().reset();
+    router.replace(routes.onlineSearch);
+  };
   return <WorldScene title={snapshot ? TITLES[snapshot.status] : 'Connecting'} utilities={false} notices={false}
     onBack={back} backLabel={settled ? 'Arena home' : 'Leave match'}
-    footer={status === 'cancelled' ? <SceneAction label="Arena home" icon="arena" onPress={leaveBattle} /> : undefined}>
+    footer={status !== 'cancelled' ? undefined : open ? <View style={styles.actions}>
+      <SceneAction label="Search again" icon="deploy" variant="signal" onPress={searchAgain} />
+      <SceneAction label="Arena home" icon="arena" variant="outline" onPress={leaveBattle} />
+    </View> : <SceneAction label="Arena home" icon="arena" onPress={leaveBattle} />}>
     <Stack.Screen options={{ gestureEnabled: false }} />
     {connection === 'reconnecting' && snapshot ? <AppText accessibilityRole="alert" style={styles.notice}>Connection lost. Reconnecting...</AppText> : null}
     {!snapshot ? <View style={styles.center}>
@@ -95,6 +106,7 @@ export default function OnlineMatch() {
 }
 
 const styles = StyleSheet.create({
+  actions: { gap: 8 },
   center: { flex: 1, justifyContent: 'center', gap: 18 },
   headline: { color: worldColors.pink, fontFamily: volt.font.display, fontSize: 44, lineHeight: 46 },
   notice: { color: '#FFB7CF', fontSize: 12, lineHeight: 17, paddingBottom: 6 },

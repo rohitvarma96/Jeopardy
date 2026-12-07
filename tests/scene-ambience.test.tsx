@@ -126,7 +126,7 @@ test('Arena uses one living canvas and releases it on background/system reductio
   expect(screen.getByRole('image', { name: 'Astral Sage artwork' })).toBeTruthy();
   await act(() => appEvents.mock.calls.filter(([name]) => name === 'change').forEach(([, listener]) => listener('background')));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Duel' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Play offline' })).toBeTruthy();
   await act(() => appEvents.mock.calls.filter(([name]) => name === 'change').forEach(([, listener]) => listener('active')));
   expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
   await act(() => motionEvents.mock.calls.forEach(([, listener]) => listener(true)));
@@ -134,15 +134,11 @@ test('Arena uses one living canvas and releases it on background/system reductio
   expect(usePlayerStore.getState()).toBe(before);
 });
 
-test('app reduction and mode inspection stop decorative Arena work; other Brawler stages stay static', async () => {
+test('app reduction stops decorative Arena work; other Brawler stages stay static', async () => {
   AppState.currentState = 'active';
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   await usePlayerStore.getState().hydrate();
   const app = await render(<Arena />);
-  expect(screen.getByTestId('arena-living-canvas')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Choose game mode' }));
-  expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
-  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   expect(screen.getByTestId('arena-living-canvas')).toBeTruthy();
   await act(() => usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: true } })));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
@@ -199,7 +195,7 @@ test('equipped Nightblade plays the live rig, continues a settled hold, recovers
   expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.recover, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.recover }));
   await fireEvent.press(screen.getByRole('button', { name: 'Change Brawler' }));
   expect(mockRouter.navigate).toHaveBeenCalledWith(routes.brawlers);
-  await fireEvent.press(screen.getByRole('button', { name: 'Duel' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Play offline' }));
   expect(timing).toHaveBeenLastCalledWith(NIGHTBLADE_DURATIONS.ready, expect.objectContaining({ duration: NIGHTBLADE_DURATIONS.ready }));
   expect(mockRouter.push).toHaveBeenCalledWith(routes.matchmaking);
   expect(usePlayerStore.getState()).toBe(before);

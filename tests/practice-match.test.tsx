@@ -82,8 +82,8 @@ async function showResult(app: Awaited<ReturnType<typeof render>>) {
   return result;
 }
 
-test('Practice is the offline mode', () => {
-  expect(GAME_MODES.find((mode) => mode.id === 'practice')).toMatchObject({ name: 'Practice', available: true });
+test('Practice (Play offline) is the offline mode', () => {
+  expect(GAME_MODES.find((mode) => mode.id === 'practice')).toMatchObject({ name: 'Play offline', available: true });
 });
 
 test('a Practice match won by knockout shows its result, and earns and saves nothing', async () => {

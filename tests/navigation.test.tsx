@@ -127,8 +127,8 @@ test('returning player deploys through queue, draft and VS without repeated equi
   });
 
   const app = await renderRouter('./app', { initialUrl: '/arena' });
-  expect(within(screen.getByRole('button', { name: 'Duel' })).getByText('DUEL')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Duel' }));
+  expect(within(screen.getByRole('button', { name: 'Play offline' })).getByText('Play offline')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'Play offline' }));
   expect(app.getPathname()).toBe('/battle/matchmaking');
   await act(async () => { await jest.advanceTimersByTimeAsync(1300); });
   expect(app.getPathname()).toBe('/battle/category-draft');
@@ -158,7 +158,7 @@ test('the Rival receiver uses the saved Brawler and drops into an explicit failu
     .mockResolvedValueOnce(resolveMockMatch({ modeId: 'practice', seed: 1 }));
   jest.spyOn(console, 'warn').mockImplementation(() => {});
   const app = await renderRouter('./app', { initialUrl: '/arena' });
-  await fireEvent.press(screen.getByRole('button', { name: 'Duel' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Play offline' }));
   expect(screen.getByTestId('relay-receiver')).toBeTruthy();
   expect(within(screen.getByTestId('relay-acquisition-player')).getByRole('image', { name: 'Astral Sage artwork' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cancel search' })).toBeTruthy();

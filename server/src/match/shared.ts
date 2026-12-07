@@ -7,13 +7,18 @@ export { selectBattleView } from '../../../src/game/battle/view';
 export { otherSide, SIDES, type BattleSetup, type BattleState, type Combatant, type Side } from '../../../src/game/battle/types';
 export { CATEGORY_IDS } from '../../../src/data/categories';
 export {
-  chooseCategory, createSimultaneousDraft, draftCategoryIds, draftView, settleDraft, type SimultaneousDraft,
+  chooseCategory, createSimultaneousDraft, DRAFT_STAGE_MS, draftCategoryIds, draftOptions, draftView, settleDraft,
+  type SimultaneousDraft,
 } from '../../../src/features/category-draft/simultaneous';
 export {
-  AWAY_FORFEIT_MS, CODE_TTL_MS, INVITE_TTL_MS, LATENCY_ALLOWANCE_MS, MATCH_PROTOCOL_VERSION, VS_MAX_MS,
-  type CancelReason, type ChallengeInvite, type ClientMessage, type HubMessage, type PlayerCard, type RoomStatus,
-  type SeatSnapshot, type ServerMessage,
+  AWAY_FORFEIT_MS, BOT_AFTER_MS, CODE_TTL_MS, INVITE_TTL_MS, LATENCY_ALLOWANCE_MS, MATCH_PROTOCOL_VERSION, NO_SHOW_MS,
+  QUEUE_STALE_MS, VS_MAX_MS,
+  type CancelReason, type ChallengeInvite, type ClientMessage, type HubMessage, type MatchMode, type PlayerCard,
+  type QueueStatus, type RoomStatus, type SeatSnapshot, type ServerMessage,
 } from '../../../src/features/online-match/protocol';
+export { BOOSTERS, isBattleBoosterId } from '../../../src/data/boosters';
+export { FIGHTERS } from '../../../src/data/fighters';
+export { PLAYER_AVATARS } from '../../../src/data/player';
 export type { BoosterLoadout } from '../../../src/game/types/booster';
 export type { CategoryId } from '../../../src/game/types/match';
 export type { AvatarId } from '../../../src/game/types/player';

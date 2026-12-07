@@ -87,7 +87,7 @@ test.each([
   await usePlayerStore.getState().hydrate();
   await render(<Arena />);
   expect(screen.getByRole('header', { name: 'Arena' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Duel', disabled: false })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Play offline', disabled: false })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Change Brawler' })).toBeTruthy();
   // A new account (Phase 6, server-owned) starts at level 1.
   expect(screen.getByRole('progressbar', { name: 'XP to level 2' })).toBeTruthy();

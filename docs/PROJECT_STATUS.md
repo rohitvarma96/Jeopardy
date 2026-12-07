@@ -1,6 +1,6 @@
 # Brain Brawlers - Project status and resume log
 
-Updated: home performances for all six Brawlers (four new home rigs), merged with Aayush's Workbench and Nightblade.
+Updated: three ways to play from the Arena, and Open challenge matchmaking with bot rivals (2026-12-07).
 
 ## Handoff summary
 
@@ -21,6 +21,36 @@ The Sage pilot and follow-up neck fix are complete. Remaining home art expansion
 and physical-device acceptance precede a claim of roster-wide completion.
 The local app preview
 remains available at <http://127.0.0.1:8191/arena>.
+
+## Three ways to play, and Open challenge (online plan Phase 9, first part)
+
+Built on branch `builder/game-modes` (from `main`), 2026-12-07.
+
+- The Arena offers **Open challenge** (matchmaking: the main red button), **Play friend** (Friend
+  Challenge) and **Play offline** (Practice vs AI) directly, replacing the "AI duel / Or a friend" chip,
+  the single Duel button and the Game modes panel. Live modes are greyed out while offline; a broken
+  loadout shows only Repair kit. Names and taglines come from `src/data/modes.ts`.
+- Server: a `Matchmaker` Durable Object (server/src/matchmaking/matchmaker.ts), one per queue.
+  `POST /v1/queue` joins or keeps a search alive (the app asks every 2 s), `DELETE /v1/queue` leaves.
+  Pairing: oldest searcher first, closest level inside both players' windows (5 levels, widening by 1
+  per second of waiting), never players who blocked each other, no immediate rematch. Nobody found
+  after a random 15-25 s: a bot rival (plausible name, avatar, Brawler and loadout, level within one of
+  the player's; the engine's AI answers at that level). A searcher silent for 8 s leaves the queue.
+- `MatchRoom.pair()` opens an open-challenge room straight into the draft. Bots make their draft choices
+  after 1.5-5 s and are ready at VS at once; the battle runs with `control: 'ai'`. A matched player who
+  never connects within 12 s calls the match off ("rival left"; Search again). A player's first
+  connection gives them the ban stage's full 10 s (friend challenges benefit too).
+- Rewards: open challenges pay in full (XP, coins, a chest), friendly matches XP only, a forfeit nothing.
+  Bots earn nothing and are recorded with `is_bot = 1`, server-side only.
+- App: `app/online/search.tsx` ("Finding a rival", Aayush's opponent-acquisition layout, now shared as
+  `src/components/battle/RivalAcquisition.tsx`), "Open challenge · +XP · +coins" on the result card,
+  **Find a new rival** on open results, **Search again** when an open match is called off.
+- Gate: server 77/77 (10 new: pairing order, window widening, rematch and blocks, bot persona, two
+  players paired and told once, full rewards for an open match, bot after 15-25 s that drafts, readies
+  and plays, no-show, stale searcher). App: 8 new tests; 22 failing, all baseline (the same 22 as on
+  main), 0 new.
+- Not yet: Glicko-2 rating (pairing uses level for now), the staging deploy and the over-the-air update.
+  The Terms of Service must say that matches may include AI opponents (the plan's bot rule).
 
 ## Online plan Phase 8 - friend challenges
 

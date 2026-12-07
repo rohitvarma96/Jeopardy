@@ -13,11 +13,13 @@ export type CategoryId =
 
 export type Category = { id: CategoryId; name: string };
 
-export type GameModeId = 'practice' | 'ranked-online' | 'friend-challenge';
+export type GameModeId = 'practice' | 'open-challenge' | 'friend-challenge' | 'ranked-online';
 
 export type GameMode = {
   id: GameModeId;
   name: string;
+  /** A few words under the mode's name in the Arena. */
+  tagline: string;
   description: string;
   available: boolean;
 };

@@ -1,5 +1,5 @@
 /**
- * The live-match protocol between the app and the Match Durable Object (online plan, Phases 7-8).
+ * The live-match protocol between the app and the Match Durable Object (online plan, Phases 7-9).
  * Types and timings only, shared word for word by the app and the Cloudflare Worker.
  *
  * One WebSocket per player per match. The server owns everything: it runs the draft, the VS ready-up
@@ -27,6 +27,22 @@ export const CODE_TTL_MS = 10 * 60_000;
 export const INVITE_TTL_MS = 60_000;
 export const PING_INTERVAL_MS = 5_000;
 
+/**
+ * Open challenge (matchmaking): the app asks the queue every QUEUE_POLL_MS while it searches; a
+ * player not heard from for QUEUE_STALE_MS has left the queue. Nobody found after a random 15-25 s:
+ * the rival is a bot. A matched player who never connects within NO_SHOW_MS calls the match off.
+ */
+export const QUEUE_POLL_MS = 2_000;
+export const QUEUE_STALE_MS = 8_000;
+export const BOT_AFTER_MS = { min: 15_000, max: 25_000 } as const;
+export const NO_SHOW_MS = 12_000;
+
+/** A friendly match (Friend Challenge: XP only) or an open challenge (matchmaking: full rewards). */
+export type MatchMode = 'friendly' | 'open';
+
+/** The open-challenge queue, as one player sees it. */
+export type QueueStatus = { status: 'searching'; since: number } | { status: 'matched'; matchId: string };
+
 export type RoomStatus = 'waiting' | 'draft' | 'vs' | 'battle' | 'finished' | 'cancelled';
 /**
  * Why a match never started or stopped early, from the viewer's side: the code or invite ran out,
@@ -42,7 +58,7 @@ export type PlayerCard = {
 /** Everything one seat may know about the match right now. Times are server times. */
 export type SeatSnapshot = {
   matchId: string;
-  mode: 'friendly';
+  mode: MatchMode;
   status: RoomStatus;
   /** The viewer's engine seat. Views are already in the viewer's perspective ('player' = the viewer). */
   seat: Side;

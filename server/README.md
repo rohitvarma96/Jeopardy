@@ -44,6 +44,8 @@ their sessions: refresh tokens are opaque and stored as hashes.
 | `POST /v1/capsules/:id/open` | Bearer | Opens a chest once. Returns `{ opened, record, progression }`. |
 | `POST /v1/dev/matches` `{ result: 'win' \| 'loss' \| 'draw' }` | Bearer | Not in production: a finished match against a bot with real rewards (see below) |
 | `DELETE /v1/me` | Bearer | In-app account deletion (see below) |
+| `POST /v1/queue` | Bearer | Open challenge (Phase 9): joins the matchmaking queue or keeps the search alive (the app calls it every 2 s). Returns `{ status: 'searching', since }` or, once, `{ status: 'matched', matchId }`. A bot rival comes after a random 15-25 s if no player suits. |
+| `DELETE /v1/queue` | Bearer | Stops searching |
 | `GET /v1/config` | none | `minAppVersion`, `protocolVersion`, `environment` |
 
 Sessions return `{ user, accessToken, accessTokenExpiresAt, refreshToken, refreshTokenExpiresAt }`.

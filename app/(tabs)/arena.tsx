@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { powerDevices } from '../../src/assets/relay-units';
 import { getBooster, isBattleBoosterId } from '../../src/data/boosters';
 import { getFighter } from '../../src/data/fighters';
+import { getGameMode } from '../../src/data/modes';
 import { preparationError } from '../../src/features/loadout/preparation';
 import { useMatchSetupStore } from '../../src/features/match-setup/store';
 import { useRejoinableMatch } from '../../src/features/online-match/rejoin';
@@ -19,8 +20,7 @@ import { UnitArt, UnitField } from '../../src/components/ui/RelayUnit';
 import { BrawlerStage, type BrawlerPerformanceHandle } from '../../src/components/world/BrawlerStage';
 import { CutlinePoster } from '../../src/components/world/CutlinePoster';
 import { SceneAction, SceneText, SigilButton, worldColors } from '../../src/components/world/SceneControls';
-import { WorldIcon } from '../../src/components/world/WorldIcon';
-import { WorldOverlay } from '../../src/components/world/WorldOverlay';
+import { WorldIcon, type WorldIconName } from '../../src/components/world/WorldIcon';
 import { WorldScene } from '../../src/components/world/WorldScene';
 
 export default function Arena() {
@@ -28,7 +28,6 @@ export default function Arena() {
   const player = usePlayerStore();
   const account = useAccountStore();
   const { width, height, fontScale } = useWindowDimensions();
-  const [modes, setModes] = useState(false);
   const performance = useRef<BrawlerPerformanceHandle>(null);
   const ready = player.status === 'ready';
   const fighter = getFighter(player.fighterId);
@@ -40,24 +39,29 @@ export default function Arena() {
   const name = account.user?.username ?? player.profile.username;
   const summary = accountSummary(account);
   const rejoin = useRejoinableMatch();
-  const deploy = () => {
-    if (problem) return;
+  // Live play (Open challenge, Play friend) needs the account connected; Play offline always works.
+  const online = account.status === 'online';
+  const playOffline = () => {
     performance.current?.ready();
     useMatchSetupStore.getState().beginSetup('practice');
     router.push(routes.matchmaking);
   };
-  return <WorldScene title="Arena" tab edgeToEdge footer={ready ? <View style={styles.deployRow}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Choose game mode" onPress={() => setModes(true)}
-      style={({ pressed }) => [styles.mode, pressed && styles.modeContact]}>
-      {({ pressed }) => <>
-        <WorldIcon name="arena" size={20} color={pressed ? cutline.lime : cutline.white} />
-        <View style={styles.modeCopy}><AppText maxFontSizeMultiplier={1.2} style={styles.modeName}>AI duel</AppText><SceneText muted style={styles.micro}>Or a friend</SceneText></View>
-      </>}
-    </Pressable>
-    <SceneAction label={problem ? 'Repair kit' : 'Duel'} icon={problem ? 'armory' : 'deploy'}
-      variant={problem ? 'primary' : 'signal'} disabled={!ready} style={styles.deploy}
-      onPress={problem ? () => router.navigate(routes.armory) : deploy} />
-  </View> : undefined}>
+  const openChallenge = () => {
+    performance.current?.ready();
+    router.push(routes.onlineSearch);
+  };
+  // Three ways to play: Open challenge (matchmaking) leads; Play friend and Play offline sit above it.
+  // Every mode needs a valid loadout, so a broken one shows only the way to repair it.
+  return <WorldScene title="Arena" tab edgeToEdge footer={!ready ? undefined : problem
+    ? <SceneAction label="Repair kit" icon="armory" onPress={() => router.navigate(routes.armory)} />
+    : <View style={styles.modes}>
+      <View style={styles.modeRow}>
+        <ModeTile mode="friend-challenge" icon="brawlers" compact={compact} disabled={!online} onPress={() => router.push(routes.challenge)} />
+        <ModeTile mode="practice" icon="arena" compact={compact} onPress={playOffline} />
+      </View>
+      <SceneAction label={getGameMode('open-challenge').name} icon="deploy" variant="signal" disabled={!online}
+        style={compact && styles.compactCommand} onPress={openChallenge} />
+    </View>}>
     {ready ? <>
       {rejoin ? <Pressable testID="rejoin-match" accessibilityRole="button" accessibilityLabel="Rejoin your match in progress"
         onPress={() => router.push({ pathname: routes.onlineMatch, params: { matchId: rejoin } })}
@@ -90,7 +94,7 @@ export default function Arena() {
         <View style={[styles.stage, wide && styles.wideStage]}>
           <CutlinePoster tone="signal" word={fighter.name.split(' ')[0].toUpperCase()} compact={compact} />
           <View style={styles.stageTouch}>
-            <BrawlerStage fighterId={fighter.id} animated={!modes} interactive ref={performance}
+            <BrawlerStage fighterId={fighter.id} animated interactive ref={performance}
               onInspect={() => router.navigate(routes.brawlers)} />
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Change Brawler" accessibilityHint="Open the Brawler hangar."
@@ -124,18 +128,26 @@ export default function Arena() {
         </View>
       </View>
     </> : null}
-    {modes ? <WorldOverlay title="Game modes" onClose={() => setModes(false)}>
-      <WorldIcon name="arena" size={48} color={cutline.lime} />
-      <AppText style={styles.overlayTitle}>AI duel</AppText>
-      <SceneText>Play offline against an AI rival. You both answer the same question. Faster correct answers deal more damage.</SceneText>
-      <AppText style={styles.overlayTitle}>Friend challenge</AppText>
-      <SceneText>A live match against a friend: send an invite code, or find them by name. Friendly matches give XP only.</SceneText>
-      <SceneAction label="Challenge a friend" icon="deploy" variant="outline" disabled={account.status !== 'online'}
-        onPress={() => { setModes(false); router.push(routes.challenge); }} />
-      {account.status !== 'online' ? <SceneText muted>Friend Challenge needs an internet connection.</SceneText> : null}
-      <SceneAction label="Done" icon="equip" onPress={() => setModes(false)} />
-    </WorldOverlay> : null}
   </WorldScene>;
+}
+
+/** A game mode in Aayush's mode-chip style: icon, name and a short line saying what it is. */
+function ModeTile({ mode, icon, compact, disabled = false, onPress }: {
+  mode: 'friend-challenge' | 'practice'; icon: WorldIconName; compact: boolean; disabled?: boolean; onPress: () => void;
+}) {
+  const { name, tagline } = getGameMode(mode);
+  const note = disabled ? 'Needs a connection' : tagline;
+  return <Pressable accessibilityRole="button" accessibilityLabel={name} accessibilityHint={note}
+    accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.mode, compact && styles.compactMode, pressed && styles.modeContact, disabled && styles.modeOff]}>
+    {({ pressed }) => <>
+      <WorldIcon name={icon} size={20} color={pressed ? cutline.lime : disabled ? cutline.muted : cutline.white} />
+      <View style={styles.modeCopy}>
+        <AppText maxFontSizeMultiplier={1.2} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.modeName}>{name}</AppText>
+        <SceneText muted style={styles.micro}>{note}</SceneText>
+      </View>
+    </>}
+  </Pressable>;
 }
 
 const styles = StyleSheet.create({
@@ -173,12 +185,14 @@ const styles = StyleSheet.create({
   socket: { flex: 1, minHeight: 49, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: cutline.glass, borderWidth: 1, borderColor: cutline.glassRule, borderBottomWidth: 2 },
   slot: { color: worldColors.muted, fontSize: 11, fontFamily: volt.font.technical },
   repair: { color: cutline.warning, fontSize: 12, lineHeight: 16 },
-  deployRow: { flexDirection: 'row', gap: 10 },
+  modes: { gap: 8 },
+  modeRow: { flexDirection: 'row', gap: 8 },
   mode: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: cutline.edge, padding: 9, minHeight: 56, backgroundColor: cutline.panel },
+  compactMode: { minHeight: 48, paddingVertical: 6 },
   modeContact: { borderColor: cutline.lime },
-  modeCopy: { flexShrink: 1 },
-  modeName: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 24, lineHeight: 25 },
-  deploy: { width: '44%', minWidth: 144, maxWidth: 224 },
+  modeOff: { opacity: 0.5 },
+  modeCopy: { flex: 1, minWidth: 0 },
+  modeName: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 22, lineHeight: 24 },
+  compactCommand: { minHeight: 56 },
   broadcastType: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 68, lineHeight: 64, textTransform: 'uppercase', marginBottom: 16 },
-  overlayTitle: { color: worldColors.paper, fontFamily: volt.font.display, fontSize: 46, lineHeight: 48 },
 });

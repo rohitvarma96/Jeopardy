@@ -259,7 +259,7 @@ test('a Practice duel earns nothing, is never saved, and never blocks the next o
   leaveBattle();
   expect(useBattleStore.getState().battle).toBeNull();
   const arena = await render(<Arena />);
-  expect(screen.getByRole('button', { name: 'Duel' }).props.accessibilityState.disabled).toBe(false);
+  expect(screen.getByRole('button', { name: 'Play offline' }).props.accessibilityState.disabled).toBe(false);
   await arena.unmount();
   useBattleStore.getState().start(nextSetup);
   expect(useBattleStore.getState().battle?.phase).toBe('live');

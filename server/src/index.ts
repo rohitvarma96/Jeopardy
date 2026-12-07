@@ -10,6 +10,7 @@ import { authRoutes } from './auth/routes';
 import type { AppEnv } from './env';
 import { ApiError } from './http';
 import { matchRoutes, socketRoutes } from './match/routes';
+import { queueRoutes } from './matchmaking/routes';
 import { accountDeletionPage, privacyPolicy } from './privacy';
 import { PROTOCOL_VERSION } from './protocol';
 import { progressionRoutes } from './progression/routes';
@@ -46,6 +47,9 @@ app.route('/ws', socketRoutes);
 // Friend challenges, player search and blocks, the player hub, and invite links (Phase 8).
 app.route('/v1', challengeRoutes);
 app.route('/ws', hubSocketRoutes);
+
+// Open challenge: the matchmaking queue, with a bot rival when nobody suits (Phase 9).
+app.route('/v1', queueRoutes);
 app.get('/c/:code', (c) => {
   const page = inviteLinkPage(c.req.param('code'));
   return page ? c.html(page) : c.html('<!doctype html><title>Brain Brawlers</title><p>That invite link is not valid.</p>', 404);
@@ -65,3 +69,4 @@ app.onError((error, c) => {
 export default app;
 export { MatchRoom } from './match/room';
 export { PlayerHub } from './hub/hub';
+export { Matchmaker } from './matchmaking/matchmaker';

@@ -4,9 +4,9 @@ import type { Env } from '../env';
 import { playerHub } from '../realtime/objects';
 import { recordMatch, type FinishedMatch, type SeatResult } from '../progression/rewards';
 import {
-  AWAY_FORFEIT_MS, chooseCategory, createBattle, createSimultaneousDraft, draftCategoryIds, draftView, LATENCY_ALLOWANCE_MS,
-  nextEventAt, otherSide, selectBattleView, settleDraft, SIDES, step, VS_MAX_MS,
-  type BattleState, type CancelReason, type ClientMessage, type PlayerCard, type RoomStatus, type SeatSnapshot,
+  AWAY_FORFEIT_MS, chooseCategory, createBattle, createSimultaneousDraft, DRAFT_STAGE_MS, draftCategoryIds, draftOptions, draftView,
+  LATENCY_ALLOWANCE_MS, nextEventAt, NO_SHOW_MS, otherSide, selectBattleView, settleDraft, SIDES, step, VS_MAX_MS,
+  type BattleState, type CancelReason, type ClientMessage, type MatchMode, type PlayerCard, type RoomStatus, type SeatSnapshot,
   type ServerMessage, type Side, type SimultaneousDraft,
 } from './shared';
 
@@ -17,12 +17,14 @@ const RECORD_RETRY_MS = 5_000;
 const RECORD_ATTEMPTS = 12;
 /** A finished or cancelled room keeps its state this long (late reconnects still see the result), then clears it. */
 const KEEP_MS = 60 * 60_000;
+/** A bot takes this long (random within the range) over each draft choice, like a person would. */
+const BOT_THINK_MS = { min: 1_500, max: 5_000 } as const;
 
 type Cancelled = { reason: 'expired' | 'declined' | 'cancelled' | 'left' | 'invalid-loadout'; by: Side | null };
 
 export type Room = {
   matchId: string;
-  mode: 'friendly';
+  mode: MatchMode;
   seed: number;
   createdAt: number;
   status: RoomStatus;
@@ -50,6 +52,12 @@ export type Room = {
   retryAt: number | null;
   endedAt: number | null;
   cancelled: Cancelled | null;
+  /** Open challenges: the seat a bot plays, or null. The engine's AI always plays 'opponent'. */
+  bot?: Side | null;
+  /** When the bot makes its next draft choice. */
+  botActAt?: number | null;
+  /** Whether each seat has connected at least once (rooms made before Phase 9 do not track it). */
+  arrived?: Record<Side, boolean>;
 };
 
 export type OpenRoom = {
@@ -57,13 +65,21 @@ export type OpenRoom = {
   challengeId: string | null; expiresAt: number | null;
 };
 export type JoinResult = { ok: true } | { ok: false; reason: 'not-found' | 'not-waiting' | 'own-match' };
+/** An open challenge the matchmaker paired: both seats are known at once; the opponent may be a bot. */
+export type PairRoom = { matchId: string; player: PlayerCard; opponent: PlayerCard; bot: boolean };
+
+const newSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 const send = (socket: WebSocket, message: ServerMessage) => {
   try { socket.send(JSON.stringify(message)); } catch { /* the socket is closing */ }
 };
 
 /**
- * One live match (online plan, Phase 7): the authoritative referee for two players.
+ * One live match (online plan, Phases 7-9): the authoritative referee for two players.
+ *
+ * A friendly match (Friend Challenge) opens waiting for the invited player; an open challenge
+ * (matchmaking) opens with both seats filled, and its opponent may be a bot: the engine's AI answers
+ * for it, and the room makes its draft choices and says it is ready.
  *
  * Lifecycle: waiting (for the invited player) → draft (simultaneous ban, then pick) → vs (both load
  * the arena and say ready, 10 s at most) → battle (the shared engine in manual control, every
@@ -120,13 +136,33 @@ export class MatchRoom extends DurableObject<Env> {
   async open(init: OpenRoom, now = this.now()) {
     if (await this.load()) return;
     this.room = {
-      matchId: init.matchId, mode: 'friendly', seed: crypto.getRandomValues(new Uint32Array(1))[0], createdAt: now,
+      matchId: init.matchId, mode: 'friendly', seed: newSeed(), createdAt: now,
       status: 'waiting', code: init.code, invitee: init.invitee ?? null, inviteeId: init.inviteeId ?? null,
       challengeId: init.challengeId, challengeClosed: false, expiresAt: init.expiresAt,
       seats: { player: init.host, opponent: null }, draft: null, vs: null, battle: null,
       away: { player: null, opponent: null }, rtt: { player: 0, opponent: 0 },
       recorded: false, released: false, recordAttempts: 0, retryAt: null, endedAt: null, cancelled: null,
+      bot: null, botActAt: null, arrived: { player: false, opponent: false },
     };
+    await this.commit(now);
+  }
+
+  /**
+   * An open challenge (Phase 9): the matchmaker paired two players, or a player and a bot. The draft
+   * opens at once. Each person has NO_SHOW_MS to connect, or the match is called off.
+   */
+  async pair(init: PairRoom, now = this.now()) {
+    if (await this.load()) return;
+    const bot: Side | null = init.bot ? 'opponent' : null;
+    this.room = {
+      matchId: init.matchId, mode: 'open', seed: newSeed(), createdAt: now,
+      status: 'draft', code: null, invitee: null, inviteeId: null, challengeId: null, challengeClosed: false, expiresAt: null,
+      seats: { player: init.player, opponent: init.opponent }, draft: createSimultaneousDraft(now), vs: null, battle: null,
+      away: { player: now, opponent: bot ? null : now }, rtt: { player: 0, opponent: 0 },
+      recorded: false, released: false, recordAttempts: 0, retryAt: null, endedAt: null, cancelled: null,
+      bot, botActAt: null, arrived: { player: false, opponent: bot !== null },
+    };
+    await this.setActiveMatch(init.matchId);
     await this.commit(now);
   }
 
@@ -175,8 +211,14 @@ export class MatchRoom extends DurableObject<Env> {
     if (!room || !seat) return new Response('Not a player in this match.', { status: 403 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [seat]);
+    const now = this.now();
     room.away[seat] = null;
-    await this.commit(this.now());
+    if (room.arrived && !room.arrived[seat]) {
+      room.arrived[seat] = true;
+      // A player's first connection: the ban stage gives them its full time, however long they took to arrive.
+      if (room.status === 'draft' && room.draft?.stage === 'ban') room.draft = { ...room.draft, endsAt: Math.max(room.draft.endsAt, now + DRAFT_STAGE_MS) };
+    }
+    await this.commit(now);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -291,13 +333,25 @@ export class MatchRoom extends DurableObject<Env> {
     if (room.status === 'waiting' && room.expiresAt !== null && t >= room.expiresAt) this.end({ reason: 'expired', by: null }, now);
     if (room.status === 'draft' || room.status === 'vs') {
       const gone = SIDES.find((side) => room.away[side] !== null && now >= room.away[side]! + AWAY_FORFEIT_MS);
-      if (gone) this.end({ reason: 'left', by: gone }, now);
+      // An open challenge does not wait long for a player who never showed up: the other can search again.
+      const noShow = room.mode === 'open' && room.arrived && now >= room.createdAt + NO_SHOW_MS
+        ? SIDES.find((side) => !room.arrived![side]) : undefined;
+      if (gone ?? noShow) this.end({ reason: 'left', by: (gone ?? noShow)! }, now);
     }
     if (room.status === 'draft' && room.draft) {
+      this.botDraft(room, now, t);
+      const stage = room.draft.stage;
       room.draft = settleDraft(room.draft, t, room.seed);
+      if (room.draft.stage !== stage) {
+        // The clock closed the stage: the bot's next choice belongs to the stage that just opened.
+        room.botActAt = null;
+        this.botDraft(room, now, t);
+      }
       if (room.draft.stage === 'complete') {
         room.status = 'vs';
         room.vs = { startsBy: now + VS_MAX_MS, ready: { player: false, opponent: false } };
+        if (room.bot) room.vs.ready[room.bot] = true;
+        room.botActAt = null;
       }
     }
     if (room.status === 'vs' && room.vs && ((room.vs.ready.player && room.vs.ready.opponent) || t >= room.vs.startsBy)) this.startBattle(now);
@@ -318,6 +372,21 @@ export class MatchRoom extends DurableObject<Env> {
     }
   }
 
+  /** The bot's ban or pick: a random open category, a few seconds into each stage. */
+  private botDraft(room: Room, now: number, t: number) {
+    const bot = room.bot;
+    if (!bot || !room.draft) return;
+    const chosen = (draft: SimultaneousDraft) => draft.stage === 'complete' || (draft.stage === 'ban' ? draft.bans : draft.picks)[bot] !== null;
+    if (!chosen(room.draft) && room.botActAt != null && t >= room.botActAt) {
+      const options = draftOptions(room.draft);
+      const result = chooseCategory(room.draft, bot, options[Math.floor(Math.random() * options.length)], now, room.seed);
+      if (result.ok) room.draft = result.draft;
+      room.botActAt = null;
+    }
+    // The next stage may already be open (the person had chosen): plan the bot's next choice now.
+    room.botActAt = chosen(room.draft) ? null : room.botActAt ?? now + BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
+  }
+
   private startBattle(now: number) {
     const room = this.room!;
     const { player, opponent } = room.seats;
@@ -327,7 +396,7 @@ export class MatchRoom extends DurableObject<Env> {
       room.battle = createBattle({
         matchId: room.matchId, seed: room.seed, player: combatant(player), opponent: combatant(opponent),
         categoryIds: draftCategoryIds(room.draft),
-      }, now, { control: 'manual' });
+      }, now, { control: room.bot ? 'ai' : 'manual' });
       room.status = 'battle';
     } catch (error) {
       console.error('Match could not start', room.matchId, error);
@@ -381,7 +450,7 @@ export class MatchRoom extends DurableObject<Env> {
     const seat = (side: Side): SeatResult => {
       const fighter = battle.fighters[side];
       return {
-        userId: room.seats[side]!.userId, isBot: false, name: fighter.name, fighterId: fighter.fighterId,
+        userId: side === room.bot ? null : room.seats[side]!.userId, isBot: side === room.bot, name: fighter.name, fighterId: fighter.fighterId,
         boosterIds: fighter.boosterIds, hp: fighter.hp, stats: { ...fighter.stats }, bestCombo: fighter.bestCombo,
         boostersUsed: fighter.boostersUsed.map((use) => use.boosterId),
       };
@@ -406,6 +475,10 @@ export class MatchRoom extends DurableObject<Env> {
     const lag = (time: number) => time + LATENCY_ALLOWANCE_MS;
     if (room.status === 'waiting' && room.expiresAt !== null) times.push(lag(room.expiresAt));
     if (room.status === 'draft' && room.draft) times.push(lag(room.draft.endsAt));
+    if (room.status === 'draft' && room.botActAt != null) times.push(lag(room.botActAt));
+    if ((room.status === 'draft' || room.status === 'vs') && room.mode === 'open' && room.arrived && SIDES.some((side) => !room.arrived![side])) {
+      times.push(room.createdAt + NO_SHOW_MS);
+    }
     if (room.status === 'vs' && room.vs) times.push(lag(room.vs.startsBy));
     if (room.status === 'battle' && room.battle) {
       const next = nextEventAt(room.battle);
@@ -430,7 +503,7 @@ export class MatchRoom extends DurableObject<Env> {
       invitee: room.status === 'waiting' ? room.invitee : null,
       expiresAt: room.status === 'waiting' ? room.expiresAt : null,
       me: room.seats[seat]!, rival: room.seats[rival],
-      rivalConnected: room.seats[rival] !== null && this.connected(rival),
+      rivalConnected: room.seats[rival] !== null && (rival === room.bot || this.connected(rival)),
       rivalAwaySince: room.status === 'waiting' ? null : room.away[rival],
       draft: room.draft && room.status === 'draft' ? draftView(room.draft, seat) : null,
       vs: room.status === 'vs' && room.vs && room.draft ? {
@@ -455,16 +528,21 @@ export class MatchRoom extends DurableObject<Env> {
     if (room.inviteeId && room.challengeId) await playerHub(this.env, room.inviteeId).revoke(room.challengeId);
   }
 
+  /** The accounts of the people in this match (never a bot's). */
+  private people() {
+    const room = this.room!;
+    return SIDES.filter((side) => side !== room.bot).map((side) => room.seats[side]?.userId).filter((id): id is string => !!id);
+  }
+
   /** While a match runs, each player's account points at it, so the app can offer to rejoin after a restart. */
   private async setActiveMatch(matchId: string) {
-    const room = this.room!;
-    const ids = SIDES.map((side) => room.seats[side]?.userId).filter((id): id is string => !!id);
+    const ids = this.people();
     await this.env.DB.batch(ids.map((id) => this.env.DB.prepare('UPDATE users SET active_match_id = ? WHERE id = ?').bind(matchId, id)));
   }
 
   private async clearActiveMatch() {
     const room = this.room!;
-    const ids = SIDES.map((side) => room.seats[side]?.userId).filter((id): id is string => !!id);
+    const ids = this.people();
     await this.env.DB.batch(ids.map((id) => this.env.DB.prepare('UPDATE users SET active_match_id = NULL WHERE id = ? AND active_match_id = ?')
       .bind(id, room.matchId)));
   }

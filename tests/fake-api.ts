@@ -61,6 +61,8 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   const blocked = new Set<string>();
   /** Codes or challenge ids that have run out or were used. */
   const closed = new Set<string>();
+  /** Phase 9: what the open-challenge queue answers next (one entry per poll; then "searching"). */
+  const queue: { answers: ({ status: 'searching'; since: number } | { status: 'matched'; matchId: string })[]; polls: number; left: number } = { answers: [], polls: 0, left: 0 };
   const progressOf = (userId: string) => {
     if (!progress.has(userId)) {
       progress.set(userId, { level: 1, xp: 0, coins: 0, shards: 0, fighterId: DEFAULT_FIGHTER_ID, boosterIds: [...DEFAULT_LOADOUT], items: new Set(STARTER_COLLECTION) });
@@ -250,6 +252,15 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
       blocked.add(decodeURIComponent(blocking[1]));
       return json(200, { blocked: true });
     }
+    if (path === '/v1/queue' && (method === 'POST' || method === 'DELETE')) {
+      if (!current) return fail(401, 'invalid-access-token');
+      if (method === 'DELETE') {
+        queue.left += 1;
+        return json(200, { left: true });
+      }
+      queue.polls += 1;
+      return json(200, queue.answers.shift() ?? { status: 'searching', since: 0 });
+    }
     if (path === '/v1/hub/ticket' && method === 'POST') {
       return current ? json(200, { ticket: `hub-ticket-${current}`, expiresAt: Date.now() + 60_000 }) : fail(401, 'invalid-access-token');
     }
@@ -263,7 +274,7 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   };
 
   globalThis.fetch = jest.fn((url: string | URL | Request, init?: RequestInit) => handle(String(url), init)) as unknown as typeof fetch;
-  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf, live, players, challenges, blocked, closed };
+  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf, live, players, challenges, blocked, closed, queue };
 }
 
 /**

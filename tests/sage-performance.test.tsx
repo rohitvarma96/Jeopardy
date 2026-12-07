@@ -212,10 +212,6 @@ test('reduction, mode inspection and background park the actor and cancel pendin
   expect(jest.getTimerCount()).toBe(0);
   await act(() => events.mock.calls.filter(([name]) => name === 'change').forEach(([, callback]) => callback('active')));
   expect(screen.getAllByTestId('arena-living-canvas')).toHaveLength(1);
-  await fireEvent.press(screen.getByRole('button', { name: 'Choose game mode' }));
-  expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Attack: Constellation', disabled: true })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Done' }));
   await act(() => usePlayerStore.setState(state => ({ settings: { ...state.settings, reducedMotion: true } })));
   expect(screen.queryByTestId('arena-living-canvas')).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Attack: Constellation' }));

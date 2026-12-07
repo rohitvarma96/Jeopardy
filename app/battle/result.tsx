@@ -34,9 +34,15 @@ export default function Result() {
   const drew = record?.outcome.winner === null;
   const chest = record?.capsule && !record.capsule.opened ? record.capsule : null;
   const backToArchive = () => { if (router.canGoBack()) router.back(); else router.replace(routes.career); };
-  // A friendly match's Rematch challenges the same friend again (Phase 8); Practice starts a new duel.
+  // A friendly match's Rematch challenges the same friend again (Phase 8); an open challenge searches
+  // for a new rival (Phase 9); Practice starts a new duel.
   const rival = useOnlineMatchStore((state) => (record && state.snapshot?.matchId === record.matchId ? state.snapshot.rival : null));
-  const rematch = archive ? null : record?.mode === 'friendly' ? rival ? async () => {
+  const open = record?.mode === 'open';
+  const searchAgain = () => {
+    useOnlineMatchStore.getState().reset();
+    router.replace(routes.onlineSearch);
+  };
+  const rematch = archive ? null : open ? searchAgain : record?.mode === 'friendly' ? rival ? async () => {
     setRematchProblem(null);
     try {
       const { challenge } = await createChallenge(rival.userId);
@@ -53,7 +59,7 @@ export default function Result() {
         accessibilityLabel={chest ? 'Open earned chest' : 'Arena home'} icon={chest ? 'vault' : 'arena'}
         style={styles.primary} onPress={() => chest
           ? router.push({ pathname: routes.rewards, params: { matchId: record.matchId } }) : leaveBattle()} />
-      {rematch ? <SigilButton icon="deploy" label="Rematch" onPress={() => void rematch()} /> : null}
+      {rematch ? <SigilButton icon="deploy" label={open ? 'Find a new rival' : 'Rematch'} onPress={() => void rematch()} /> : null}
       <SigilButton icon="career" label="Inspect match record" onPress={() => setDetails(true)} />
     </View> : undefined}>
     {!record ? <View style={styles.recovery}>

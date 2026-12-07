@@ -43,7 +43,7 @@ test('Arena deploys directly using saved preparation, without a mode/fighter/loa
   await render(<Arena />);
   expect(screen.getByRole('header', { name: 'Arena' })).toBeTruthy();
   expect(screen.getByRole('image', { name: 'Astral Sage artwork' })).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: 'Duel' }));
+  await fireEvent.press(screen.getByRole('button', { name: 'Play offline' }));
   expect(useMatchSetupStore.getState().modeId).toBe('practice');
   expect(mockRouter.push).toHaveBeenCalledWith(routes.matchmaking);
   expect(mockRouter.push).not.toHaveBeenCalledWith(routes.mode);
@@ -64,7 +64,7 @@ test('a legacy incompatible kit is visibly repairable and cannot deploy', async 
   await usePlayerStore.getState().hydrate();
   usePlayerStore.setState({ boosterIds: ['50-50', 'extra-time', 'second-chance'] });
   await render(<Arena />);
-  expect(screen.queryByRole('button', { name: 'Duel' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Play offline' })).toBeNull();
   await fireEvent.press(screen.getByRole('button', { name: 'Repair kit' }));
   expect(mockRouter.navigate).toHaveBeenCalledWith(routes.armory);
   expect(mockRouter.push).not.toHaveBeenCalled();
@@ -74,7 +74,7 @@ test('a finished Practice duel is never saved and never holds up the next deploy
   await usePlayerStore.getState().hydrate();
   useBattleStore.setState({ battle: play(withHp(manualBattle(), { opponent: 1 }), { player: 'correct', opponent: 'wrong' }) });
   await render(<Arena />);
-  expect(screen.getByRole('button', { name: 'Duel', disabled: false })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Play offline', disabled: false })).toBeTruthy();
   expect(screen.queryByRole('button', { name: /Retry saving/ })).toBeNull();
 });
 
@@ -270,7 +270,7 @@ test.each([[320, 568, 1], [390, 844, 2], [1440, 900, 1]])('world screens remain 
   await usePlayerStore.getState().hydrate();
   const app = await render(<Arena />);
   expect(JSON.stringify(screen.toJSON())).not.toMatch(/ScrollView|FlatList/);
-  expect(screen.getByRole('button', { name: 'Duel' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Play offline' })).toBeTruthy();
   await app.rerender(<Armory />);
   expect(screen.getAllByRole('radio')).toHaveLength(9);
   await app.rerender(<Brawlers />);

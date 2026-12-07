@@ -33,7 +33,7 @@ test('scene lobby shows the saved identity, real balances and authoritative XP',
 test.each(['idle', 'loading', 'error'] as const)('%s player data does not expose a playable stale kit', async (status) => {
   usePlayerStore.setState({ status, error: status === 'error' ? 'Unable to load player data.' : null });
   await render(<Arena />);
-  expect(screen.queryByRole('button', { name: 'Duel' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Play offline' })).toBeNull();
   expect(screen.queryByLabelText('Astral Sage artwork')).toBeNull();
 });
 
@@ -44,7 +44,7 @@ test('an unreadable device copy never blocks play: the starter kit deploys and t
   await usePlayerStore.getState().hydrate();
   await render(<Arena />);
   expect(screen.queryByRole('alert')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Duel', disabled: false })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Play offline', disabled: false })).toBeTruthy();
 });
 
 test('the Arena always shows who is playing and whether the account is connected', async () => {
