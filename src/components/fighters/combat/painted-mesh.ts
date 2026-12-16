@@ -23,11 +23,21 @@ export type PaintedMesh = {
    * `swingLeg`). `vertices` are mesh vertex ids; `indices` and `textures` are local to the layer.
    */
   leg: { vertices: number[]; indices: number[]; textures: Point[] };
+  /** On the two lowered-arm paintings, the cuff and hand can pivot clear of the torso. */
+  sleeve?: { elbow: Point; arm: number[]; rest: number[] };
 };
 
 const FRONT_LEG: readonly HumanJoint[] = ['frontThigh', 'frontShin', 'frontFoot'];
-const BACK_LEG: readonly HumanJoint[] = ['backThigh', 'backShin', 'backFoot'];
-const ARMS: readonly HumanJoint[] = ['backArm', 'backForearm', 'backHand', 'frontArm', 'frontForearm', 'frontHand'];
+// Follow the inside edge of each costume from the belt into the gap between the boots.
+// Cut along cell boundaries so a high kick never leaves a sawtooth edge on the coat.
+const KICK_CUT = {
+  arcane: { top: 20, inner: 10 },
+  shadow: { top: 19, inner: 9 },
+  sylva: { top: 20, inner: 12 },
+  titan: { top: 21, inner: 12 },
+  ember: { top: 20, inner: 12 },
+  frost: { top: 21, inner: 10 },
+} as const;
 
 /** Source-specific anatomy in normalized coordinates of the actual selection paintings. */
 export const PAINTED_ANATOMY: Record<FighterId, Anatomy> = {
@@ -188,21 +198,37 @@ export function createPaintedMesh(fighterId: FighterId, imageWidth: number, imag
     const sum = ranked.reduce((total, weight) => total + weight.amount, 0);
     weights.push(ranked.map((weight) => ({ bone: weight.bone, amount: weight.amount / sum })));
   }
-  // The front leg layer: every triangle below the front hip that rides the front leg more than the
-  // back leg or the arms. Its top edge runs through the hip, so swinging it opens only a small notch.
-  const hipY = bones.find((bone) => bone.joint === 'frontThigh')!.pivot.y;
-  const share = (corners: readonly number[], joints: readonly HumanJoint[]) => corners.reduce((total, vertex) =>
-    total + weights[vertex].reduce((sum, weight) => sum + (joints.includes(bones[weight.bone].joint) ? weight.amount : 0), 0), 0);
+  const kick = KICK_CUT[fighterId];
   const body: number[] = [], legTriangles: number[] = [];
+  // Trace the negative space between sleeve, coat and scarf in the original 24 x 48 grids.
+  // Reserve the fingertips before classifying the thigh triangles immediately beside them.
+  const cut = fighterId === 'shadow' ? { left: 14, right: 18, top: 15, elbow: [.608, .294] as Pair }
+    : fighterId === 'titan' ? { left: 19, right: 24, top: 17, elbow: [.833, .342] as Pair } : null;
+  const sleeve = cut ? { elbow: point(cut.elbow), arm: [] as number[], rest: [] as number[] } : undefined;
   for (let index = 0; index < indices.length; index += 3) {
     const corners = [indices[index], indices[index + 1], indices[index + 2]];
-    const front = share(corners, FRONT_LEG);
-    const below = corners.reduce((total, vertex) => total + bind[vertex].y, 0) / 3 > hipY;
-    (below && front > share(corners, BACK_LEG) && front > share(corners, ARMS) ? legTriangles : body).push(...corners);
+    const column = Math.min(corners[0] % stride, corners[1] % stride, corners[2] % stride);
+    const row = Math.floor(Math.min(...corners) / stride);
+    if (cut && sleeve) {
+      const left = row < 20 ? cut.left : cut.left + 1;
+      if (column >= left && column < cut.right && row >= cut.top && row < 25) {
+        sleeve.arm.push(...corners);
+        body.push(...corners);
+        continue;
+      }
+    }
+    const scarf = fighterId === 'shadow' && row < 23 && column >= 18;
+    const inner = fighterId === 'sylva' && row >= 30 ? 10 : kick.inner;
+    if (row >= kick.top && column >= inner && !scarf) {
+      legTriangles.push(...corners);
+    } else {
+      body.push(...corners);
+      sleeve?.rest.push(...corners);
+    }
   }
   const legVertices = [...new Set(legTriangles)], local = new Map(legVertices.map((vertex, index) => [vertex, index]));
   return {
-    bind, textures, indices, weights, bones, rest: sampleHumanPose('idle', 0, 3000, 0), support: point(anatomy.backLeg[3]), body,
+    bind, textures, indices, weights, bones, rest: sampleHumanPose('idle', 0, 3000, 0), support: point(anatomy.backLeg[3]), body, sleeve,
     leg: { vertices: legVertices, indices: legTriangles.map((vertex) => local.get(vertex)!), textures: legVertices.map((vertex) => textures[vertex]) },
   };
 }
@@ -235,10 +261,17 @@ function paintedTransforms(mesh: PaintedMesh, pose: HumanPose) {
 }
 
 /** `point` turned by `angle` about `about` (negative swings a leg forward and up, like the joints). */
-function turned(point: Point, about: Point, angle: number): Point {
+export function turned(point: Point, about: Point, angle: number): Point {
   'worklet';
   const cos = Math.cos(angle), sin = Math.sin(angle), x = point.x - about.x, y = point.y - about.y;
   return { x: about.x + x * cos - y * sin, y: about.y + x * sin + y * cos };
+}
+
+// Rotate from the inside of the thigh so the top of the leg overlaps the pelvis at extension.
+// Both the rendered vertices and contact solver need this exact same pivot.
+function kickPivot(hip: Point): Point {
+  'worklet';
+  return { x: hip.x - 28, y: hip.y + 12 };
 }
 
 /**
@@ -257,7 +290,7 @@ export function paintedPoint(mesh: PaintedMesh, pose: HumanPose, joint: HumanJoi
   const point = drawn(index, bindPoint);
   if (!swing || !FRONT_LEG.includes(joint)) return point;
   const thigh = mesh.bones.findIndex(bone => bone.joint === 'frontThigh');
-  return turned(point, drawn(thigh, mesh.bones[thigh].pivot), swing);
+  return turned(point, kickPivot(drawn(thigh, mesh.bones[thigh].pivot)), swing);
 }
 
 export function paintedAnchor(mesh: PaintedMesh, pose: HumanPose, joint: HumanJoint, along = 1, swing = 0): Point {
@@ -281,7 +314,7 @@ export function swingLeg(mesh: PaintedMesh, pose: HumanPose, vertices: readonly 
   const ids = mesh.leg.vertices;
   if (!swing) return ids.map((id) => vertices[id]);
   const thigh = mesh.bones.find(bone => bone.joint === 'frontThigh')!;
-  const hip = paintedPoint(mesh, pose, 'frontThigh', thigh.pivot);
+  const hip = kickPivot(paintedPoint(mesh, pose, 'frontThigh', thigh.pivot));
   return ids.map((id) => turned(vertices[id], hip, swing));
 }
 

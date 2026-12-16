@@ -76,9 +76,26 @@ describe('a kick lifts the leg, not the whole body', () => {
     };
     const layered = [...triangles(mesh.body, (index) => index), ...triangles(mesh.leg.indices, (index) => mesh.leg.vertices[index])];
     expect(mesh.leg.indices.length).toBeGreaterThan(0);
+    if (mesh.sleeve) {
+      // Fingertips near the thigh must never be left behind or painted on the kicking leg.
+      const { arm, rest } = mesh.sleeve;
+      expect(arm.length).toBeGreaterThan(0);
+      expect(triangles([...rest, ...arm], index => index).sort()).toEqual(triangles(mesh.body, index => index).sort());
+    }
     expect(layered.sort()).toEqual(triangles(mesh.indices, (index) => index).sort());
     const vertices = deformPaintedMesh(mesh, mesh.rest);
     expect(swingLeg(mesh, mesh.rest, vertices, 0)).toEqual(mesh.leg.vertices.map((index) => vertices[index]));
+  });
+
+  test.each(['shadow', 'titan'] as const)('%s lifts the forearm to strike and settles it after the punch', id => {
+    const mesh = paintedMeshFor(id);
+    expect(mesh.sleeve).toBeDefined();
+    const frameAt = (time: number) => stageFrame(id, [{ action: 'punch', atMs: 0 }], time, 0, context, true);
+    const contact = frameAt(MELEE_BEATS.punch.contact);
+    const hand = limbTip(mesh, contact, 'frontHand');
+    const hanging = limbTip(mesh, { ...contact, elbowTurn: 0 }, 'frontHand');
+    expect(hand.y).toBeLessThan(hanging.y - 40);
+    expect(frameAt(MELEE_BEATS.punch.bodyEnd).elbowTurn).toBe(0);
   });
 
   test.each(ids)('%s swings the leg only in a kick', (id) => {

@@ -21,7 +21,7 @@ import { SceneAtmosphere } from '../atmosphere/SceneAtmosphere';
 import { useAmbientClock } from '../../hooks/useAmbientClock';
 import { actorPosition, type StageGeometry } from './combatGeometry';
 import { koFrame } from './signature-motion';
-import { BattleFx, propOf, rivalMarks, type FxScene } from './BattleFx';
+import { BattleFx, prepareEffect, propOf, rivalMarks, type FxScene } from './BattleFx';
 import { isMove } from './moves';
 import {
   bodyPoint, bodyTransform, GHOST_LAGS, stageBody, stageFrame, strikeReach, type StageFrame,
@@ -110,7 +110,8 @@ export function stageScene(presentation: CombatPresentation, geometry: StageGeom
       top: 540 - position.ground / position.scale,
     };
   }
-  return { sides, cues: presentation.cues, preview: Boolean(presentation.preview) };
+  const cues = presentation.cues.map(cue => prepareEffect(sides[cue.attacker], cue));
+  return { sides, cues, preview: Boolean(presentation.preview) };
 }
 
 /**
@@ -155,6 +156,7 @@ function Actor({ side, presentation, scene, frames, clock, motionEnabled, ambien
   const body = useDerivedValue(() => bodyTransform(frames.get()[side].body));
   const flash = useDerivedValue(() => frames.get()[side].flash);
   const swing = useDerivedValue(() => frames.get()[side].swing);
+  const elbowTurn = useDerivedValue(() => frames.get()[side].elbowTurn);
   // Two faded copies of the body trail a dash; they reuse the same painted vertices.
   const nearGhost = useDerivedValue(() => bodyTransform(stageBody(fighterId, commands, elapsed.get() - GHOST_LAGS[0], context)));
   const farGhost = useDerivedValue(() => bodyTransform(stageBody(fighterId, commands, elapsed.get() - GHOST_LAGS[1], context)));
@@ -168,6 +170,7 @@ function Actor({ side, presentation, scene, frames, clock, motionEnabled, ambien
     { translateX: -260 }, { translateY: -540 },
   ]}>
     <HumanCombatArt fighterId={fighterId} pose={pose} body={body} flash={flash}
+      elbowTurn={commands.length ? elbowTurn : undefined}
       swing={commands.some(command => command.action === 'kick') ? swing : undefined}
       ghosts={motionEnabled && commands.some(command => isMove(command.action))
         ? [{ transform: farGhost, opacity: farOpacity }, { transform: nearGhost, opacity: nearOpacity }] : undefined}
@@ -240,6 +243,7 @@ export const CombatStage = memo(function CombatStage({ presentation, geometry, c
   inspection?: CombatInspection;
 }) {
   const ambienceEnabled = motionEnabled && (inspection?.ambience ?? !presentation.finished);
+  const effects = motionEnabled && (inspection?.effects ?? true);
   const ambience = useAmbientClock(ambienceEnabled && !inspection);
   const { width, height, fighterHeight } = geometry;
   const scene = useMemo(() => stageScene(presentation, { width, height, fighterHeight }), [presentation, width, height, fighterHeight]);
@@ -256,11 +260,12 @@ export const CombatStage = memo(function CombatStage({ presentation, geometry, c
     <SceneAtmosphere width={geometry.width} height={geometry.height} time={inspection ? clock.elapsed : ambience} kind="battle" enabled={ambienceEnabled} />
     {motionEnabled && presentation.cues.some((cue) => cue.move === 'finisher')
       ? <FinisherDim cues={presentation.cues} clock={clock} geometry={geometry} /> : null}
+    {effects && presentation.cues.length > 0 ? <BattleFx behind scene={scene} elapsed={clock.elapsed} geometry={geometry} /> : null}
     <Group>
       {SIDES.map((side) => <Actor key={`${side}-${presentation.fighters[side]}`} side={side} presentation={presentation}
         scene={scene} frames={frames} clock={clock} motionEnabled={motionEnabled} ambience={ambience} />)}
     </Group>
-    {motionEnabled && (inspection?.effects ?? true) ? <BattleFx scene={scene} elapsed={clock.elapsed} geometry={geometry} /> : null}
+    {effects ? <BattleFx scene={scene} elapsed={clock.elapsed} geometry={geometry} /> : null}
     <Rect x={0} y={0} width={geometry.width} height={geometry.height}>
       <RadialGradient c={vec(geometry.width / 2, geometry.height * 0.52)}
         r={geometry.width * 0.7} colors={['#0B0F1A00', '#080B1555']} />

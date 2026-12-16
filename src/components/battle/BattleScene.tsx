@@ -80,7 +80,7 @@ export function BattleScene({ view, motionEnabled, motionReady = true, outcomeOn
         height={height} width={width} top={Math.max(4, actorPosition('player', geometry).ground - fighterHeight * .5)}
         name={SIGNATURE_NAMES[presentation.fighters[cue.attacker]]}
         motionEnabled={motionEnabled} study={Boolean(study)} untilMs={words[index + 1]?.contactMs} />) : null}
-      {(inspection?.lettering ?? true) ? words.filter((cue) => cue.finishing).map((cue) => (
+      {!inspection && !study ? words.filter((cue) => cue.finishing).map((cue) => (
         <KnockoutTakeover key={`ko-${cue.key}`} cue={cue} elapsed={elapsed}
           winner={view.outcome?.winner === 'player'} motionEnabled={motionEnabled} />
       )) : null}

@@ -40,21 +40,26 @@ export function ImpactWord({ cue, elapsed, motionEnabled, height, width, top, na
 }) {
   const named = !cue.blocked && !cue.finishing && cue.move === 'signature';
   const lasts = named ? NAME_MS : WORD_MS;
+  const label = cue.blocked ? 'BLOCK' : cue.finishing ? 'KO' : named ? `${name.toUpperCase()}!` : 'STRIKE';
+  // Leave the contact point clear even on a shallow phone arena.
+  const size = Math.min(cue.finishing ? 44 : 30, Math.max(14, height * .135), width / (label.length * .56 + 1.8));
+  const offset = Math.max(0, Math.min(height - top - size * 1.65, height * .26));
+  const side = cue.attacker === 'player' ? -1 : 1;
   const animation = useAnimatedStyle(() => {
     const time = elapsed.value - cue.contactMs;
     const visible = time >= 0 && (untilMs === undefined || elapsed.value < untilMs) && (cue.finishing || time < lasts);
-    const pop = Math.max(0, Math.min(1, time / 95));
+    const pop = motionEnabled ? Math.max(0, Math.min(1, time / 125)) : 1;
+    const fade = Math.max(0, Math.min(1, (time - lasts + 160) / 160));
     return {
-      opacity: motionEnabled ? visible ? cue.finishing ? 1 : Math.min(1, (lasts - time) / 150) : 0 : 1,
+      opacity: motionEnabled ? visible ? 1 - fade : 0 : 1,
       transform: [
-        { scale: motionEnabled ? 1.28 - Math.sin(pop * Math.PI / 2) * .28 : 1 },
-        { rotate: '-7deg' },
+        { translateX: named ? 0 : side * width * (.27 + .035 * (1 - pop)) },
+        { translateY: offset - (motionEnabled ? fade * 7 : 0) },
+        { scale: 1 + .12 * (1 - pop) }, { rotate: named ? '-3deg' : '-7deg' },
       ],
     };
   });
   if (!study && !cue.blocked && cue.damage <= 0) return null;
-  const label = cue.blocked ? 'BLOCK' : cue.finishing ? 'KO' : named ? `${name.toUpperCase()}!` : 'STRIKE';
-  const size = Math.max(24, Math.min(cue.finishing ? 76 : 52, height * (cue.finishing ? .25 : .24)));
   return <Animated.View testID={`impact-word-${cue.key}`} pointerEvents="none"
     accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden
     style={[styles.container, { top }, animation]}>

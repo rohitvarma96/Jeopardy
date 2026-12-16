@@ -152,13 +152,16 @@ function Transport({ bindReadout, bindSlider, playing, seek, toggle, start, step
   </section>;
 }
 
+// Share a specific fight in the local workbench without touching a match or a save.
+const query = new URLSearchParams(location.search);
+const initialFighter = FIGHTERS.find(fighter => fighter.id === query.get('fighter'))?.id ?? 'arcane';
+const leftMove = PREVIEW_ACTIONS.find(move => move === query.get('move'));
+const rightMove = PREVIEW_ACTIONS.find(move => move === query.get('reply'));
+
 export function App() {
-  const [mode, setMode] = useState<Mode>('home');
-  const [fighterId, setFighter] = useState<FighterId>(() => {
-    const requested = new URLSearchParams(location.search).get('fighter');
-    return FIGHTERS.find(fighter => fighter.id === requested)?.id ?? 'arcane';
-  });
-  const [rival, setRival] = useState<FighterId>('shadow');
+  const [mode, setMode] = useState<Mode>(leftMove || rightMove ? 'combat' : 'home');
+  const [fighterId, setFighter] = useState<FighterId>(initialFighter);
+  const [rival, setRival] = useState<FighterId>(initialFighter === 'shadow' ? 'titan' : 'shadow');
   const [side, setSide] = useState<Side>('player');
   const [homeClip, setHomeClip] = useState<SageClip>('idle');
   const [nightbladeClip, setNightbladeClip] = useState(NIGHTBLADE_REST);
@@ -166,7 +169,9 @@ export function App() {
   const [nightbladeLayers, setNightbladeLayers] = useState<NightbladeLayer[]>([...NIGHTBLADE_LAYERS]);
   const [rigClip, setRigClip] = useState(RIG_REST);
   const rigSelection = useRef(RIG_REST);
-  const [actions, setActions] = useState<Record<Side, PreviewAction>>({ player: 'idle', opponent: 'idle' });
+  const [actions, setActions] = useState<Record<Side, PreviewAction>>({
+    player: leftMove ?? 'idle', opponent: rightMove ?? 'idle',
+  });
   const [fixture, setFixture] = useState('actions');
   const [result, setResult] = useState<'victory' | 'defeat'>('victory');
   const [family, setFamily] = useState<ChestFamily>('field');
@@ -309,7 +314,7 @@ export function App() {
                     : <DiscoveryStage {...size} elapsed={elapsed} reduced={reduced} fighterId={fighterId} family={family} kind={kind} />}
             </StageBoundary>
             {guides ? <div className="guides" aria-hidden="true" /> : null}
-            <span className="stage-tag">{playback.playing ? 'PLAYING' : reduced ? 'REDUCED MOTION' : 'INSPECT'} / {modes[mode].toUpperCase()}</span>
+            {mode !== 'combat' ? <span className="stage-tag">{playback.playing ? 'PLAYING' : reduced ? 'REDUCED MOTION' : 'INSPECT'} / {modes[mode].toUpperCase()}</span> : null}
           </div>
           <Transport {...playback} duration={duration} markers={markers} reduced={reduced} allowLoop={allowLoop} /></>}
       </section>

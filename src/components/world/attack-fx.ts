@@ -49,11 +49,11 @@ function clamp01(v: number) {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 /** Progress 0..1 through the window [a, b]. */
-function span(t: number, a: number, b: number) {
+export function span(t: number, a: number, b: number) {
   'worklet';
   return clamp01((t - a) / (b - a));
 }
-function easeOut(p: number) {
+export function easeOut(p: number) {
   'worklet';
   return 1 - (1 - p) * (1 - p);
 }
@@ -63,7 +63,7 @@ function easeOutBack(p: number) {
   return 1 + (c + 1) * q * q * q + c * q * q;
 }
 /** Stable pseudo-random 0..1 per (particle, channel). */
-function rand(i: number, k: number) {
+export function rand(i: number, k: number) {
   'worklet';
   const v = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
   return v - Math.floor(v);
@@ -86,22 +86,22 @@ function paint(color: string, alpha: number, blur = 0, stroke = 0, light = true)
   return p;
 }
 
-function glow(canvas: SkCanvas, x: number, y: number, r: number, color: string, alpha: number) {
+export function glow(canvas: SkCanvas, x: number, y: number, r: number, color: string, alpha: number) {
   'worklet';
   if (alpha <= .004 || r <= .05) return;
   canvas.drawCircle(x, y, r, paint(color, alpha, r * .55));
 }
-function dot(canvas: SkCanvas, x: number, y: number, r: number, color: string, alpha: number, light = true) {
+export function dot(canvas: SkCanvas, x: number, y: number, r: number, color: string, alpha: number, light = true) {
   'worklet';
   if (alpha <= .004 || r <= .05) return;
   canvas.drawCircle(x, y, r, paint(color, alpha, 0, 0, light));
 }
-function line(canvas: SkCanvas, a: Point, b: Point, width: number, color: string, alpha: number, blur = 0) {
+export function line(canvas: SkCanvas, a: Point, b: Point, width: number, color: string, alpha: number, blur = 0) {
   'worklet';
   if (alpha <= .004 || width <= .05) return;
   canvas.drawLine(a.x, a.y, b.x, b.y, paint(color, alpha, blur, width));
 }
-function shape(canvas: SkCanvas, points: readonly Point[], color: string, alpha: number, blur = 0, stroke = 0, light = true) {
+export function shape(canvas: SkCanvas, points: readonly Point[], color: string, alpha: number, blur = 0, stroke = 0, light = true) {
   'worklet';
   if (alpha <= .004 || points.length < 2) return;
   const builder = Skia.PathBuilder.Make();
@@ -110,7 +110,7 @@ function shape(canvas: SkCanvas, points: readonly Point[], color: string, alpha:
   builder.close();
   canvas.drawPath(builder.detach(), paint(color, alpha, blur, stroke, light));
 }
-function ellipse(canvas: SkCanvas, x: number, y: number, rx: number, ry: number, color: string, alpha: number, blur = 0, stroke = 0, light = true) {
+export function ellipse(canvas: SkCanvas, x: number, y: number, rx: number, ry: number, color: string, alpha: number, blur = 0, stroke = 0, light = true) {
   'worklet';
   if (alpha <= .004 || rx <= .05 || ry <= .05) return;
   canvas.drawOval(Skia.XYWHRect(x - rx, y - ry, rx * 2, ry * 2), paint(color, alpha, blur, stroke, light));
@@ -1011,7 +1011,7 @@ export function drawBattleSignature(canvas: SkCanvas, fighter: FighterId, t: num
 }
 
 /** Each Brawler's element: its light, its hot core, and a deep shade. */
-const ELEMENT: Record<FighterId, { color: string; core: string; deep: string }> = {
+export const ELEMENT: Record<FighterId, { color: string; core: string; deep: string }> = {
   arcane: { color: '#A78CFF', core: '#F6F0FF', deep: '#5B3FC4' },
   shadow: { color: '#FF2A4A', core: '#FFD2CB', deep: '#7A0F26' },
   sylva: { color: '#9BF06B', core: '#F4FFE6', deep: '#3E9E3A' },

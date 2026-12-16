@@ -3,7 +3,7 @@ import type { Transforms3d } from '@shopify/react-native-skia';
 import type { FighterId } from '../../game/types/fighter';
 import { anticipation, battleIdlePose, blendPose, stanceIntent } from '../fighters/combat/battle-idle';
 import type { HumanJoint, HumanPose } from '../fighters/combat/human-rig';
-import { paintedAnchor, type PaintedMesh } from '../fighters/combat/painted-mesh';
+import { paintedAnchor, paintedPoint, turned, type PaintedMesh } from '../fighters/combat/painted-mesh';
 import {
   BLOCK_CONTACT_MS, commandDuration, isMove, MELEE_BEATS, moveBeats, REACTION_MS, type MoveKind, type StageCommand,
 } from './moves';
@@ -34,6 +34,7 @@ export type StageFrame = {
   striking: boolean;
   /** How far (radians) the front leg layer swings past the painting's own bend: the kick. */
   swing: number;
+  elbowTurn: number;
 };
 /** How far (rig units) a punch and a kick travel to land on the rival's chest at contact. */
 export type Reach = { punch: number; kick: number };
@@ -103,39 +104,60 @@ type Motion = Body & {
 };
 const STILL: Motion = { ...REST_BODY, crouch: 0, reach: 0, cock: 0, kick: 0, chamber: 0, recoil: 0, slump: 0, flash: 0 };
 
-function punch(u: number, reach: number): Motion {
+// The contact and recovery deadlines are shared. The route between them belongs to the fighter.
+// Distances are in painted rig units. A short drive leaves more time for the wind-up.
+const FOOTWORK = {
+  arcane: { windup: 17, drive: 156, dip: .52, float: 24, retreat: 30, lean: .025, brace: .84 },
+  shadow: { windup: 38, drive: 92, dip: 1.35, float: 4, retreat: 12, lean: .135, brace: 1.12 },
+  sylva:  { windup: 25, drive: 132, dip: .88, float: 35, retreat: 42, lean: .045, brace: 1.06 },
+  titan:  { windup: 30, drive: 174, dip: 1.48, float: 0, retreat: 0, lean: .085, brace: .62 },
+  ember:  { windup: 22, drive: 112, dip: 1.12, float: 13, retreat: 23, lean: .105, brace: 1 },
+  frost:  { windup: 12, drive: 145, dip: .66, float: 0, retreat: 3, lean: .04, brace: .75 },
+} as const;
+
+function punch(fighterId: FighterId, u: number, reach: number): Motion {
   'worklet';
-  // Load (0-170): step back, coil and crouch. Dash (170-290): accelerate onto the chest. Then a
-  // short rebound and a hop back home by 660 (720 with the hit-stop).
-  const dash = clamp01((u - 170) / 120);
-  const travel = u < 170 ? -14 * smooth(u / 170) : u < 290 ? -14 + (reach + 14) * dash * dash
-    : u < 400 ? reach - 16 * smooth((u - 290) / 110) : (reach - 16) * (1 - smooth((u - 400) / 260));
+  const style = FOOTWORK[fighterId];
+  const launch = MELEE_BEATS.punch.contact - style.drive;
+  const dash = clamp01((u - launch) / style.drive);
+  const drive = fighterId === 'frost' ? smooth(dash) : dash * dash;
+  const returnAt = fighterId === 'titan' ? 440 : fighterId === 'shadow' ? 350 : 400;
+  const retreat = smooth((u - returnAt) / (660 - returnAt));
+  const travel = u < launch ? -style.windup * smooth(u / launch)
+    : u < 290 ? -style.windup + (reach + style.windup) * drive
+    : (reach - 14 * smooth((u - 290) / 90)) * (1 - retreat);
   return {
     ...STILL, travel,
-    lift: u > 400 && u < 660 ? -26 * Math.sin((u - 400) / 260 * Math.PI) : 0,
-    tilt: track(u, [[0, 0], [170, -.07], [290, .12], [400, .08], [560, -.02], [660, 0]]),
-    squash: track(u, [[0, 0], [170, .05], [260, -.04], [300, .04], [400, 0], [640, .02], [660, 0]]),
-    crouch: track(u, [[0, 0], [170, 10], [290, 4], [400, 4], [560, 0], [620, 6], [660, 0]]),
-    reach: track(u, [[0, 0], [170, 0], [280, 1], [400, 1], [600, 0]]),
-    cock: track(u, [[0, 0], [170, 1], [260, 0]]),
+    lift: -style.float * Math.sin(dash * Math.PI) - style.retreat * Math.sin(retreat * Math.PI),
+    lean: track(u, [[0, 0], [launch, -.04], [268, style.lean], [320, style.lean * .65], [490, -.04], [640, 0]]),
+    tilt: track(u, [[0, 0], [launch, -.09], [290, .135], [355, .15], [540, -.045], [660, 0]]),
+    squash: track(u, [[0, 0], [launch, .075 * style.dip], [268, -.025], [290, .045], [400, 0], [612, .032], [660, 0]]),
+    crouch: track(u, [[0, 0], [launch, 9 * style.dip], [290, 4], [400, 4], [560, 0], [620, 6], [660, 0]]),
+    reach: track(u, [[0, 0], [launch, 0], [288, 1], [350, 1], [535, 0]]),
+    cock: track(u, [[0, 0], [launch, 1], [265, 0]]),
   };
 }
 
-function kick(u: number, reach: number): Motion {
+function kick(fighterId: FighterId, u: number, reach: number): Motion {
   'worklet';
-  // Gather (0-140); skip in, lifting the knee (140-290); snap the leg out onto the chest (380); hold;
-  // fold the knee back (560); foot down (680); hop home (790). The body stays nearly upright, leaning
-  // back a little: the leg does the work.
-  const travel = u < 140 ? -10 * smooth(u / 140) : u < 380 ? -10 + (reach + 10) * smooth((u - 140) / 240)
-    : u < 560 ? reach - 30 * smooth((u - 470) / 90) : (reach - 30) * (1 - smooth((u - 560) / 230));
+  const style = FOOTWORK[fighterId];
+  const launch = 280 - style.drive;
+  const chamber = 345 - style.drive * .38;
+  const stride = clamp01((u - launch) / (380 - launch));
+  const draw = style.windup * .7;
+  const travel = u < launch ? -draw * smooth(u / launch)
+    : u < 380 ? -draw + (reach + draw) * stride * stride
+    : u < 560 ? reach - 30 * smooth((u - 430) / 130) : (reach - 30) * (1 - smooth((u - 560) / 230));
   return {
     ...STILL, travel,
-    lift: track(u, [[0, 0], [140, 0], [300, -20], [380, -26], [470, -24], [600, 0], [700, -12], [790, 0]]),
-    tilt: track(u, [[0, 0], [140, .04], [290, -.06], [380, -.15], [470, -.13], [600, .03], [790, 0]]),
-    squash: track(u, [[0, 0], [140, .06], [220, -.03], [380, 0], [580, 0], [620, .06], [700, 0]]),
-    crouch: track(u, [[0, 0], [140, 10], [230, 0], [580, 0], [620, 8], [720, 0]]),
-    kick: track(u, [[0, 0], [140, 0], [290, .55], [370, 1], [470, 1], [580, .35], [680, 0]]),
-    chamber: track(u, [[0, 0], [140, 0], [280, 1], [370, 0], [470, 0], [560, .8], [680, 0]]),
+    lift: track(u, [[0, 0], [launch, 0], [chamber, -style.float], [380, -14 - style.float * .6],
+      [470, -12 - style.float * .5], [600, 0], [700, -style.retreat * .7], [790, 0]]),
+    tilt: track(u, [[0, 0], [launch, .06], [chamber, -.04], [380, -.15], [470, -.13], [600, .03], [790, 0]]),
+    lean: track(u, [[0, 0], [launch, style.lean], [380, -style.lean * .6], [590, .04], [720, 0]]),
+    squash: track(u, [[0, 0], [launch, .075 * style.dip], [chamber, -.02], [380, 0], [560, 0], [615, .065 * style.dip], [715, 0]]),
+    crouch: track(u, [[0, 0], [launch, 9 * style.dip], [chamber, 0], [560, 0], [615, 9], [720, 0]]),
+    kick: track(u, [[0, 0], [launch, 0], [chamber, .42], [380, 1], [425, 1], [560, .36], [645, 0]]),
+    chamber: track(u, [[0, 0], [launch, 0], [chamber, 1], [380, 0], [430, 0], [550, .9], [650, 0]]),
     cock: track(u, [[0, 0], [200, .7], [470, .7], [620, 0]]),
   };
 }
@@ -146,19 +168,19 @@ type SignatureTracks = Partial<Record<'travel' | 'lift' | 'tilt' | 'squash' | 'c
 const SIGNATURE_BODY: Record<FighterId, SignatureTracks> = {
   // Raise the orb while the stars gather, then thrust it at the rival as they streak across.
   arcane: {
-    lift: [[0, 0], [350, -18], [600, -22], [700, -8], [850, 0]],
-    tilt: [[0, 0], [300, -.06], [600, -.08], [700, .09], [920, 0]],
-    travel: [[0, 0], [600, -10], [700, 40], [920, 0]],
-    squash: [[0, 0], [200, .03], [400, -.02], [680, -.03], [740, .03], [920, 0]],
-    crouch: [[0, 0], [200, 8], [400, 0], [920, 0]],
-    reach: [[0, 0], [300, .6], [600, .8], [700, 1], [920, 0]],
+    lift: [[0, 0], [100, 0], [295, -34], [450, -22], [700, -16], [850, 0]],
+    tilt: [[0, 0], [260, -.1], [355, .115], [540, .075], [700, .09], [920, 0]],
+    travel: [[0, 0], [260, -20], [365, 34], [550, 20], [700, 30], [920, 0]],
+    squash: [[0, 0], [100, .04], [290, -.02], [370, .035], [510, 0]],
+    crouch: [[0, 0], [100, 8], [275, 0]],
+    reach: [[0, 0], [250, .35], [340, 1], [610, 1], [920, 0]],
   },
   // Crouch, spring up flicking the arm to the sky, land and point while the crescents fall.
   shadow: {
     crouch: [[0, 0], [250, 10], [350, 0], [600, 6], [800, 3], [1070, 0]],
     lift: [[0, 0], [250, 0], [380, -34], [520, 0], [1070, 0]],
     tilt: [[0, 0], [250, .06], [380, -.1], [600, .05], [1000, .03], [1070, 0]],
-    travel: [[0, 0], [250, -12], [400, 10], [1070, 0]],
+    travel: [[0, 0], [250, -26], [400, 30], [570, 16], [860, -18], [1000, 38], [1070, 0]],
     reach: [[0, 0], [250, 0], [380, 1], [600, .6], [1000, .8], [1070, 0]],
     cock: [[0, 0], [250, 1], [380, 0]],
     squash: [[0, 0], [250, .05], [380, -.04], [520, .05], [640, 0], [1000, .02], [1070, 0]],
@@ -166,10 +188,10 @@ const SIGNATURE_BODY: Record<FighterId, SignatureTracks> = {
   // Aim the scanner; two thorns kick it back, then the charged shot shoves her back a step.
   sylva: {
     reach: [[0, 0], [180, 1], [860, 1], [1020, 0]],
-    tilt: [[0, 0], [180, .03], [200, -.04], [260, .03], [380, -.04], [440, .03], [600, .05], [620, -.09], [760, 0], [1020, 0]],
-    travel: [[0, 0], [200, -8], [260, 0], [380, -8], [440, 0], [620, -30], [800, -10], [1020, 0]],
-    squash: [[0, 0], [150, .02], [600, .03], [620, -.04], [680, .04], [800, 0]],
-    crouch: [[0, 0], [180, 6], [600, 8], [1020, 0]],
+    tilt: [[0, 0], [180, .03], [210, -.05], [310, .03], [360, -.05], [500, .065], [545, -.12], [760, 0]],
+    travel: [[0, 0], [180, 0], [210, -10], [330, 0], [360, -10], [500, 8], [555, -40], [800, -10], [1020, 0]],
+    squash: [[0, 0], [150, .02], [500, .03], [540, -.04], [620, .04], [800, 0]],
+    crouch: [[0, 0], [180, 6], [500, 8], [640, 0]],
   },
   // Load, hop forward and slam the shield down; the shockwave runs to the rival.
   titan: {
@@ -239,7 +261,7 @@ const FINISHER_BODY: Record<FighterId, SignatureTracks> = {
   // runs to the rival (1330) and the ground cracks.
   titan: {
     crouch: [[0, 0], [500, 12], [700, 0], [985, 12], [1200, 10], [2100, 4], [2660, 0]],
-    lift: [[0, 0], [600, 0], [820, -72], [900, -66], [985, 0], [2660, 0]],
+    lift: [[0, 0], [600, 0], [820, -53], [900, -48], [985, 0], [2660, 0]],
     travel: [[0, 0], [500, -12], [985, 48], [1330, 44], [2100, 36], [2660, 0]],
     tilt: [[0, 0], [500, -.06], [800, -.1], [985, .14], [1330, .1], [2100, .04], [2660, 0]],
     squash: [[0, 0], [500, .08], [620, -.06], [985, .12], [1100, -.02], [1250, .03], [1400, 0]],
@@ -279,17 +301,23 @@ function signature(fighterId: FighterId, u: number, finisher = false): Motion {
 }
 
 /** Hit: flash white, freeze for the attacker's hit-stop, then slide back 12-24 px and recover. */
-function knockback(time: number, hold: number, power: number, scale: number): Motion {
+function knockback(fighterId: FighterId, time: number, hold: number, power: number, scale: number): Motion {
   'worklet';
-  const slide = (12 + 12 * power) / Math.max(.05, scale), force = .6 + .4 * power, v = time - hold;
+  const give = FOOTWORK[fighterId].brace;
+  const slide = Math.min(80, (12 + 14 * power) / Math.max(.05, scale)) * give;
+  const force = (.55 + .45 * power) * give, v = Math.max(0, time - hold);
+  // The shoulders go first. A heavy blow lifts the feet, then the knees catch the landing.
+  const lift = Math.max(0, power - .5) * 58 * give;
   return {
     ...STILL,
-    flash: .55 * (1 - smooth((time - 40) / 120)),
-    travel: v < 0 ? -slide * .15 : track(v, [[0, -slide * .15], [180, -slide], [420, -slide * .85], [REACTION_MS.knockback, 0]]),
-    tilt: v < 0 ? -.07 * force : track(v, [[0, -.07 * force], [150, -.11 * force], [420, -.03], [REACTION_MS.knockback, 0]]),
-    squash: v < 0 ? .06 : track(v, [[0, .06], [120, -.02], [260, 0]]),
-    crouch: v < 0 ? 6 : track(v, [[0, 6], [300, 4], [REACTION_MS.knockback, 0]]),
-    recoil: v < 0 ? 1 : track(v, [[0, 1], [300, .7], [REACTION_MS.knockback, 0]]),
+    flash: .48 * (1 - smooth((time - 28) / 100)),
+    travel: track(v, [[0, -slide * .1], [125, -slide * .92], [245, -slide], [390, -slide * .8], [REACTION_MS.knockback, 0]]),
+    lift: -lift * 4 * clamp01(v / 240) * (1 - clamp01(v / 240)),
+    lean: track(v, [[0, -.05 * force], [86, -.095 * force], [260, .055], [450, -.02], [660, 0]]),
+    tilt: track(v, [[0, -.075 * force], [105, -.19 * force], [290, .045 * force], [420, -.035], [680, 0]]),
+    squash: track(v, [[0, .055], [105, -.025], [260, .065 * force], [420, 0]]),
+    crouch: track(v, [[0, 6], [115, 0], [265, 10 * force], [490, 2], [REACTION_MS.knockback, 0]]),
+    recoil: track(v, [[0, .75], [108, 1], [290, .35], [560, 0]]),
   };
 }
 
@@ -302,13 +330,14 @@ function fizzle(time: number): Motion {
 }
 
 /** Guard up before the blow, braced against it at contact (BLOCK_CONTACT_MS), then release. */
-function block(time: number, scale: number): Motion {
+function block(fighterId: FighterId, time: number, scale: number): Motion {
   'worklet';
-  const slide = 9 / Math.max(.05, scale), end = REACTION_MS.block;
+  const slide = Math.min(38, 11 / Math.max(.05, scale)) * FOOTWORK[fighterId].brace, end = REACTION_MS.block;
   return {
     ...STILL,
     reach: track(time, [[0, 0], [150, .6], [440, .6], [end, 0]]),
-    travel: track(time, [[0, 0], [BLOCK_CONTACT_MS, 0], [BLOCK_CONTACT_MS + 80, -slide], [end, 0]]),
+    travel: track(time, [[0, 0], [BLOCK_CONTACT_MS, 0], [BLOCK_CONTACT_MS + 80, -slide], [440, -slide * .7], [end, 0]]),
+    lean: track(time, [[0, 0], [150, .08], [235, -.045], [375, .055], [end, 0]]),
     squash: track(time, [[0, 0], [150, .03], [BLOCK_CONTACT_MS + 20, .06], [320, 0]]),
     tilt: track(time, [[0, 0], [150, -.04], [BLOCK_CONTACT_MS + 20, -.07], [end, 0]]),
     crouch: track(time, [[0, 0], [150, 6], [end, 0]]),
@@ -320,14 +349,14 @@ function commandMotion(fighterId: FighterId, command: StageCommand, time: number
   const { action } = command;
   if (action === 'punch' || action === 'kick') {
     const beats = MELEE_BEATS[action], u = frozen(time, beats.contact, beats.hitStop);
-    return action === 'punch' ? punch(u, context.reach.punch) : kick(u, context.reach.kick);
+    return action === 'punch' ? punch(fighterId, u, context.reach.punch) : kick(fighterId, u, context.reach.kick);
   }
   if (action === 'signature' || action === 'finisher') {
     const beats = moveBeats(fighterId, action);
     return signature(fighterId, frozen(time, beats.contact, beats.hitStop), action === 'finisher');
   }
-  if (action === 'knockback') return knockback(time, command.hold ?? 0, command.power ?? .5, context.scale);
-  if (action === 'block') return block(time, context.scale);
+  if (action === 'knockback') return knockback(fighterId, time, command.hold ?? 0, command.power ?? .5, context.scale);
+  if (action === 'block') return block(fighterId, time, context.scale);
   if (action === 'fizzle') return fizzle(time);
   return STILL;
 }
@@ -388,7 +417,7 @@ const LIMB = {
   cock: { frontArm: .1, frontForearm: .06, frontHand: -.12 },
   kick: { frontThigh: -.48, frontShin: .08, frontFoot: .25 },
   chamber: { frontShin: .5, frontFoot: -.15 },
-  recoil: { frontArm: .1, frontForearm: .06, head: -.05 },
+  recoil: { frontArm: .1, frontForearm: .06, head: -.14 },
   slump: { frontArm: .09, frontForearm: .06, head: .06 },
 } as const satisfies Record<string, Partial<Record<HumanJoint, number>>>;
 /**
@@ -415,6 +444,11 @@ function posed(fighterId: FighterId, stance: HumanPose, motion: Motion): HumanPo
   add(LIMB.kick, motion.kick * carry.kick);
   add(LIMB.chamber, motion.chamber);
   add(LIMB.recoil, motion.recoil);
+  // Bastion carries his shield against the coat. The other fighters can counterbalance freely.
+  if (fighterId !== 'titan') {
+    angles.backArm += .1 * motion.recoil - .09 * motion.cock;
+    angles.backForearm -= .1 * motion.recoil + .08 * motion.cock;
+  }
   add(LIMB.slump, motion.slump);
   // The head keeps the eyes on the rival while the body tilts.
   angles.head -= Math.max(-.07, Math.min(.07, motion.tilt * .3));
@@ -443,13 +477,13 @@ export function stageFrame(
   'worklet';
   if (defeatedAt !== undefined && (elapsed >= defeatedAt || !motion)) {
     const time = motion ? Math.min(KO_HOLD_MS, Math.max(0, elapsed - defeatedAt)) : KO_HOLD_MS;
-    const hit = knockback(motion ? time : 0, KO_HOLD_MS, 1, context.scale);
+    const hit = knockback(fighterId, motion ? time : 0, KO_HOLD_MS, 1, context.scale);
     return {
       pose: posed(fighterId, battleIdlePose(fighterId, 0, 0, 0, hit.crouch * CARRY[fighterId].crouch), hit), body: bodyOf(hit),
-      flash: motion ? hit.flash : 0, ghost: 0, rest: 0, striking: false, swing: 0,
+      flash: motion ? hit.flash : 0, ghost: 0, rest: 0, striking: false, swing: 0, elbowTurn: 0,
     };
   }
-  if (!motion) return { pose: battleIdlePose(fighterId, 0, 0), body: REST_BODY, flash: 0, ghost: 0, rest: 1, striking: false, swing: 0 };
+  if (!motion) return { pose: battleIdlePose(fighterId, 0, 0), body: REST_BODY, flash: 0, ghost: 0, rest: 1, striking: false, swing: 0, elbowTurn: 0 };
   // Before its first action a side shows what is coming: loading up to strike, or bracing.
   const first = commands.length ? commands[0].atMs : Infinity;
   const loaded = stanceIntent(commands) * anticipation(elapsed, first);
@@ -457,7 +491,7 @@ export function stageFrame(
   if (!active) {
     return {
       pose: battleIdlePose(fighterId, idle, 0, elapsed < first ? loaded : 0), body: REST_BODY, flash: 0, ghost: 0,
-      rest: 1 - envelope(fighterId, commands, elapsed, 150, 220), striking: false, swing: 0,
+      rest: 1 - envelope(fighterId, commands, elapsed, 150, 220), striking: false, swing: 0, elbowTurn: 0,
     };
   }
   const moving = motionAt(fighterId, commands, elapsed, context);
@@ -481,6 +515,7 @@ export function stageFrame(
     pose: posed(fighterId, stance, moving), body: bodyOf(moving), flash: moving.flash, ghost,
     rest: 1 - envelope(fighterId, commands, elapsed, 150, 220), striking: isMove(active.command.action),
     swing: moving.kick ? moving.kick * CARRY[fighterId].swing : 0,
+    elbowTurn: fighterId === 'shadow' || fighterId === 'titan' ? -1.51 * moving.reach - .46 * moving.cock : 0,
   };
 }
 
@@ -493,7 +528,12 @@ export function strikeLimb(move: MoveKind): HumanJoint {
 /** A painted joint tip, through the body transform, in rig space. */
 export function limbTip(mesh: PaintedMesh, frame: StageFrame, joint: HumanJoint, along = 1): Point {
   'worklet';
-  return bodyPoint(frame.body, paintedAnchor(mesh, frame.pose, joint, along, frame.swing));
+  const tip = paintedAnchor(mesh, frame.pose, joint, along, frame.swing);
+  if (joint === 'frontHand' && mesh.sleeve && frame.elbowTurn) {
+    const elbow = paintedPoint(mesh, frame.pose, 'frontForearm', mesh.sleeve.elbow);
+    return bodyPoint(frame.body, turned(tip, elbow, frame.elbowTurn));
+  }
+  return bodyPoint(frame.body, tip);
 }
 
 /** The rival's standing chest in this side's rig space, `distance` rig units away. */

@@ -10,6 +10,8 @@ import { cutline } from '../../theme/cutline';
 import { AppText } from '../ui/AppText';
 import type { CombatCue } from './combatFeedback';
 
+// Leave the first beat for the arena stamp and the elemental break.
+const BREAK_MS = 500;
 const HOLD_MS = 1500;
 /** Extrusion depth, back to front: deepest shadow first, brightest face last. */
 const LAYERS = [
@@ -17,8 +19,7 @@ const LAYERS = [
   { offset: 4, color: cutline.red }, { offset: 2, color: cutline.red },
 ] as const;
 
-/** Mounts only once the shared combat clock actually reaches the finishing hit, so the
- * full-screen stamp lands in sync with the blow rather than the instant the view resolves. */
+/** Both stamps follow the actual finishing hit, even if strikes were queued. */
 export function KnockoutTakeover({ cue, elapsed, winner, motionEnabled }: {
   cue: CombatCue; elapsed: SharedValue<number>; winner: boolean; motionEnabled: boolean;
 }) {
@@ -28,14 +29,15 @@ export function KnockoutTakeover({ cue, elapsed, winner, motionEnabled }: {
   const live = state.key === cue.key ? state : { key: cue.key, active: false };
   if (live !== state) setState(live);
   const active = live.active;
-  useAnimatedReaction(() => elapsed.get() >= cue.contactMs, (ready, already) => {
+  const delay = motionEnabled ? BREAK_MS : 0;
+  useAnimatedReaction(() => elapsed.get() >= cue.contactMs + delay, (ready, already) => {
     if (ready && !already) runOnJS(setState)({ key: cue.key, active: true });
-  }, [cue.key, cue.contactMs]);
+  }, [cue.key, cue.contactMs, delay]);
   useEffect(() => {
     if (!active) return;
-    const timer = setTimeout(() => setState((previous) => previous.key === cue.key ? { ...previous, active: false } : previous), HOLD_MS);
+    const timer = setTimeout(() => setState((previous) => previous.key === cue.key ? { ...previous, active: false } : previous), HOLD_MS - delay);
     return () => clearTimeout(timer);
-  }, [active, cue.key]);
+  }, [active, cue.key, delay]);
   const progress = useSharedValue(0);
   const shake = useSharedValue(0);
   useEffect(() => {
@@ -51,7 +53,7 @@ export function KnockoutTakeover({ cue, elapsed, winner, motionEnabled }: {
     ));
     return () => { cancelAnimation(progress); cancelAnimation(shake); };
   }, [active, cue.key, motionEnabled, progress, shake]);
-  const flash = useAnimatedStyle(() => ({ opacity: motionEnabled ? Math.max(0, 1 - progress.get() * 2.4) : 0 }));
+  const flash = useAnimatedStyle(() => ({ opacity: motionEnabled ? .16 * Math.max(0, 1 - progress.get() * 2.4) : 0 }));
   const frame = useAnimatedStyle(() => ({
     opacity: Math.min(1, progress.get() * 2),
     transform: [

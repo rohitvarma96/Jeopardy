@@ -5,7 +5,7 @@ import { useDerivedValue, type DerivedValue, type SharedValue } from 'react-nati
 import { humanFighters } from '../../assets/human-fighters';
 import type { FighterId } from '../../game/types/fighter';
 import type { HumanPose } from './combat/human-rig';
-import { deformPaintedMesh, swingLeg } from './combat/painted-mesh';
+import { deformPaintedMesh, paintedPoint, swingLeg } from './combat/painted-mesh';
 import { deformLobbyIdle } from './combat/lobby-idle';
 import { paintedMeshFor } from './combat/painted-assets';
 import { PaintedVaporization, type DefeatPaint } from './PaintedVaporization';
@@ -21,6 +21,7 @@ type Combat = {
   ghosts?: readonly Ghost[];
   /** The kicking leg's swing past the painting's own bend (radians); drawn as its own layer. */
   swing?: DerivedValue<number>;
+  elbowTurn?: DerivedValue<number>;
 };
 type Props = { fighterId: FighterId; onLoad?: () => void } & (Combat | { mode: 'lobby'; clock: SharedValue<number> });
 
@@ -37,9 +38,21 @@ export function HumanCombatArt(props: Props) {
     : deformPaintedMesh(mesh, props.pose.get()));
   const flash = props.mode === 'lobby' ? undefined : props.flash;
   const swing = props.mode === 'lobby' ? undefined : props.swing;
+  const sleeve = props.mode === 'lobby' ? undefined : props.elbowTurn && mesh.sleeve;
+  // A finishing cue can arrive while this fighter is still kicking or striking back.
+  // Keep the articulated layers until contact, then hand the whole painting to the KO shader.
+  const defeat = props.mode === 'lobby' ? undefined : props.defeat;
+  const fighting = useDerivedValue(() => defeat && defeat.motionEnabled && defeat.elapsed.get() < defeat.atMs ? 1 : 0);
+  const dissolving = useDerivedValue(() => 1 - fighting.get());
+  const elbow = useDerivedValue<Transforms3d>(() => {
+    if (!sleeve || props.mode === 'lobby' || !props.elbowTurn) return [];
+    const pivot = paintedPoint(mesh, props.pose.get(), 'frontForearm', sleeve.elbow);
+    return [{ translateX: pivot.x }, { translateY: pivot.y }, { rotate: props.elbowTurn.get() },
+      { translateX: -pivot.x }, { translateY: -pivot.y }];
+  });
   // The kicking leg, turned about the hip past what the painting bends; on the painting when still.
-  const leg = useDerivedValue(() => swing && props.mode !== 'lobby'
-    ? swingLeg(mesh, props.pose.get(), vertices.get(), swing.get()) : []);
+  const leg = useDerivedValue(() => (swing || sleeve) && props.mode !== 'lobby'
+    ? swingLeg(mesh, props.pose.get(), vertices.get(), swing?.get() ?? 0) : []);
   // Blend every colour toward white; alpha stays, so the silhouette keeps its edge.
   const whiten = useDerivedValue(() => {
     const f = flash ? flash.get() : 0;
@@ -57,13 +70,17 @@ export function HumanCombatArt(props: Props) {
       {flashed ? <ColorMatrix matrix={whiten} /> : null}
     </Vertices>;
   // With a swing the front leg is its own layer, drawn over the body.
-  const art = (flashed: boolean) => swing ? <Group>
-    {layer(vertices, mesh.textures, mesh.body, flashed)}
+  const art = (flashed: boolean) => swing || sleeve ? <Group>
+    {layer(vertices, mesh.textures, sleeve?.rest ?? mesh.body, flashed)}
     {layer(leg, mesh.leg.textures, mesh.leg.indices, flashed)}
+    {sleeve ? <Group transform={elbow}>{layer(vertices, mesh.textures, sleeve.arm, flashed)}</Group> : null}
   </Group> : layer(vertices, mesh.textures, mesh.indices, flashed);
-  const painted = props.defeat
-    ? <PaintedVaporization fighterId={fighterId} image={image} width={source.width} height={source.height} mesh={mesh} vertices={vertices} defeat={props.defeat} />
-    : art(Boolean(flash));
+  const painted = defeat ? <Group>
+    <Group opacity={fighting}>{art(Boolean(flash))}</Group>
+    <Group opacity={dissolving}>
+      <PaintedVaporization fighterId={fighterId} image={image} width={source.width} height={source.height} mesh={mesh} vertices={vertices} defeat={defeat} />
+    </Group>
+  </Group> : art(Boolean(flash));
   return <Group>
     {props.ghosts?.map((ghost, index) => <Group key={index} transform={ghost.transform} opacity={ghost.opacity}>
       {art(false)}

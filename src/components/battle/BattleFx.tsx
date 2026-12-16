@@ -12,6 +12,8 @@ import { bodyPoint, FEET, limbTip, stageFrame, strikeLimb, type StageContext } f
 import type { CombatCue } from './combatFeedback';
 import type { StageGeometry } from './combatGeometry';
 import { actorPosition } from './combatGeometry';
+import { drawArenaResponse } from './arena-fx';
+import { KO_END_MS } from './signature-motion';
 import type { StageCommand } from './moves';
 
 type Point = { x: number; y: number };
@@ -27,7 +29,32 @@ export type FxSide = {
   /** The top of the arena in this side's rig space. */
   top: number;
 };
-export type FxScene = { sides: Record<Side, FxSide>; cues: CombatCue[]; preview: boolean };
+type FxCue = CombatCue & { targetPoint: Point; trail: Point[] };
+export type FxScene = { sides: Record<Side, FxSide>; cues: FxCue[]; preview: boolean };
+
+// Sample the sweep once per exchange, instead of solving both the skeleton and the painted
+// joint for every trail segment on every display frame. The last sample is exact contact.
+const SAMPLE_MS = 10;
+export function prepareEffect(side: FxSide, cue: CombatCue): FxCue {
+  const trail: Point[] = [];
+  if (cue.move === 'punch' || cue.move === 'kick') {
+    const limb = strikeLimb(cue.move);
+    for (let t = cue.contactMs - 150; t <= cue.contactMs; t += SAMPLE_MS) {
+      const frame = stageFrame(side.fighterId, side.commands, t, 0, side.context, true);
+      trail.push(limbTip(side.mesh, frame, limb));
+    }
+  }
+  const targetPoint = trail[trail.length - 1] ?? { x: side.rival.x - (cue.blocked ? 40 : 0), y: side.rival.chest };
+  return { ...cue, trail, targetPoint };
+}
+
+function trailPoint(trail: Point[], beforeContact: number) {
+  'worklet';
+  const index = Math.max(0, Math.min(trail.length - 1, trail.length - 1 - beforeContact / SAMPLE_MS));
+  const start = Math.floor(index), amount = index - start;
+  const a = trail[start], b = trail[start + 1] ?? a;
+  return { x: a.x + (b.x - a.x) * amount, y: a.y + (b.y - a.y) * amount };
+}
 
 /** Where each Brawler's prop sits in its painting: the attachment's centre, or the front hand. */
 export function propOf(fighterId: FighterId): FxSide['prop'] {
@@ -47,17 +74,29 @@ function attackStage(side: FxSide, cue: CombatCue, ms: number): AttackStage {
   return {
     emitter: (at: number) => {
       const frame = frameAt(at);
-      return { at: bodyPoint(frame.body, paintedPoint(side.mesh, frame.pose, side.prop.joint, side.prop.point)), angle: frame.body.tilt - .12, scale: 1 };
+      const origin = side.mesh.sleeve && side.prop.joint === 'frontHand'
+        ? limbTip(side.mesh, frame, 'frontHand')
+        : bodyPoint(frame.body, paintedPoint(side.mesh, frame.pose, side.prop.joint, side.prop.point));
+      return { at: origin, angle: frame.body.tilt - .12, scale: 1 };
     },
     feet: bodyPoint(frameAt(ms).body, FEET), floor: FEET.y - 3,
     opponent: { x: side.rival.x, floor: FEET.y, chest: side.rival.chest, head: side.rival.head, top: side.top },
   };
 }
 
-/** Whether anything is drawn at `t`: a cue's effects, or a fizzle's sputter. */
-function fxBusy(scene: FxScene, t: number) {
+function activeEffect(cue: FxCue, t: number, behind: boolean) {
   'worklet';
-  for (const cue of scene.cues) if (t >= cue.delayMs && t <= cue.fxEndMs) return true;
+  const end = behind && cue.finishing ? cue.contactMs + KO_END_MS : cue.fxEndMs;
+  return t >= cue.delayMs && t <= end;
+}
+
+/** Whether anything is drawn at `t`: a cue's effects, or a fizzle's sputter. */
+function fxBusy(scene: FxScene, t: number, behind: boolean) {
+  'worklet';
+  for (const cue of scene.cues) {
+    if (activeEffect(cue, t, behind)) return true;
+  }
+  if (behind) return false;
   for (const side of SIDES) {
     for (const command of scene.sides[side].commands) {
       if (command.action === 'fizzle' && t >= command.atMs && t <= command.atMs + FIZZLE_FX_MS) return true;
@@ -66,10 +105,8 @@ function fxBusy(scene: FxScene, t: number) {
   return false;
 }
 
-/** Every effect playing at `t` on the combat clock, each in its attacker's own (mirrored) rig space. */
-export function drawBattleFx(canvas: SkCanvas, scene: FxScene, t: number) {
+function drawFizzles(canvas: SkCanvas, scene: FxScene, t: number) {
   'worklet';
-  // A wrong answer: the side's prop sputters out where it is held.
   for (const name of SIDES) {
     const side = scene.sides[name];
     for (const command of side.commands) {
@@ -84,36 +121,45 @@ export function drawBattleFx(canvas: SkCanvas, scene: FxScene, t: number) {
       canvas.restore();
     }
   }
+}
+
+/** Every effect playing at `t` on the combat clock, each in its attacker's own (mirrored) rig space. */
+export function drawBattleFx(canvas: SkCanvas, scene: FxScene, t: number, behind = false) {
+  'worklet';
+  if (!behind) drawFizzles(canvas, scene, t);
   for (const cue of scene.cues) {
-    if (t < cue.delayMs || t > cue.fxEndMs || (!cue.blocked && cue.damage <= 0 && !scene.preview)) continue;
+    if (!activeEffect(cue, t, behind) || (!cue.blocked && cue.damage <= 0 && !scene.preview)) continue;
     const side = scene.sides[cue.attacker], { position } = side, ms = t - cue.delayMs, contact = cue.contactMs - cue.delayMs;
     canvas.save();
     canvas.translate(position.x, position.ground);
     canvas.scale(position.direction * position.scale, position.scale);
     canvas.translate(-FEET.x, -FEET.y);
-    if (cue.move === 'punch' || cue.move === 'kick') {
-      const limb = strikeLimb(cue.move);
+    if (behind) {
+      drawArenaResponse(canvas, side.fighterId, cue, ms, cue.targetPoint);
+    } else if (cue.move === 'punch' || cue.move === 'kick') {
       drawMeleeFx(canvas, ms, {
         fighter: side.fighterId, move: cue.move, contact, blocked: cue.blocked,
-        tip: (at: number) => limbTip(side.mesh, stageFrame(side.fighterId, side.commands, cue.delayMs + at, 0, side.context, true), limb),
+        tip: (at: number) => trailPoint(cue.trail, contact - at),
       });
     } else {
       const stage = attackStage(side, cue, ms);
       // A blocked signature plays up to contact and breaks on the shield.
       if (!cue.blocked || ms < contact) drawBattleSignature(canvas, side.fighterId, ms, stage, cue.move === 'finisher' ? 'full' : 'short');
-      if (cue.blocked) shieldBreak(canvas, { x: side.rival.x - 40, y: side.rival.chest }, ms - contact, 70);
+      if (cue.blocked) shieldBreak(canvas, cue.targetPoint, ms - contact, 70);
     }
     canvas.restore();
   }
 }
 
 /** All active moves' effects as one Skia picture per frame; a cached empty picture when the stage is calm. */
-export function BattleFx({ scene, elapsed, geometry }: { scene: FxScene; elapsed: SharedValue<number>; geometry: StageGeometry }) {
+export function BattleFx({ scene, elapsed, geometry, behind = false }: {
+  scene: FxScene; elapsed: SharedValue<number>; geometry: StageGeometry; behind?: boolean;
+}) {
   const bounds = useMemo(() => Skia.XYWHRect(0, 0, geometry.width, geometry.height), [geometry.width, geometry.height]);
   const empty = useMemo(() => createPicture(() => {}, bounds), [bounds]);
   const picture = useDerivedValue(() => {
     const t = elapsed.get();
-    return fxBusy(scene, t) ? createPicture(canvas => drawBattleFx(canvas, scene, t), bounds) : empty;
+    return fxBusy(scene, t, behind) ? createPicture(canvas => drawBattleFx(canvas, scene, t, behind), bounds) : empty;
   });
   return <Picture picture={picture} />;
 }
