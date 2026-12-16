@@ -63,7 +63,7 @@ export function BattleQuestion({ question, compact, contentWidth: width, motionE
     transform: [{ translateX: (1 - entrance.get()) * 28 }],
   }));
   const urgent = question.status === 'answering' && seconds <= 3;
-  const difficulty = question.difficulty.charAt(0).toUpperCase() + question.difficulty.slice(1);
+  const difficulty = question.difficulty;
   const solution = resolved ? question.options.find((option) => option.correct === true) : undefined;
   if (resolved && !solution) throw new Error('Resolved battle question is missing its correct answer.');
   return (

@@ -8,10 +8,10 @@ numbers live in `src/game/battle/rules.ts`; reward numbers in `src/game/rewards.
 
 - Order: player ban, opponent ban, player pick, opponent pick, system fill.
 - Five match categories (`MATCH_RULES.categoryCount = 5`): the player's pick,
-  the opponent's pick, and three seeded system choices from the four remaining
-  categories. The last category is unused.
-- Questions from all five categories are mixed into one seeded shared sequence.
-  Picks no longer determine question order or create rounds.
+  the opponent's pick, and three seeded system choices from the six remaining
+  categories (ten in all since the question banks; the rest are unused).
+- Which questions a match asks (the difficulty ramp, three per category, no
+  repeats online) is in docs/GAME_SCORING_AND_LEVELLING.md, section 5.
 - Local AI strategy: take the first still-available category in the
   opponent's fixed ban/pick priority list (`src/data/opponents.ts`), falling
   back to canonical category order. No randomness, so a draft is reproducible.
@@ -134,10 +134,11 @@ Replaces the shared-question loop. Approved in docs/online/Plan.md (Phase 1).
 
 ### Balance
 `npm run simulate` plays 10,000 AI-vs-AI matches through the real engine (both
-seats use the mock-opponent planner). With the tiers above, on 2026-12-01:
-KO 99.7%, decision 0.3%, draw 0.0%, average 10.1 questions and about 60 s per
-match. A match reaches overdrive (question 11) in 35-37% of matches between
-level 1-5 bots and 62% between two level-1 bots. Targets: KO >= 75%, draws < 1%.
+seats use the mock-opponent planner). With the tiers above and the question
+difficulty ramp, on 2026-12-17: KO 97.2%, decision 2.8%, draw 0.0%, average
+10.1 questions and about 60 s per match between level 1-5 bots. A match reaches
+overdrive (question 11) in 36% of matches between level 1-5 bots and 54%
+between two level-1 bots. Targets: KO >= 75%, draws < 1%.
 tests/battle/balance.test.ts runs a small slice in Jest.
 
 ### Boosters
@@ -168,10 +169,12 @@ tests/battle/balance.test.ts runs a small slice in Jest.
 - Each of its questions is planned when that question opens for it, from the
   match seed, question key and public state (its HP, combo, unused boosters),
   never from the player's answer.
-- Knows the answer with p = 0.85/0.65/0.45 (easy/medium/hard) + 0.05 per level
-  above 3, clamped to 0.05-0.95; otherwise guesses among visible options.
-  Response is 2-7 s when knowing (0.25 s faster per level above 3, minimum
-  0.5 s) or 5-15 s when guessing, with timeouts possible.
+- Knows the answer with p = the question tier's expected share (Novice 0.9 ...
+  Legend 0.05) + 0.03 per level above 3, the level counted up to 10, clamped to
+  0.05-0.95; otherwise guesses among visible options. Response is 2-7 s when
+  knowing (0.25 s faster per level above 3, up to level 10, minimum 0.5 s) or
+  5-15 s when guessing, with timeouts possible. 50:50 from bank level 21 up.
+  See docs/GAME_SCORING_AND_LEVELLING.md, section 4.
 - Booster priority: shield, double damage, extra time, 50:50, streak saver.
   Shield at HP <= 60 or question 13 onward; Double Damage when knowing, from
   question 5.

@@ -1,7 +1,7 @@
 import { getBooster } from '../../data/boosters';
 import type { BoosterId } from '../types/booster';
 import type { CategoryId } from '../types/match';
-import type { Difficulty } from '../types/question';
+import type { QuestionTier } from '../types/question';
 import { isBoosterUsed } from './boosters';
 import { activationError } from './engine';
 import { baseDamageFor, isOverdrive } from './rules';
@@ -30,7 +30,8 @@ export type QuestionView = {
   /** 1-based position in the shared question order. */
   number: number;
   categoryId: CategoryId;
-  difficulty: Difficulty;
+  /** The question's bank tier (Novice ... Legend). */
+  difficulty: QuestionTier;
   prompt: string;
   options: OptionView[];
   timeMs: number;

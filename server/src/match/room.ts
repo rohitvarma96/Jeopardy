@@ -3,11 +3,13 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../env';
 import { playerHub } from '../realtime/objects';
 import { recordMatch, type FinishedMatch, type SeatResult } from '../progression/rewards';
+import { pickMatchQuestions, recordSeenQuestions } from '../questions/picker';
 import {
-  AWAY_FORFEIT_MS, chooseCategory, createBattle, createSimultaneousDraft, DRAFT_STAGE_MS, draftCategoryIds, draftOptions, draftView,
-  LATENCY_ALLOWANCE_MS, nextEventAt, NO_SHOW_MS, otherSide, selectBattleView, settleDraft, SIDES, step, VS_MAX_MS,
-  type BattleState, type CancelReason, type ClientMessage, type MatchMode, type PlayerCard, type RoomStatus, type SeatSnapshot,
-  type ServerMessage, type Side, type SimultaneousDraft,
+  AWAY_FORFEIT_MS, buildMatchQuestions, chooseCategory, createBattle, createSimultaneousDraft, DRAFT_STAGE_MS, draftCategoryIds,
+  draftOptions, draftView, LATENCY_ALLOWANCE_MS, nextEventAt, NO_SHOW_MS, otherSide, selectBattleView, settleDraft, SIDES, step,
+  VS_MAX_MS,
+  type BattleState, type CancelReason, type ClientMessage, type MatchMode, type PlayerCard, type Question, type RoomStatus,
+  type SeatSnapshot, type ServerMessage, type Side, type SimultaneousDraft,
 } from './shared';
 
 /** The rules version recorded with each match (Engine v2: own pace, 15 questions). */
@@ -40,6 +42,11 @@ export type Room = {
   seats: { player: PlayerCard; opponent: PlayerCard | null };
   draft: SimultaneousDraft | null;
   vs: { startsBy: number; ready: Record<Side, boolean> } | null;
+  /**
+   * The match's 15 questions, picked from the database once the draft is over (during the VS
+   * screen). The battle starts only once they are here. Never sent to the players.
+   */
+  questions?: Question[] | null;
   battle: BattleState | null;
   /** When each seat's last connection dropped (or it has not connected since the match started). */
   away: Record<Side, number | null>;
@@ -95,6 +102,7 @@ export class MatchRoom extends DurableObject<Env> {
   private loaded = false;
   /** A result write in flight: concurrent events wait for it rather than writing again. */
   private recording: Promise<void> | null = null;
+  private picking: Promise<void> | null = null;
   /** Development only: how far tests have moved this room's clock ahead (see `advanceClock`). */
   private skew = 0;
 
@@ -387,16 +395,35 @@ export class MatchRoom extends DurableObject<Env> {
     room.botActAt = chosen(room.draft) ? null : room.botActAt ?? now + BOT_THINK_MS.min + Math.random() * (BOT_THINK_MS.max - BOT_THINK_MS.min);
   }
 
+  /**
+   * Picks the match's questions from the database (docs/GAME_SCORING_AND_LEVELLING.md): unseen by
+   * either human, on the difficulty ramp. Any failure falls back to the built-in questions, so a
+   * match never waits on this for long.
+   */
+  private async pickQuestions() {
+    const room = this.room!;
+    if (!room.draft || !room.seats.opponent || room.questions) return;
+    const categoryIds = draftCategoryIds(room.draft);
+    const humans = SIDES.filter((side) => side !== room.bot).map((side) => room.seats[side]!.userId);
+    try {
+      room.questions = await pickMatchQuestions(this.env, room.seed, categoryIds, humans);
+    } catch (error) {
+      console.error('Could not pick questions', room.matchId, error);
+      room.questions = [...buildMatchQuestions(room.seed, categoryIds)];
+    }
+  }
+
   private startBattle(now: number) {
     const room = this.room!;
     const { player, opponent } = room.seats;
-    if (!opponent || !room.draft) return;
+    // The questions arrive during the VS screen (commit picks them); the battle waits for them.
+    if (!opponent || !room.draft || !room.questions) return;
     const combatant = (card: PlayerCard) => ({ name: card.name, fighterId: card.fighterId, boosterIds: card.boosterIds, level: card.level });
     try {
       room.battle = createBattle({
         matchId: room.matchId, seed: room.seed, player: combatant(player), opponent: combatant(opponent),
         categoryIds: draftCategoryIds(room.draft),
-      }, now, { control: room.bot ? 'ai' : 'manual' });
+      }, now, { control: room.bot ? 'ai' : 'manual', questions: room.questions });
       room.status = 'battle';
     } catch (error) {
       console.error('Match could not start', room.matchId, error);
@@ -418,6 +445,12 @@ export class MatchRoom extends DurableObject<Env> {
     const room = this.room;
     if (!room) return;
     this.advance(now);
+    if (room.status === 'vs' && !room.questions) {
+      this.picking ??= this.pickQuestions().finally(() => { this.picking = null; });
+      await this.picking;
+      // Both players may already be ready: the battle can start now.
+      this.advance(now);
+    }
     if (room.status === 'finished' && !room.recorded && (room.retryAt === null || now >= room.retryAt)) {
       this.recording ??= this.record(now).finally(() => { this.recording = null; });
       await this.recording;
@@ -464,6 +497,11 @@ export class MatchRoom extends DurableObject<Env> {
       await recordMatch(this.env, match, now);
       room.recorded = true;
       room.retryAt = null;
+      // Each human saw the questions up to the one they reached (best effort; never throws).
+      await recordSeenQuestions(this.env, SIDES.filter((side) => side !== room.bot).map((side) => ({
+        userId: room.seats[side]!.userId,
+        questionIds: battle.questions.slice(0, Math.min(battle.cursors[side].index + 1, battle.questions.length)).map((question) => question.id),
+      })), now);
     } catch (error) {
       console.error('Recording the match failed', room.matchId, room.recordAttempts, error);
       room.retryAt = room.recordAttempts < RECORD_ATTEMPTS ? now + RECORD_RETRY_MS : null;

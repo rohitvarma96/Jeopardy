@@ -2,3 +2,5 @@ node_modules/
 .wrangler/
 .dev.vars
 .dev.vars.*
+# Built by scripts/question-bank.mjs (the online question import)
+.generated/

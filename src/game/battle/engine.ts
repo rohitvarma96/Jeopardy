@@ -33,7 +33,10 @@ import {
 export type CreateBattleOptions = {
   rules?: BattleRules;
   control?: BattleState['control'];
+  /** The local bank the match's questions are picked from (default: the app's practice questions). */
   bank?: readonly Question[];
+  /** The match's questions, already picked and in order (online: the server picks from its database). */
+  questions?: readonly Question[];
 };
 
 const error = (code: BattleErrorCode, message: string): BattleError => ({ code, message });
@@ -138,12 +141,15 @@ export function createBattle(setup: BattleSetup, atMs: number, options: CreateBa
   validateRules(rules);
   validateCombatant(setup.player, 'player');
   validateCombatant(setup.opponent, 'opponent');
+  if (options.questions && (options.questions.length === 0 || !options.questions.every((question) => setup.categoryIds.includes(question.categoryId)))) {
+    throw new Error("A battle's questions must come from its categories.");
+  }
 
   const base: Omit<BattleState, 'cursors'> = {
     rules,
     setup,
     control: options.control ?? 'ai',
-    questions: buildMatchQuestions(setup.seed, setup.categoryIds, options.bank),
+    questions: options.questions ?? buildMatchQuestions(setup.seed, setup.categoryIds, options.bank, { count: rules.questionCount }),
     startedAtMs: atMs,
     nowMs: atMs,
     phase: 'live',

@@ -3,6 +3,11 @@
  * Object. They import nothing from React Native, so the server runs exactly the rules the app runs.
  */
 export { createBattle, nextEventAt, step } from '../../../src/game/battle/engine';
+export {
+  answerKey, buildMatchQuestions, levelDistance, matchSlots, MATCH_QUESTION_COUNT, QUESTION_RAMP, type QuestionSlot,
+} from '../../../src/game/battle/questions';
+export { QUESTIONS } from '../../../src/data/questions';
+export type { Question } from '../../../src/game/types/question';
 export { selectBattleView } from '../../../src/game/battle/view';
 export { otherSide, SIDES, type BattleSetup, type BattleState, type Combatant, type Side } from '../../../src/game/battle/types';
 export { CATEGORY_IDS } from '../../../src/data/categories';

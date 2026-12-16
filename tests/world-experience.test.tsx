@@ -287,7 +287,8 @@ test('scene entrance respects system motion reduction and does not change game d
 });
 
 test('all world sigils are bundled images, not one graphics context per icon', async () => {
-  expect(Object.keys(worldIcons)).toHaveLength(31);
+  // 33 since Literature and Art & Architecture joined the categories.
+  expect(Object.keys(worldIcons)).toHaveLength(33);
   await render(<WorldIcon name="armory" size={32} color="#EEFA36" />);
   expect(JSON.stringify(screen.toJSON())).not.toContain('Canvas');
 });

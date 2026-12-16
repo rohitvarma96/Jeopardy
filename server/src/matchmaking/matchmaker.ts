@@ -5,9 +5,11 @@ import { BOT_AFTER_MS, NO_SHOW_MS, QUEUE_STALE_MS, type PlayerCard, type QueueSt
 import { matchRoom } from '../realtime/objects';
 import { botCard } from './bots';
 
-/** Two players pair when their levels are this close, widening by one level per second of waiting. */
-export const LEVEL_WINDOW_START = 5;
-export const LEVEL_WINDOW_WIDEN_MS = 1_000;
+/**
+ * Two players pair only when their levels are at most this far apart, however long they wait
+ * (docs/GAME_SCORING_AND_LEVELLING.md). A player nobody suits gets a bot at their level instead.
+ */
+export const MAX_LEVEL_GAP = 5;
 /** Two players who just played each other pair again only once both have waited this long. */
 export const REMATCH_AFTER_MS = 10_000;
 /** How long "just played each other" lasts. */
@@ -22,12 +24,10 @@ type Queue = {
   recent: Record<string, { rival: string; at: number }>;
 };
 
-export const levelWindow = (seeker: Seeker, now: number) => LEVEL_WINDOW_START + Math.floor((now - seeker.joinedAt) / LEVEL_WINDOW_WIDEN_MS);
-
 /**
- * Who plays whom, oldest searcher first: each is paired with the closest level inside both players'
- * windows (ties: whoever has waited longest), never with someone either has blocked, and not with
- * their last rival until both have waited REMATCH_AFTER_MS.
+ * Who plays whom, oldest searcher first: each is paired with the closest level at most
+ * MAX_LEVEL_GAP away (ties: whoever has waited longest), never with someone either has blocked,
+ * and not with their last rival until both have waited REMATCH_AFTER_MS.
  */
 export function pairUp(waiting: readonly Seeker[], now: number, recent: Queue['recent'] = {}, blocked: ReadonlySet<string> = new Set()) {
   const pool = [...waiting].sort((a, b) => a.joinedAt - b.joinedAt);
@@ -43,7 +43,7 @@ export function pairUp(waiting: readonly Seeker[], now: number, recent: Queue['r
     for (const b of pool) {
       if (b === a || taken.has(b.card.userId)) continue;
       const gap = Math.abs(a.card.level - b.card.level);
-      if (gap > levelWindow(a, now) || gap > levelWindow(b, now)) continue;
+      if (gap > MAX_LEVEL_GAP) continue;
       if (blocked.has(pairKey(a.card.userId, b.card.userId))) continue;
       if (rematch(a, b) && (now - a.joinedAt < REMATCH_AFTER_MS || now - b.joinedAt < REMATCH_AFTER_MS)) continue;
       if (!best || gap < Math.abs(a.card.level - best.card.level)) best = b;

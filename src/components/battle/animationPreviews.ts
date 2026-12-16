@@ -13,7 +13,7 @@ const base: BattleView = {
   phase: 'live', questionCount: 15, questionNumber: 1, categoryId: 'science',
   player: fighter('player'), opponent: fighter('opponent'),
   question: {
-    key: 'preview', number: 1, categoryId: 'science', difficulty: 'easy',
+    key: 'preview', number: 1, categoryId: 'science', difficulty: 'Novice',
     prompt: 'Animation preview only', options: [], timeMs: 12000, totalMs: 12000, remainingMs: 12000,
     status: 'answering', outcome: null, correctIndex: null, boosterUsed: null, baseDamage: 10, overdrive: false,
   },

@@ -1,15 +1,27 @@
 import { createRng, hashSeed } from '../random';
 import type { BoosterId } from '../types/booster';
-import type { Difficulty, PreparedQuestion } from '../types/question';
+import { tierNumber, type PreparedQuestion } from '../types/question';
 import { fiftyFiftyRemoval } from './boosters';
 import type { BattleRules } from './rules';
 import type { AiStep } from './types';
 
-const BASE_KNOW: Record<Difficulty, number> = { easy: 0.85, medium: 0.65, hard: 0.45 };
+/**
+ * Share of players who know a question at each bank tier, Novice to Legend: the targets the
+ * question banks were written to (docs/Question Bank/GENERATION_PROMPT.md).
+ */
+export const TIER_KNOW = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.05] as const;
+/** Bank level 21 (Skilled) onward counts as hard for the opponent's 50:50. */
+const HARD_FROM_LEVEL = 21;
 const MIN_RESPONSE_MS = 500;
+/**
+ * The opponent's skill from its player level. Level 3 plays like a typical player; each level above
+ * adds 3% knowledge and answers 0.25 s faster, up to level 10 (player levels have no ceiling, so an
+ * uncapped bonus would make high-level bots unbeatable).
+ */
+const skill = (level: number) => Math.min(10, Math.max(1, level));
 
-export function knowProbability(difficulty: Difficulty, level: number): number {
-  return Math.min(0.95, Math.max(0.05, BASE_KNOW[difficulty] + (level - 3) * 0.05));
+export function knowProbability(questionLevel: number, level: number): number {
+  return Math.min(0.95, Math.max(0.05, TIER_KNOW[tierNumber(questionLevel) - 1] + (skill(level) - 3) * 0.03));
 }
 
 /** Public information only: never the user's answer, choice timing or boosters. */
@@ -37,9 +49,9 @@ export function planOpponentTurn(input: OpponentPlanInput): AiStep[] {
   const rng = createRng(hashSeed(input.seed, input.questionKey, 'opponent-plan'));
   const [knowRoll, responseRoll, boosterRoll, guessRoll] = Array.from({ length: 4 }, rng);
 
-  const knows = knowRoll < knowProbability(question.difficulty, input.level);
+  const knows = knowRoll < knowProbability(question.level, input.level);
   const responseMs = knows
-    ? Math.max(MIN_RESPONSE_MS, Math.round(2000 + responseRoll * 5000 - (input.level - 3) * 250))
+    ? Math.max(MIN_RESPONSE_MS, Math.round(2000 + responseRoll * 5000 - (skill(input.level) - 3) * 250))
     : Math.round(5000 + responseRoll * 10000);
   const has = (id: BoosterId) => input.available.includes(id);
 
@@ -47,7 +59,7 @@ export function planOpponentTurn(input: OpponentPlanInput): AiStep[] {
   if (has('mind-shield') && (input.hp <= 60 || input.questionNumber >= 13)) booster = 'mind-shield';
   else if (has('double-damage') && knows && input.questionNumber >= 5) booster = 'double-damage';
   else if (has('extra-time') && responseMs >= timeMs && responseMs < timeMs + rules.extraTimeMs) booster = 'extra-time';
-  else if (has('50-50') && !knows && question.difficulty === 'hard') booster = '50-50';
+  else if (has('50-50') && !knows && question.level >= HARD_FROM_LEVEL) booster = '50-50';
   else if (has('streak-saver') && !knows && input.combo >= 2) booster = 'streak-saver';
 
   const at = (offsetMs: number) => input.openedAtMs + offsetMs;

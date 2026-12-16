@@ -26,8 +26,9 @@ const teal = '#ACFFE4';
 const amber = '#FFBB91';
 const categories = ['science', 'sports', 'space', 'technology', 'geography'] as const;
 const hpTicks = [1, 2, 3, 4, 5, 6, 7];
-const questionIds = ['sci-e1', 'sci-m1', 'spo-e2', 'spo-m1', 'spa-e1', 'spa-m3', 'tec-m1', 'tec-m2', 'geo-e1', 'geo-e2'];
-const bank = QUESTIONS.filter((question) => questionIds.includes(question.id));
+/** The study's short question list: the two easiest built-in questions of each category. */
+const bank = categories.flatMap((categoryId) => QUESTIONS.filter((question) => question.categoryId === categoryId)
+  .sort((a, b) => a.level - b.level || a.id.localeCompare(b.id)).slice(0, 2));
 
 function practiceBattle(at: number) {
   return createBattle({

@@ -114,5 +114,8 @@ themselves are the app's (`src/game/rewards.ts`, `src/data/*`), imported through
 and `question_reports`. `0002_provider_tokens.sql` stores Apple's refresh token per Apple identity, so
 the account can be revoked on deletion. `0003_progression.sql` (Phase 6) adds what match history
 shows (`matches.starting_hp`, `matches.decided_by`), the level before and after each grant, and the
-chest's `open_token`. Times are epoch milliseconds. `reward_ledger` is unique per
+chest's `open_token`. `0005_question_bank.sql` recreates `questions` with bank levels 1-50 and adds
+`question_seen` (which questions each player has been shown, so online matches avoid repeats); fill
+it with `npm run questions:import:local` or `npm run questions:import:staging`
+(docs/GAME_SCORING_AND_LEVELLING.md). Times are epoch milliseconds. `reward_ledger` is unique per
 (user, match, kind), which makes reward grants idempotent.

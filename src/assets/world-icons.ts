@@ -31,4 +31,6 @@ export const worldIcons = {
   'technology': require('../../assets/images/world-icons/technology.png'),
   'geography': require('../../assets/images/world-icons/geography.png'),
   'music': require('../../assets/images/world-icons/music.png'),
+  'literature': require('../../assets/images/world-icons/literature.png'),
+  'art': require('../../assets/images/world-icons/art.png'),
 } as const;

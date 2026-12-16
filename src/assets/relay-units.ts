@@ -43,6 +43,15 @@ export const categoryCrests = {
     accent: '#FE9CD4', mark: require('../../assets/images/relay-units/music.png'),
     dormant: require('../../assets/images/relay-units/music-cold.png'), field: require('../../assets/images/relay-units/music-field.png'),
   },
+  // Placeholder crests (scripts/build-relay-units.cjs) until design draws these two.
+  literature: {
+    accent: '#F5D76E', mark: require('../../assets/images/relay-units/literature.png'),
+    dormant: require('../../assets/images/relay-units/literature-cold.png'), field: require('../../assets/images/relay-units/literature-field.png'),
+  },
+  art: {
+    accent: '#D08BFF', mark: require('../../assets/images/relay-units/art.png'),
+    dormant: require('../../assets/images/relay-units/art-cold.png'), field: require('../../assets/images/relay-units/art-field.png'),
+  },
 } satisfies Record<CategoryId, RelayUnitArtwork>;
 
 export const powerDevices = {

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { NO_SHOW_MS, QUEUE_STALE_MS, type PlayerCard, type QueueStatus } from '../src/match/shared';
 import { botCard } from '../src/matchmaking/bots';
-import { LEVEL_WINDOW_START, pairUp, REMATCH_AFTER_MS, type Matchmaker, type Seeker } from '../src/matchmaking/matchmaker';
+import { MAX_LEVEL_GAP, pairUp, REMATCH_AFTER_MS, type Matchmaker, type Seeker } from '../src/matchmaking/matchmaker';
 import { call, Client, guest, peek, playOut, room, toBattle, type Account } from './live';
 
 const queue = () => env.MATCHMAKER.get(env.MATCHMAKER.idFromName('open'));
@@ -36,13 +36,13 @@ describe('pairing rules (Phase 9)', () => {
     expect(ids(pairs)).toEqual([['a', 'd'], ['b', 'c']]);
   });
 
-  it('widens the level window by one level per second of waiting', () => {
+  it('pairs players at most five levels apart, however long they have waited', () => {
     const now = 100_000;
-    const gap = LEVEL_WINDOW_START + 6;
-    expect(pairUp([seeker('low', 1, now), seeker('high', 1 + gap, now)], now)).toEqual([]);
-    // Both windows must reach the gap: one patient player is not enough.
-    expect(pairUp([seeker('low', 1, now - 6_000), seeker('high', 1 + gap, now)], now)).toEqual([]);
-    expect(ids(pairUp([seeker('low', 1, now - 6_000), seeker('high', 1 + gap, now - 6_000)], now))).toEqual([['low', 'high']]);
+    expect(MAX_LEVEL_GAP).toBe(5);
+    expect(ids(pairUp([seeker('low', 1, now), seeker('high', 1 + MAX_LEVEL_GAP, now)], now))).toEqual([['low', 'high']]);
+    expect(pairUp([seeker('low', 1, now), seeker('high', 2 + MAX_LEVEL_GAP, now)], now)).toEqual([]);
+    // The gap never widens: a long wait ends in a bot, not a mismatched rival.
+    expect(pairUp([seeker('low', 1, now - 60_000), seeker('high', 2 + MAX_LEVEL_GAP, now - 60_000)], now)).toEqual([]);
   });
 
   it('avoids an immediate rematch until both have waited, and never pairs players who blocked each other', () => {

@@ -1,0 +1,18 @@
+[
+  { "id": "spa-e1", "categoryId": "space", "level": 2, "prompt": "Which planet is known as the Red Planet?", "answer": "Mars", "incorrect": ["Venus", "Jupiter", "Mercury"] },
+  { "id": "spa-e2", "categoryId": "space", "level": 4, "prompt": "What is the largest planet in our Solar System?", "answer": "Jupiter", "incorrect": ["Saturn", "Neptune", "Earth"] },
+  { "id": "spa-e3", "categoryId": "space", "level": 6, "prompt": "What is the name of the galaxy that contains our Solar System?", "answer": "Milky Way", "incorrect": ["Andromeda", "Triangulum", "Whirlpool"] },
+  { "id": "spa-m1", "categoryId": "space", "level": 11, "prompt": "Who was the first person to walk on the Moon?", "answer": "Neil Armstrong", "incorrect": ["Buzz Aldrin", "Yuri Gagarin", "John Glenn"] },
+  { "id": "spa-m2", "categoryId": "space", "level": 14, "prompt": "How many planets are in our Solar System?", "answer": "8", "incorrect": ["7", "9", "10"] },
+  { "id": "spa-m3", "categoryId": "space", "level": 17, "prompt": "What is the closest star to Earth?", "answer": "The Sun", "incorrect": ["Proxima Centauri", "Sirius", "Polaris"] },
+  { "id": "spa-h1", "categoryId": "space", "level": 22, "prompt": "Who was the first human to travel into space, in 1961?", "answer": "Yuri Gagarin", "incorrect": ["Alan Shepard", "John Glenn", "Valentina Tereshkova"] },
+  { "id": "spa-h2", "categoryId": "space", "level": 27, "prompt": "About how long does sunlight take to reach Earth?", "answer": "About 8 minutes", "incorrect": ["About 8 seconds", "About 1 hour", "About 1 day"] },
+  { "id": "tec-e1", "categoryId": "technology", "level": 2, "prompt": "What does CPU stand for?", "answer": "Central Processing Unit", "incorrect": ["Computer Personal Unit", "Central Program Utility", "Core Power Unit"] },
+  { "id": "tec-e2", "categoryId": "technology", "level": 4, "prompt": "Which company makes the iPhone?", "answer": "Apple", "incorrect": ["Samsung", "Google", "Nokia"] },
+  { "id": "tec-e3", "categoryId": "technology", "level": 6, "prompt": "In a web address, what does 'www' stand for?", "answer": "World Wide Web", "incorrect": ["World Wide Wire", "Web World Wide", "Wide Web World"] },
+  { "id": "tec-m1", "categoryId": "technology", "level": 11, "prompt": "What does HTML stand for?", "answer": "HyperText Markup Language", "incorrect": ["High Tech Modern Language", "Hyperlink Text Management Language", "Home Tool Markup Language"] },
+  { "id": "tec-m2", "categoryId": "technology", "level": 14, "prompt": "How many bits are in a byte?", "answer": "8", "incorrect": ["4", "16", "10"] },
+  { "id": "tec-m3", "categoryId": "technology", "level": 17, "prompt": "Who co-founded Microsoft with Paul Allen?", "answer": "Bill Gates", "incorrect": ["Steve Jobs", "Steve Wozniak", "Larry Page"] },
+  { "id": "tec-h1", "categoryId": "technology", "level": 22, "prompt": "Which programming language was created by Guido van Rossum?", "answer": "Python", "incorrect": ["Java", "Ruby", "C++"] },
+  { "id": "tec-h2", "categoryId": "technology", "level": 27, "prompt": "In which year was the first iPhone released?", "answer": "2007", "incorrect": ["2005", "2008", "2010"] }
+]

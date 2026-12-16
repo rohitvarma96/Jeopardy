@@ -9,7 +9,9 @@ export type CategoryId =
   | 'space'
   | 'technology'
   | 'geography'
-  | 'music';
+  | 'music'
+  | 'literature'
+  | 'art';
 
 export type Category = { id: CategoryId; name: string };
 

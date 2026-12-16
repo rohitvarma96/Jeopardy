@@ -9,6 +9,9 @@
     "typecheck": "tsc --noEmit",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:staging": "wrangler d1 migrations apply DB --env staging --remote",
+    "questions:build": "node ../scripts/question-bank.mjs sql",
+    "questions:import:local": "npm run questions:build && wrangler d1 execute DB --local --file=.generated/questions.sql",
+    "questions:import:staging": "npm run questions:build && wrangler d1 execute DB --env staging --remote --file=.generated/questions.sql",
     "deploy:staging": "wrangler deploy --env staging",
     "deploy:production": "wrangler deploy --env production"
   },

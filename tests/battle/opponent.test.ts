@@ -1,6 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
 
-import { QUESTIONS } from '../../src/data/questions';
 import {
   BATTLE_RULES,
   fiftyFiftyRemoval,
@@ -11,14 +10,17 @@ import {
   type OpponentPlanInput,
 } from '../../src/game/battle';
 import type { BoosterId } from '../../src/game/types/booster';
-import type { Difficulty } from '../../src/game/types/question';
 
 const ALL: BoosterId[] = ['50-50', 'extra-time', 'second-chance', 'double-damage', 'mind-shield', 'streak-saver'];
 const OPENED = 1_000;
 const TIME = BATTLE_RULES.questionTimeMs;
 
-const questionOf = (difficulty: Difficulty) =>
-  prepareQuestion(QUESTIONS.find((question) => question.difficulty === difficulty)!, 7);
+/** A question at bank level `level` (3 Novice, 13 Apprentice, 23 Skilled: "hard" for the 50:50). */
+const questionAt = (level: number) => prepareQuestion({
+  id: `test-l${level}`, categoryId: 'science', level, prompt: 'Which option is right?', answer: 'Right',
+  incorrect: ['Wrong A', 'Wrong B', 'Wrong C'],
+}, 7);
+const clamp = (p: number) => Math.min(0.95, Math.max(0.05, p));
 
 function input(overrides: Partial<OpponentPlanInput> = {}): OpponentPlanInput {
   return {
@@ -28,7 +30,7 @@ function input(overrides: Partial<OpponentPlanInput> = {}): OpponentPlanInput {
     questionNumber: 1,
     openedAtMs: OPENED,
     timeMs: TIME,
-    question: questionOf('medium'),
+    question: questionAt(13),
     level: 3,
     hp: 100,
     combo: 0,
@@ -61,27 +63,32 @@ const fraction = <T>(items: T[], predicate: (item: T) => boolean) => items.filte
 
 describe('opponent accuracy', () => {
   test.each([
-    ['easy', 0.85],
-    ['medium', 0.65],
-    ['hard', 0.45],
-  ] as const)('a level 3 opponent knows %s questions with p = %p, +/- 0.05 per level', (difficulty, base) => {
-    expect(knowProbability(difficulty, 3)).toBeCloseTo(base);
-    expect(knowProbability(difficulty, 4)).toBeCloseTo(base + 0.05);
-    expect(knowProbability(difficulty, 1)).toBeCloseTo(base - 0.1);
+    [3, 0.9],
+    [13, 0.7],
+    [23, 0.5],
+    [38, 0.2],
+    [48, 0.05],
+  ])('a level 3 opponent knows a bank level %p question with p = %p (its tier target), 3%% more per level', (questionLevel, base) => {
+    expect(knowProbability(questionLevel, 3)).toBeCloseTo(base);
+    expect(knowProbability(questionLevel, 4)).toBeCloseTo(clamp(base + 0.03));
+    expect(knowProbability(questionLevel, 1)).toBeCloseTo(clamp(base - 0.06));
+    expect(knowProbability(questionLevel, 10)).toBeCloseTo(clamp(base + 0.21));
   });
 
-  test('probabilities are clamped to 0.05..0.95', () => {
-    for (const difficulty of ['easy', 'medium', 'hard'] as const) {
-      expect(knowProbability(difficulty, 100)).toBe(0.95);
-      expect(knowProbability(difficulty, -100)).toBe(0.05);
+  test('the level bonus stops at level 10, and probabilities stay within 0.05..0.95', () => {
+    for (const questionLevel of [1, 13, 25, 40, 50]) {
+      expect(knowProbability(questionLevel, 100)).toBe(knowProbability(questionLevel, 10));
+      expect(knowProbability(questionLevel, -100)).toBe(knowProbability(questionLevel, 1));
     }
+    expect(knowProbability(1, 100)).toBe(0.95);
+    expect(knowProbability(50, 1)).toBe(0.05);
   });
 
-  test.each(['easy', 'medium', 'hard'] as const)(
-    'the share of correct %s answers matches knowing plus a 1-in-4 guess',
-    (difficulty) => {
-      const sample = plans({ question: questionOf(difficulty) }, 2000);
-      const know = knowProbability(difficulty, 3);
+  test.each([3, 13, 23])(
+    'the share of correct answers at bank level %p matches knowing plus a 1-in-4 guess',
+    (questionLevel) => {
+      const sample = plans({ question: questionAt(questionLevel) }, 2000);
+      const know = knowProbability(questionLevel, 3);
       const answered = sample.filter((plan) => plan.first);
       // Guesses come from 5-15 s; those past 12 s time out instead.
       const expected = know + (1 - know) * 0.7 * 0.25;
@@ -105,11 +112,15 @@ describe('opponent timing', () => {
     expect(sample.some((plan) => plan.offset !== null && plan.offset > 7000)).toBe(true);
   });
 
-  test('higher levels answer faster, but never under 0.5 s', () => {
-    const fast = plans({ level: 100 });
+  test('higher levels answer faster up to level 10, but never under 0.5 s', () => {
+    const fast = plans({ level: 10, question: questionAt(3) });
+    // Level 10 knows a Novice question 95% of the time and answers in 0.5-5.25 s (1.75 s faster).
     const known = fast.filter((plan) => plan.first && plan.offset! < 5000);
-    expect(known.length).toBeGreaterThan(fast.length * 0.9);
-    expect(known.every((plan) => plan.offset === 500)).toBe(true);
+    expect(known.length).toBeGreaterThan(fast.length * 0.85);
+    expect(known.every((plan) => plan.firstCorrect && plan.offset! >= 500)).toBe(true);
+    expect(Math.min(...known.map((plan) => plan.offset!))).toBe(500);
+    // No faster beyond level 10: player levels have no ceiling.
+    expect(plans({ level: 100, question: questionAt(3) }).map((plan) => plan.steps)).toEqual(fast.map((plan) => plan.steps));
 
     const slow = plans({ level: 1 });
     const slowKnown = slow.filter((plan) => plan.firstCorrect && plan.offset! < 5000);
@@ -138,7 +149,7 @@ describe('opponent boosters', () => {
 
   test('at most one booster per question, always before the answer', () => {
     for (const overrides of [{ questionNumber: 1 }, { questionNumber: 5, combo: 3 }, { questionNumber: 13 }, { hp: 50 }]) {
-      for (const plan of plans({ ...overrides, available: ALL, question: questionOf('hard') })) {
+      for (const plan of plans({ ...overrides, available: ALL, question: questionAt(23) })) {
         const regular = plan.boosters.filter((id) => id !== 'second-chance');
         expect(regular.length).toBeLessThanOrEqual(1);
         if (regular.length === 1) expect(plan.boosters).toEqual(regular);
@@ -178,10 +189,10 @@ describe('opponent boosters', () => {
   });
 
   test('50:50 only on hard questions it does not know; the guess avoids the removed options', () => {
-    expect(plans({ available: ['50-50'], question: questionOf('medium') }).some((plan) => plan.boosters.length > 0)).toBe(
+    expect(plans({ available: ['50-50'], question: questionAt(13) }).some((plan) => plan.boosters.length > 0)).toBe(
       false,
     );
-    const sample = plans({ available: ['50-50'], question: questionOf('hard') });
+    const sample = plans({ available: ['50-50'], question: questionAt(23) });
     for (const plan of sample) {
       if (plan.boosters.length === 0) {
         expect(plan.firstCorrect).toBe(true);
@@ -208,14 +219,14 @@ describe('opponent boosters', () => {
   });
 
   test('priority: Extra Time over 50:50 over Streak Saver', () => {
-    const hard = questionOf('hard');
+    const hard = questionAt(23);
     for (const plan of plans({ available: ['extra-time', '50-50', 'streak-saver'], combo: 3, question: hard })) {
       if (plan.firstCorrect && plan.offset! < 5000) continue;
       if (plan.boosters[0] === 'extra-time') expect(plan.offset).toBeGreaterThanOrEqual(TIME);
       else if (!plan.firstCorrect || plan.offset! >= 5000) expect(['50-50', undefined]).toContain(plan.boosters[0]);
       expect(plan.boosters).not.toContain('streak-saver');
     }
-    const medium = plans({ available: ['50-50', 'streak-saver'], combo: 3, question: questionOf('medium') });
+    const medium = plans({ available: ['50-50', 'streak-saver'], combo: 3, question: questionAt(13) });
     expect(medium.some((plan) => plan.boosters[0] === 'streak-saver')).toBe(true);
     expect(medium.some((plan) => plan.boosters[0] === '50-50')).toBe(false);
   });

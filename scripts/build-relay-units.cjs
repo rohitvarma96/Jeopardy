@@ -109,6 +109,32 @@ const units = {
       part('M50 11H59V17H50ZM64 13H71V17H64Z', p[1]);
     },
   },
+  // Placeholder crests for the categories added with the question banks (to be redrawn by design).
+  literature: {
+    palette: ['#fff8d4', '#f5d76e', '#b98a2c', '#4a3417'],
+    field: 'M0 30H58M68 30H152M0 44H38M48 44H118M128 44H152M0 58H80M90 58H152M0 72H28M38 72H152',
+    mark: ({ metal, part, line, dot, p }) => {
+      metal('M10 26L48 20L50 23L52 20L90 26V80L52 74L50 77L48 74L10 80Z');
+      part('M16 31L46 26V70L16 75Z', p[0]);
+      part('M54 26L84 31V75L54 70Z', p[0]);
+      line('M21 38L41 35M21 46L41 43M21 54L41 51M21 62L35 60M59 35L79 38M59 43L79 46M59 51L79 54M59 59L73 61', p[3], 2.5);
+      line('M50 23V77', p[2], 3);
+      part('M64 17H72V40L68 36L64 40Z', p[1], true);
+      dot(50, 85, 2.5, p[1]);
+    },
+  },
+  art: {
+    palette: ['#f6e6ff', '#d08bff', '#8a4bc4', '#3a1f5c'],
+    field: 'M8 112V44L37 24L66 44V112M86 112V44L115 24L144 44V112M0 14H152',
+    mark: ({ metal, part, line, dot, p }) => {
+      metal('M12 36L50 13L88 36V42H12Z');
+      metal('M12 80H88V90H12Z');
+      part('M25 35L50 20L75 35Z', p[3]);
+      part('M20 46H29V78H20ZM36 46H45V78H36ZM55 46H64V78H55ZM71 46H80V78H71Z', p[0]);
+      line('M14 44H86M10 92H90', p[1], 3);
+      dot(50, 29, 3, p[1]);
+    },
+  },
   '50-50': {
     palette: ['#fff3b9', '#ffc83d', '#c5771c', '#563418'],
     field: 'M0 35H37L58 19V67L37 51H0M152 35H115L94 19V67L115 51H152',
