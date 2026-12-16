@@ -77,6 +77,8 @@ the battle controls use `BattleActionsContext`.
 
 1. `cd server`, make sure `npx wrangler whoami` shows the **Ideaverse007** account (error 7403 means the
    wrong account: run `npx wrangler login`).
-2. `npm run db:migrate:staging` (applies `0004_challenges.sql`).
-3. `npm run deploy:staging` (creates the `MatchRoom` and `PlayerHub` Durable Objects on first deploy).
-4. Then publish the app over the air: `npm run update:testers` in the project root.
+2. `npm run db:migrate:staging` (applies any new file in `migrations/`).
+3. `npm run questions:import:staging` whenever the question banks changed (safe to repeat; see
+   docs/GAME_SCORING_AND_LEVELLING.md).
+4. `npm run deploy:staging` (creates the `MatchRoom` and `PlayerHub` Durable Objects on first deploy).
+5. Then publish the app over the air: `npm run update:testers` in the project root.
