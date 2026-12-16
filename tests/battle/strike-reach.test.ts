@@ -3,6 +3,7 @@ import { describe, expect, test } from '@jest/globals';
 import { actorPosition } from '../../src/components/battle/combatGeometry';
 import { limbTip, stageFrame, strikeLimb, strikeReach } from '../../src/components/battle/choreography';
 import { commandDuration, MELEE_BEATS, type StageCommand } from '../../src/components/battle/moves';
+import { buildStrikeMesh, strikeVertices } from '../../src/components/fighters/combat/melee-rig';
 import { deformPaintedMesh, swingLeg } from '../../src/components/fighters/combat/painted-mesh';
 import { FIGHTERS } from '../../src/data/fighters';
 import { ARENAS, paintedMeshFor, rivalChest, toScreen, triangleDistortion } from './stage-measure';
@@ -38,11 +39,16 @@ export const STRETCH_CAP = 2.2;
 describe('the paintings never tear', () => {
   test.each(ids)('%s folds no triangle and stretches none past the cap in any action, at every 16 ms frame', (id) => {
     const mesh = paintedMeshFor(id), worst: string[] = [];
+    const layers = buildStrikeMesh(id, mesh);
+    const packed = { ...mesh, indices: layers.indices, bind: layers.vertices.map(v => mesh.bind[v.source]) };
     const context = { reach: { punch: 180, kick: 180 }, scale: .44 };
     for (const command of ACTIONS) {
       for (let time = 0; time <= commandDuration(id, command) + 200; time += 16) {
         const frame = stageFrame(id, [command], time, time * 3, context, true);
-        const { folded, stretch } = triangleDistortion(mesh, deformPaintedMesh(mesh, frame.pose));
+        const base = deformPaintedMesh(mesh, frame.pose);
+        const { folded, stretch } = frame.melee
+          ? triangleDistortion(packed, strikeVertices(mesh, layers, frame, base))
+          : triangleDistortion(mesh, base);
         if (folded > 0 || stretch > STRETCH_CAP) worst.push(`${command.action} ${time} ms: ${folded} folded, ${stretch.toFixed(2)}x`);
       }
     }
@@ -51,6 +57,42 @@ describe('the paintings never tear', () => {
       if (folded > 0 || stretch > STRETCH_CAP) worst.push(`idle ${idle} ms: ${folded} folded, ${stretch.toFixed(2)}x`);
     }
     expect(worst.slice(0, 12)).toEqual([]);
+  });
+});
+
+describe('articulated strikes', () => {
+  const sample = (id: typeof ids[number], action: 'punch' | 'kick') => {
+    const mesh = paintedMeshFor(id);
+    const context = { reach: strikeReach(id, mesh, mesh, 326), scale: .44 };
+    return (time: number) => {
+      const frame = stageFrame(id, [{ action, atMs: 0 }], time, 0, context, true);
+      return {
+        shoulder: limbTip(mesh, frame, 'frontArm', 0), fist: limbTip(mesh, frame, 'frontHand'),
+        knee: limbTip(mesh, frame, 'frontThigh'), foot: limbTip(mesh, frame, 'frontFoot'),
+        support: limbTip(mesh, frame, 'backFoot'),
+      };
+    };
+  };
+
+  test.each(ids)('%s steps before the punch, extends from the shoulder and holds both feet through contact', id => {
+    const pose = sample(id, 'punch'), windup = pose(150), plant = pose(260), hit = pose(MELEE_BEATS.punch.contact);
+    expect(hit.fist.x - hit.shoulder.x).toBeGreaterThan(windup.fist.x - windup.shoulder.x + 70);
+    expect(plant.foot.x).toBeGreaterThan(windup.foot.x + 20);
+    expect(plant.foot.x).toBeCloseTo(hit.foot.x);
+    expect(plant.foot.y).toBeCloseTo(hit.foot.y);
+    expect(windup.support.x).toBeCloseTo(hit.support.x);
+    expect(windup.support.y).toBeCloseTo(hit.support.y);
+  });
+
+  test.each(ids)('%s lifts the knee, snaps the shin out, then folds it again before landing', id => {
+    const pose = sample(id, 'kick'), hit = pose(MELEE_BEATS.kick.contact);
+    for (const folded of [pose(300), pose(610)]) {
+      expect(folded.foot.y).toBeGreaterThan(folded.knee.y + 65);
+      expect(folded.knee.y).toBeLessThan(hit.knee.y + 25);
+      expect(hit.foot.x - hit.knee.x).toBeGreaterThan(folded.foot.x - folded.knee.x + 65);
+      expect(folded.support.x).toBeCloseTo(hit.support.x);
+      expect(folded.support.y).toBeCloseTo(hit.support.y);
+    }
   });
 });
 

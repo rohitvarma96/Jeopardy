@@ -3,6 +3,7 @@ import type { Transforms3d } from '@shopify/react-native-skia';
 import type { FighterId } from '../../game/types/fighter';
 import { anticipation, battleIdlePose, blendPose, stanceIntent } from '../fighters/combat/battle-idle';
 import type { HumanJoint, HumanPose } from '../fighters/combat/human-rig';
+import { strikeAnchor, type MeleePose } from '../fighters/combat/melee-rig';
 import { paintedAnchor, paintedPoint, turned, type PaintedMesh } from '../fighters/combat/painted-mesh';
 import {
   BLOCK_CONTACT_MS, commandDuration, isMove, MELEE_BEATS, moveBeats, REACTION_MS, type MoveKind, type StageCommand,
@@ -10,11 +11,7 @@ import {
 import { KO_HOLD_MS } from './signature-motion';
 
 /**
- * The arena's acting. A flat painting cannot bend like a 3D fighter, so the big motion is the whole
- * body (dash, leap, tilt, squash) applied about the feet like the home rigs; limbs bend only as far
- * as the painting carries (see JOINT_CAPS), and the effects carry the rest. The one exception is the
- * kick: the front leg is drawn as its own layer and swings up past the painting's bend (`swing`).
- *
+ * The arena's acting. Punches and kicks use an articulated skeleton with planted feet.
  * Everything here is in a side's own rig space: 480 units tall, feet at (260, 540), the rival on +x.
  * Pure and worklet-safe: one clock time always gives the same frame.
  */
@@ -32,7 +29,8 @@ export type StageFrame = {
   rest: number;
   /** Mid-move: the striker is drawn in front of its rival. */
   striking: boolean;
-  /** How far (radians) the front leg layer swings past the painting's own bend: the kick. */
+  melee?: MeleePose;
+  /** Front thigh turn in radians from its resting angle. */
   swing: number;
   elbowTurn: number;
 };
@@ -93,73 +91,59 @@ function frozen(time: number, contact: number, hold: number) {
   return time < contact ? time : time < contact + hold ? contact : time - hold;
 }
 
-/**
- * What the body does at one moment, before it becomes a pose. Limb amounts are 0..1 of each hero's
- * own limit: `reach` swings the front (prop) arm forward, `cock` draws it back, `kick` raises the
- * front leg (and swings its layer up to the rival), `chamber` folds that knee, `recoil` throws the
- * arms and head back, `slump` drops the prop arm and the head.
- */
 type Motion = Body & {
-  crouch: number; reach: number; cock: number; kick: number; chamber: number; recoil: number; slump: number; flash: number;
+  crouch: number; reach: number; cock: number; recoil: number; slump: number; flash: number; melee?: MeleePose;
 };
-const STILL: Motion = { ...REST_BODY, crouch: 0, reach: 0, cock: 0, kick: 0, chamber: 0, recoil: 0, slump: 0, flash: 0 };
+const STILL: Motion = { ...REST_BODY, crouch: 0, reach: 0, cock: 0, recoil: 0, slump: 0, flash: 0 };
 
-// The contact and recovery deadlines are shared. The route between them belongs to the fighter.
-// Distances are in painted rig units. A short drive leaves more time for the wind-up.
+// Faster fighters wait longer to launch. All six still hit on the same combat beat.
 const FOOTWORK = {
-  arcane: { windup: 17, drive: 156, dip: .52, float: 24, retreat: 30, lean: .025, brace: .84 },
-  shadow: { windup: 38, drive: 92, dip: 1.35, float: 4, retreat: 12, lean: .135, brace: 1.12 },
-  sylva:  { windup: 25, drive: 132, dip: .88, float: 35, retreat: 42, lean: .045, brace: 1.06 },
-  titan:  { windup: 30, drive: 174, dip: 1.48, float: 0, retreat: 0, lean: .085, brace: .62 },
-  ember:  { windup: 22, drive: 112, dip: 1.12, float: 13, retreat: 23, lean: .105, brace: 1 },
-  frost:  { windup: 12, drive: 145, dip: .66, float: 0, retreat: 3, lean: .04, brace: .75 },
+  arcane: { windup: 17, drive: 156, dip: .52, lean: .025, brace: .84 },
+  shadow: { windup: 38, drive: 92, dip: 1.35, lean: .135, brace: 1.12 },
+  sylva:  { windup: 25, drive: 132, dip: .88, lean: .045, brace: 1.06 },
+  titan:  { windup: 30, drive: 174, dip: 1.48, lean: .085, brace: .62 },
+  ember:  { windup: 22, drive: 112, dip: 1.12, lean: .105, brace: 1 },
+  frost:  { windup: 12, drive: 145, dip: .66, lean: .04, brace: .75 },
 } as const;
 
 function punch(fighterId: FighterId, u: number, reach: number): Motion {
   'worklet';
   const style = FOOTWORK[fighterId];
-  const launch = MELEE_BEATS.punch.contact - style.drive;
-  const dash = clamp01((u - launch) / style.drive);
-  const drive = fighterId === 'frost' ? smooth(dash) : dash * dash;
-  const returnAt = fighterId === 'titan' ? 440 : fighterId === 'shadow' ? 350 : 400;
-  const retreat = smooth((u - returnAt) / (660 - returnAt));
-  const travel = u < launch ? -style.windup * smooth(u / launch)
-    : u < 290 ? -style.windup + (reach + style.windup) * drive
-    : (reach - 14 * smooth((u - 290) / 90)) * (1 - retreat);
-  return {
-    ...STILL, travel,
-    lift: -style.float * Math.sin(dash * Math.PI) - style.retreat * Math.sin(retreat * Math.PI),
-    lean: track(u, [[0, 0], [launch, -.04], [268, style.lean], [320, style.lean * .65], [490, -.04], [640, 0]]),
-    tilt: track(u, [[0, 0], [launch, -.09], [290, .135], [355, .15], [540, -.045], [660, 0]]),
-    squash: track(u, [[0, 0], [launch, .075 * style.dip], [268, -.025], [290, .045], [400, 0], [612, .032], [660, 0]]),
-    crouch: track(u, [[0, 0], [launch, 9 * style.dip], [290, 4], [400, 4], [560, 0], [620, 6], [660, 0]]),
-    reach: track(u, [[0, 0], [launch, 0], [288, 1], [350, 1], [535, 0]]),
-    cock: track(u, [[0, 0], [launch, 1], [265, 0]]),
+  const hit = MELEE_BEATS.punch.contact, launch = hit - style.drive;
+  const back = fighterId === 'titan' ? 396 : fighterId === 'shadow' ? 328 : 362;
+  // Push off the rear boot, step into range, then uncoil the shoulder before straightening the elbow.
+  const step = smooth((u - launch + 38) / (style.drive + 5));
+  const recover = smooth((u - back - 92) / (650 - back - 92));
+  const travel = track(u, [[0, 0], [launch - 25, -style.windup * .6], [hit, reach], [back, reach * .93], [630, 0]]);
+  const guard = track(u, [[0, 0], [launch * .8, 1], [launch + style.drive * .22, 1], [hit, 0], [back, 0], [back + 106, .85], [640, 0]]);
+  const drive = track(u, [[launch, 0], [hit, 1], [back, .96], [back + 146, 0]]);
+  const extend = track(u, [[launch + style.drive * .22, 0], [hit, 1], [back, .99], [back + 106, 0]]);
+  const melee = {
+    weight: track(u, [[0, 0], [85, 1], [555, 1], [660, 0]]),
+    drop: track(u, [[0, 0], [launch, 19 * style.dip], [hit, 34], [back, 39], [560, 15], [660, 0]]),
+    twist: track(u, [[0, 0], [launch - 12, -.14], [hit, .25 + style.lean], [back, .24], [530, -.08], [660, 0]]),
+    guard, drive, extend, knee: 0, snap: 0, stride: (reach + 18) * (step - recover),
+    lift: 24 * Math.sin(Math.PI * step) + 16 * Math.sin(Math.PI * recover),
   };
+  return { ...STILL, travel, melee };
 }
 
 function kick(fighterId: FighterId, u: number, reach: number): Motion {
   'worklet';
   const style = FOOTWORK[fighterId];
-  const launch = 280 - style.drive;
-  const chamber = 345 - style.drive * .38;
-  const stride = clamp01((u - launch) / (380 - launch));
-  const draw = style.windup * .7;
-  const travel = u < launch ? -draw * smooth(u / launch)
-    : u < 380 ? -draw + (reach + draw) * stride * stride
-    : u < 560 ? reach - 30 * smooth((u - 430) / 130) : (reach - 30) * (1 - smooth((u - 560) / 230));
-  return {
-    ...STILL, travel,
-    lift: track(u, [[0, 0], [launch, 0], [chamber, -style.float], [380, -14 - style.float * .6],
-      [470, -12 - style.float * .5], [600, 0], [700, -style.retreat * .7], [790, 0]]),
-    tilt: track(u, [[0, 0], [launch, .06], [chamber, -.04], [380, -.15], [470, -.13], [600, .03], [790, 0]]),
-    lean: track(u, [[0, 0], [launch, style.lean], [380, -style.lean * .6], [590, .04], [720, 0]]),
-    squash: track(u, [[0, 0], [launch, .075 * style.dip], [chamber, -.02], [380, 0], [560, 0], [615, .065 * style.dip], [715, 0]]),
-    crouch: track(u, [[0, 0], [launch, 9 * style.dip], [chamber, 0], [560, 0], [615, 9], [720, 0]]),
-    kick: track(u, [[0, 0], [launch, 0], [chamber, .42], [380, 1], [425, 1], [560, .36], [645, 0]]),
-    chamber: track(u, [[0, 0], [launch, 0], [chamber, 1], [380, 0], [430, 0], [550, .9], [650, 0]]),
-    cock: track(u, [[0, 0], [200, .7], [470, .7], [620, 0]]),
+  const hit = MELEE_BEATS.kick.contact, lift = 218 - style.drive * .55, chamber = hit - style.drive * .67;
+  // The knee leads on the way up and stays high while the lower leg folds back under it.
+  const knee = track(u, [[lift, 0], [chamber, 1], [510, 1], [688, 0]]);
+  const snap = track(u, [[chamber - 14, 0], [hit, 1], [415, 1], [535, 0]]);
+  const travel = track(u, [[0, 0], [lift, -style.windup * .6], [chamber, reach * .52], [hit, reach], [510, reach * .54], [688, 0]]);
+  const melee = {
+    weight: track(u, [[0, 0], [96, 1], [672, 1], [790, 0]]),
+    drop: track(u, [[0, 0], [lift - 20, 16 * style.dip], [chamber, 3], [hit, 7], [520, 1], [694, 18], [790, 0]]),
+    twist: track(u, [[0, 0], [lift, .12], [chamber, -.19], [hit, -.27 - style.lean], [520, -.13], [690, .09], [790, 0]]),
+    guard: track(u, [[0, 0], [chamber - 45, 1], [hit, .92], [530, 1], [752, 0]]),
+    drive: 0, extend: 0, stride: 0, lift: 0, knee, snap,
   };
+  return { ...STILL, travel, melee };
 }
 
 type Keys = readonly (readonly [number, number])[];
@@ -376,14 +360,27 @@ function activeCommand(fighterId: FighterId, commands: readonly StageCommand[], 
 /** An action that starts while the previous one is still playing takes over over this long. */
 const TAKE_OVER_MS = 140;
 
+function blendStrike(from: MeleePose | undefined, to: MeleePose | undefined, t: number) {
+  'worklet';
+  if (!from) return to && { ...to, weight: to.weight * t };
+  if (!to) return { ...from, weight: from.weight * (1 - t) };
+  const pose = { ...from };
+  for (const key in pose) {
+    const k = key as keyof MeleePose;
+    pose[k] += (to[k] - from[k]) * t;
+  }
+  return pose;
+}
+
 function mix(from: Motion, to: Motion, amount: number): Motion {
   'worklet';
   const t = smooth(amount), lerp = (a: number, b: number) => a + (b - a) * t;
   return {
     travel: lerp(from.travel, to.travel), lift: lerp(from.lift, to.lift), tilt: lerp(from.tilt, to.tilt),
     lean: lerp(from.lean, to.lean), squash: lerp(from.squash, to.squash), crouch: lerp(from.crouch, to.crouch),
-    reach: lerp(from.reach, to.reach), cock: lerp(from.cock, to.cock), kick: lerp(from.kick, to.kick),
-    chamber: lerp(from.chamber, to.chamber), recoil: lerp(from.recoil, to.recoil), slump: lerp(from.slump, to.slump),
+    reach: lerp(from.reach, to.reach), cock: lerp(from.cock, to.cock),
+    melee: blendStrike(from.melee, to.melee, t),
+    recoil: lerp(from.recoil, to.recoil), slump: lerp(from.slump, to.slump),
     flash: lerp(from.flash, to.flash),
   };
 }
@@ -415,22 +412,15 @@ function envelope(fighterId: FighterId, commands: readonly StageCommand[], elaps
 const LIMB = {
   reach: { frontArm: -.45, frontForearm: .1, frontHand: .35 },
   cock: { frontArm: .1, frontForearm: .06, frontHand: -.12 },
-  kick: { frontThigh: -.48, frontShin: .08, frontFoot: .25 },
-  chamber: { frontShin: .5, frontFoot: -.15 },
   recoil: { frontArm: .1, frontForearm: .06, head: -.14 },
   slump: { frontArm: .09, frontForearm: .06, head: .06 },
 } as const satisfies Record<string, Partial<Record<HumanJoint, number>>>;
-/**
- * How much of each limb move a painting carries, and of the crouch (which bends both knees).
- * Bastion's long coat and shield arm carry the least: his big motion is all body. `swing` is how far
- * the kicking leg layer turns past the painting's own bend at full kick, so every leg reaches about
- * the same height.
- */
-const CARRY: Record<FighterId, { reach: number; kick: number; crouch: number; swing: number }> = {
-  arcane: { reach: 1, kick: 1, crouch: 1, swing: -1 }, shadow: { reach: 1, kick: 1, crouch: 1, swing: -1 },
-  sylva: { reach: 1, kick: 1, crouch: 1, swing: -1 }, titan: { reach: .8, kick: .6, crouch: .5, swing: -1.15 },
-  ember: { reach: 1, kick: 1, crouch: 1, swing: -1 }, frost: { reach: 1, kick: 1, crouch: .8, swing: -1 },
-};
+// Limits for small bends in the continuous painting used by signatures and reactions.
+const CARRY = {
+  arcane: { reach: 1, crouch: 1 }, shadow: { reach: 1, crouch: 1 },
+  sylva: { reach: 1, crouch: 1 }, titan: { reach: .8, crouch: .5 },
+  ember: { reach: 1, crouch: 1 }, frost: { reach: 1, crouch: .8 },
+} as const;
 
 function posed(fighterId: FighterId, stance: HumanPose, motion: Motion): HumanPose {
   'worklet';
@@ -441,8 +431,6 @@ function posed(fighterId: FighterId, stance: HumanPose, motion: Motion): HumanPo
   };
   add(LIMB.reach, motion.reach * carry.reach);
   add(LIMB.cock, motion.cock * carry.reach);
-  add(LIMB.kick, motion.kick * carry.kick);
-  add(LIMB.chamber, motion.chamber);
   add(LIMB.recoil, motion.recoil);
   // Bastion carries his shield against the coat. The other fighters can counterbalance freely.
   if (fighterId !== 'titan') {
@@ -506,16 +494,20 @@ export function stageFrame(
   // The pre-attack load gives way as the first move begins.
   const live = battleIdlePose(fighterId, idle, 0, active.command === commands[0] ? loaded * (1 - smooth(active.time / 120)) : 0, crouch);
   const stance = blendPose(live, battleIdlePose(fighterId, 0, 0, 0, crouch), settle);
+  const melee = moving.melee;
+  let elbowTurn = 0;
+  if (fighterId === 'shadow' || fighterId === 'titan') {
+    elbowTurn = melee ? -1.51 * melee.extend - 2.67 * melee.guard : -1.51 * moving.reach - .46 * moving.cock;
+  }
   let ghost = 0;
-  if (isMove(active.command.action)) {
+  if (active.command.action === 'signature' || active.command.action === 'finisher') {
     const before = stageBody(fighterId, commands, elapsed - GHOST_LAGS[0], context).travel;
     ghost = clamp01(((moving.travel - before) / GHOST_LAGS[0] - .45) / 1.1);
   }
   return {
     pose: posed(fighterId, stance, moving), body: bodyOf(moving), flash: moving.flash, ghost,
     rest: 1 - envelope(fighterId, commands, elapsed, 150, 220), striking: isMove(active.command.action),
-    swing: moving.kick ? moving.kick * CARRY[fighterId].swing : 0,
-    elbowTurn: fighterId === 'shadow' || fighterId === 'titan' ? -1.51 * moving.reach - .46 * moving.cock : 0,
+    melee, elbowTurn, swing: melee?.knee ? -1.63 * melee.knee : 0,
   };
 }
 
@@ -528,7 +520,8 @@ export function strikeLimb(move: MoveKind): HumanJoint {
 /** A painted joint tip, through the body transform, in rig space. */
 export function limbTip(mesh: PaintedMesh, frame: StageFrame, joint: HumanJoint, along = 1): Point {
   'worklet';
-  const tip = paintedAnchor(mesh, frame.pose, joint, along, frame.swing);
+  if (frame.melee) return bodyPoint(frame.body, strikeAnchor(mesh, frame, joint, along));
+  const tip = paintedAnchor(mesh, frame.pose, joint, along);
   if (joint === 'frontHand' && mesh.sleeve && frame.elbowTurn) {
     const elbow = paintedPoint(mesh, frame.pose, 'frontForearm', mesh.sleeve.elbow);
     return bodyPoint(frame.body, turned(tip, elbow, frame.elbowTurn));

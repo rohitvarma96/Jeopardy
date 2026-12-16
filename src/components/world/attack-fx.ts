@@ -1160,9 +1160,11 @@ export type MeleeStrike = { fighter: FighterId; move: 'punch' | 'kick'; contact:
 export function drawMeleeFx(canvas: SkCanvas, t: number, strike: MeleeStrike) {
   'worklet';
   const { color, core } = ELEMENT[strike.fighter], big = strike.move === 'kick' ? 1.3 : 1, { contact } = strike;
-  const from = contact - 150, until = Math.min(t, contact), fade = 1 - span(t, contact, contact + 170);
+  // Trace the extension only. The wind-up now brings the hand up beside the face.
+  const from = contact - (strike.move === 'kick' ? 110 : 68);
+  const until = Math.min(t, contact), fade = 1 - span(t, contact, contact + 140);
   if (until > from && fade > 0) {
-    const start = Math.max(from, until - 140);
+    const start = from;
     let previous = strike.tip(start);
     for (let j = 1; j <= 12; j++) {
       const point = strike.tip(start + (until - start) * j / 12), w = j / 12;

@@ -9,6 +9,7 @@ import {
 import { SIDES, otherSide, type Side } from '../../game/battle/types';
 import type { FighterId } from '../../game/types/fighter';
 import { anticipation, BATTLE_IDLE_PERIOD_MS, stanceIntent } from '../fighters/combat/battle-idle';
+import type { StrikeFrame } from '../fighters/combat/melee-rig';
 import type { HumanPose } from '../fighters/combat/human-rig';
 import { paintedMeshFor } from '../fighters/combat/painted-assets';
 import { paintedAnchor } from '../fighters/combat/painted-mesh';
@@ -22,7 +23,6 @@ import { useAmbientClock } from '../../hooks/useAmbientClock';
 import { actorPosition, type StageGeometry } from './combatGeometry';
 import { koFrame } from './signature-motion';
 import { BattleFx, prepareEffect, propOf, rivalMarks, type FxScene } from './BattleFx';
-import { isMove } from './moves';
 import {
   bodyPoint, bodyTransform, GHOST_LAGS, stageBody, stageFrame, strikeReach, type StageFrame,
 } from './choreography';
@@ -155,8 +155,9 @@ function Actor({ side, presentation, scene, frames, clock, motionEnabled, ambien
   const pose = useDerivedValue<HumanPose>(() => frames.get()[side].pose);
   const body = useDerivedValue(() => bodyTransform(frames.get()[side].body));
   const flash = useDerivedValue(() => frames.get()[side].flash);
-  const swing = useDerivedValue(() => frames.get()[side].swing);
+  const strike = useDerivedValue<StrikeFrame>(() => frames.get()[side]);
   const elbowTurn = useDerivedValue(() => frames.get()[side].elbowTurn);
+  const melee = motionEnabled && commands.some(command => command.action === 'punch' || command.action === 'kick');
   // Two faded copies of the body trail a dash; they reuse the same painted vertices.
   const nearGhost = useDerivedValue(() => bodyTransform(stageBody(fighterId, commands, elapsed.get() - GHOST_LAGS[0], context)));
   const farGhost = useDerivedValue(() => bodyTransform(stageBody(fighterId, commands, elapsed.get() - GHOST_LAGS[1], context)));
@@ -170,9 +171,8 @@ function Actor({ side, presentation, scene, frames, clock, motionEnabled, ambien
     { translateX: -260 }, { translateY: -540 },
   ]}>
     <HumanCombatArt fighterId={fighterId} pose={pose} body={body} flash={flash}
-      elbowTurn={commands.length ? elbowTurn : undefined}
-      swing={commands.some(command => command.action === 'kick') ? swing : undefined}
-      ghosts={motionEnabled && commands.some(command => isMove(command.action))
+      strike={melee ? strike : undefined} elbowTurn={commands.length ? elbowTurn : undefined}
+      ghosts={motionEnabled && commands.some(command => command.action === 'signature' || command.action === 'finisher')
         ? [{ transform: farGhost, opacity: farOpacity }, { transform: nearGhost, opacity: nearOpacity }] : undefined}
       defeat={defeatedAt === undefined ? undefined : { atMs: defeatedAt, elapsed, motionEnabled, by: presentation.fighters[otherSide(side)] }} />
     {motionEnabled && defeatedAt === undefined && !presentation.finished ? <PropSignature fighterId={fighterId} frames={frames} side={side}
