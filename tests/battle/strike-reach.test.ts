@@ -84,6 +84,29 @@ describe('articulated strikes', () => {
     expect(windup.support.y).toBeCloseTo(hit.support.y);
   });
 
+  test.each(ids)('%s keeps the punch stance compact without lengthening either leg', id => {
+    const mesh = paintedMeshFor(id);
+    const context = { reach: strikeReach(id, mesh, mesh, 326), scale: .44 };
+    const at = (time: number) => {
+      const frame = stageFrame(id, [{ action: 'punch', atMs: 0 }], time, 0, context, true);
+      const length = (side: 'front' | 'back') => {
+        const hip = limbTip(mesh, frame, `${side}Thigh`, 0);
+        const knee = limbTip(mesh, frame, `${side}Thigh`);
+        const ankle = limbTip(mesh, frame, `${side}Shin`);
+        return Math.hypot(knee.x - hip.x, knee.y - hip.y) + Math.hypot(ankle.x - knee.x, ankle.y - knee.y);
+      };
+      const width = limbTip(mesh, frame, 'frontFoot').x - limbTip(mesh, frame, 'backFoot').x;
+      return { width, front: length('front'), back: length('back') };
+    };
+    const rest = at(0);
+    for (let time = 16; time <= MELEE_BEATS.punch.bodyEnd; time += 16) {
+      const pose = at(time);
+      expect(pose.width).toBeLessThanOrEqual(rest.width + 65);
+      expect(pose.front).toBeLessThanOrEqual(rest.front * 1.02);
+      expect(pose.back).toBeLessThanOrEqual(rest.back * 1.02);
+    }
+  });
+
   test.each(ids)('%s lifts the knee, snaps the shin out, then folds it again before landing', id => {
     const pose = sample(id, 'kick'), hit = pose(MELEE_BEATS.kick.contact);
     for (const folded of [pose(300), pose(610)]) {

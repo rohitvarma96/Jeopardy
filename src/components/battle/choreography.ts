@@ -111,19 +111,25 @@ function punch(fighterId: FighterId, u: number, reach: number): Motion {
   const style = FOOTWORK[fighterId];
   const hit = MELEE_BEATS.punch.contact, launch = hit - style.drive;
   const back = fighterId === 'titan' ? 396 : fighterId === 'shadow' ? 328 : 362;
-  // Push off the rear boot, step into range, then uncoil the shoulder before straightening the elbow.
-  const step = smooth((u - launch + 38) / (style.drive + 5));
-  const recover = smooth((u - back - 92) / (650 - back - 92));
-  const travel = track(u, [[0, 0], [launch - 25, -style.windup * .6], [hit, reach], [back, reach * .93], [630, 0]]);
+  // Beyond 70 rig units of hip travel the rear leg has to stretch. Close that
+  // distance during the load, then widen the stance by at most 64 units.
+  const rearStep = Math.max(0, reach - 70);
+  const leadStep = rearStep + Math.min(64, reach);
+  // Plant one boot before lifting the other. Retrace the steps on recovery.
+  const stepAt = Math.max(launch - 38, 105);
+  const rear = track(u, [[8, 0], [Math.min(stepAt, 140), 1], [540, 1], [650, 0]]);
+  const lead = track(u, [[stepAt, 0], [hit - 33, 1], [back + 34, 1], [540, 0]]);
+  const travel = track(u, [[0, 0], [launch - 25, -style.windup * .6], [hit, reach], [back, reach * .93], [570, 0]]);
   const guard = track(u, [[0, 0], [launch * .8, 1], [launch + style.drive * .22, 1], [hit, 0], [back, 0], [back + 106, .85], [640, 0]]);
   const drive = track(u, [[launch, 0], [hit, 1], [back, .96], [back + 146, 0]]);
   const extend = track(u, [[launch + style.drive * .22, 0], [hit, 1], [back, .99], [back + 106, 0]]);
   const melee = {
     weight: track(u, [[0, 0], [85, 1], [555, 1], [660, 0]]),
-    drop: track(u, [[0, 0], [launch, 19 * style.dip], [hit, 34], [back, 39], [560, 15], [660, 0]]),
+    drop: track(u, [[0, 0], [launch, 19 * style.dip], [hit, 34], [back, 31], [560, 15], [660, 0]]),
     twist: track(u, [[0, 0], [launch - 12, -.14], [hit, .25 + style.lean], [back, .24], [530, -.08], [660, 0]]),
-    guard, drive, extend, knee: 0, snap: 0, stride: (reach + 18) * (step - recover),
-    lift: 24 * Math.sin(Math.PI * step) + 16 * Math.sin(Math.PI * recover),
+    guard, drive, extend, knee: 0, snap: 0,
+    rearStride: rearStep * rear, rearLift: Math.min(12, rearStep * .25) * Math.sin(Math.PI * rear),
+    stride: leadStep * lead, lift: 14 * Math.sin(Math.PI * lead),
   };
   return { ...STILL, travel, melee };
 }
@@ -141,7 +147,7 @@ function kick(fighterId: FighterId, u: number, reach: number): Motion {
     drop: track(u, [[0, 0], [lift - 20, 16 * style.dip], [chamber, 3], [hit, 7], [520, 1], [694, 18], [790, 0]]),
     twist: track(u, [[0, 0], [lift, .12], [chamber, -.19], [hit, -.27 - style.lean], [520, -.13], [690, .09], [790, 0]]),
     guard: track(u, [[0, 0], [chamber - 45, 1], [hit, .92], [530, 1], [752, 0]]),
-    drive: 0, extend: 0, stride: 0, lift: 0, knee, snap,
+    drive: 0, extend: 0, stride: 0, lift: 0, rearStride: 0, rearLift: 0, knee, snap,
   };
   return { ...STILL, travel, melee };
 }

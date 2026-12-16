@@ -9,7 +9,7 @@ type Skeleton = Record<HumanJoint, Transform>;
 
 export type MeleePose = {
   weight: number; drop: number; twist: number; guard: number; drive: number; extend: number;
-  stride: number; lift: number; knee: number; snap: number;
+  stride: number; lift: number; rearStride: number; rearLift: number; knee: number; snap: number;
 };
 export type StrikeFrame = {
   melee?: MeleePose; body: { travel: number }; swing: number; elbowTurn: number; pose: PaintedMesh['rest'];
@@ -198,7 +198,8 @@ function skeleton(bones: Record<HumanJoint, Bone>, frame: StrikeFrame, pose: Mel
   const cuffTurn = lowered ? frame.elbowTurn : (-.11 - palmAngle) * extend - .5 * guard;
   const frontForearm = pivoted(bones.frontForearm, elbow, cuffTurn, 1 + .14 * extend - (lowered ? .2 : .08) * guard);
 
-  const rear = planted(bones.backThigh, bones.backShin, bones.backFoot, down(bones.backThigh.pivot), frame.body.travel, 0);
+  const rear = planted(bones.backThigh, bones.backShin, bones.backFoot, down(bones.backThigh.pivot),
+    frame.body.travel - pose.rearStride, pose.rearLift);
   const hip = down(bones.frontThigh.pivot);
   let lead = planted(bones.frontThigh, bones.frontShin, bones.frontFoot, hip, frame.body.travel - stride, lift);
   if (knee > 0) {
