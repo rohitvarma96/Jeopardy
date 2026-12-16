@@ -305,15 +305,5 @@ under 1%), and about 36% of matches between average bots reach overdrive (questi
 
 ## 8. Still open
 
-- **Space and Technology banks:** to be written; run `cross_check.py` against Science first
-  (Science already has 150 space and 79 technology questions).
-- **Overlap fixes:** 206 questions to rewrite, listed in `docs/Question Bank/OVERLAP_CHECKLIST.md`.
-  Until then, no fact appears twice in one match, but a player can meet the same fact again in
-  another category.
-- **Artwork for Literature and Art & Architecture,** and the draft screen with 10 categories (the
-  grid now has a third row of two).
-- **Ranked:** a skill rating (Glicko-2) instead of level, and a use for the Grandmaster and Legend tiers.
-- **Releasing:** the server and the app must go out together. An older app does not know the two
-  new categories and crashes when one is drafted, so testers need the app update before playing
-  online.
-- **Question reports:** the table exists (`question_reports`); there is no button for it in the app yet.
+The open items (question bank, design, Ranked, launch readiness) are tracked in one checklist:
+[OPEN_ITEMS.md](OPEN_ITEMS.md).
