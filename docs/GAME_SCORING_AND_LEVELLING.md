@@ -288,6 +288,7 @@ results will show the real numbers, and the ramp's end is a single setting
 - Practice uses **640 questions built into the app**: 2 per level for levels 1–40, in each of the
   8 banked categories, plus the Space and Technology samples. The same ramp applies.
 - These 640 are **never used online**, so the app itself holds no answers to online questions.
+  (The server keeps a switched-off copy of them, only so a Practice question can be reported.)
 - **Practice remembers what it asked**, on the phone only (`src/features/battle/practice-seen.ts`):
   the questions reached in each finished Practice match. The next Practice match skips them while
   unseen ones fit, then repeats the ones seen longest ago, the same order as online. It keeps the
@@ -300,7 +301,7 @@ results will show the real numbers, and the ramp's end is a single setting
 | Step | Command | What it does |
 |---|---|---|
 | 1 | `node scripts/question-bank.mjs practice` | Rebuilds the app's practice questions from the banks |
-| 2 | `npm run questions:import:staging` (in `server/`) | Uploads the remaining 11,376 questions to the staging database |
+| 2 | `npm run questions:import:staging` (in `server/`) | Uploads the 11,376 online questions to the staging database, plus the 640 practice questions switched off (never asked online; there only so a player can report one) |
 
 The import can be run again safely: questions are updated by id, and questions no longer in the
 banks are switched off (never deleted, since player history refers to them). After the overlap

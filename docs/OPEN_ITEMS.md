@@ -3,8 +3,8 @@
 Everything still to do on Brain Brawlers, in one list. Tick an item when it is done, and add the
 commit or date next to it.
 
-Last updated: 17 December 2026. Animations level 1 is done (`astra-branch`); work on this list
-runs on `builder/open-items`, which starts from it.
+Last updated: 17 December 2026. Animations level 1 and the first batch below are in main
+(35215e6, pushed); the server side is live on staging (worker be3dd04a).
 
 ---
 
@@ -25,18 +25,18 @@ Rules for questions: [GAME_SCORING_AND_LEVELLING.md](GAME_SCORING_AND_LEVELLING.
 - [ ] **Write the Technology bank** (1,500 questions). Science already has 79 everyday-technology
   questions, so check against it the same way.
 - [x] **Add the cross-category check to `validate_bank.py`**, so every bank is tested against the
-  others automatically. *(builder/open-items)* Each bank FAILs until its overlap rewrites are done.
+  others automatically. *(35215e6)* Each bank FAILs until its overlap rewrites are done.
 - [x] **"Report question" button** in the app: on the result screen, with a server route and a
-  limit of 30 a day. *(builder/open-items; needs migration 0006, a server deploy and a new build)*
+  limit of 30 a day. *(35215e6; server live on staging 17 December 2026; the app needs a new build)*
 - [ ] **Tune difficulty from real results**: once there is play data, compare how often each tier is
   really answered correctly with the targets, and adjust question levels or where the ramp ends
   (`QUESTION_RAMP` in `src/game/battle/questions.ts`).
 - [x] *(Minor)* **Offline practice remembers what you have seen**, so practice questions repeat less.
-  *(builder/open-items)*
+  *(35215e6; needs a new build)*
 - [x] **Question history kept small:** `question_seen` stored once (migration 0006) and forgotten
-  after 180 days by a daily job. *(builder/open-items; needs the migration and a server deploy)*
+  after 180 days by a daily job. *(35215e6; live on staging 17 December 2026)*
 - [x] **No giveaways inside a match:** two questions where one names the other's answer are never
-  in the same match. *(builder/open-items)*
+  in the same match. *(35215e6)*
 
 ## Design (Aayush)
 
@@ -49,9 +49,10 @@ Rules for questions: [GAME_SCORING_AND_LEVELLING.md](GAME_SCORING_AND_LEVELLING.
 
 - [ ] **Phase 9, rest:**
   - [x] Skill rating (Glicko-2): recorded for every Open challenge match; pairing stays by level.
-    *(builder/open-items; needs migration 0007 and a server deploy)*
-  - [ ] Check Open challenge on staging: a lone player gets a bot within 25 s, and two players
-    searching together get each other.
+    *(35215e6; live on staging 17 December 2026)*
+  - [x] Check Open challenge on staging (17 December 2026): a lone player got a bot after 26.8 s of
+    searching (a bot is due 15-25 s after joining; the app sees it at its next 2-second poll); two players searching together got each
+    other in 1-2.5 s; both matches were rated and recorded, and the test guests deleted.
 - [ ] **Phase 10, Ranked:** tiers (Bronze to Champion), placement matches, 8-week seasons,
   leaderboard. Decide whether Ranked uses the Grandmaster and Legend questions (levels 41–50),
   which normal matches never ask.
