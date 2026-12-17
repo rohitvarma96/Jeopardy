@@ -16,7 +16,8 @@ Rules for questions: [GAME_SCORING_AND_LEVELLING.md](GAME_SCORING_AND_LEVELLING.
   [Question Bank/OVERLAP_CHECKLIST.md](Question%20Bank/OVERLAP_CHECKLIST.md) (the same fact in two
   categories). *(17 December 2026: all 8 banks PASS with 0 warnings; `cross_check.py v2` finds 0
   pairs; practice pack rebuilt, 14 of its questions changed.)* Still to do:
-  - [ ] `npm run questions:import:staging` (in `server/`): updates the 206 rows in place (version 2).
+  - [x] `npm run questions:import:staging` (in `server/`): the 206 rows updated in place, now
+    version 2 *(e593174, staging, 17 December 2026)*.
   - [ ] A new app build, since the practice questions changed.
 - [ ] **Write the Space bank** (1,500 questions) to `GENERATION_PROMPT.md`. Run `cross_check.py`
   before calling it done: Science already has 150 space and astronomy questions.
