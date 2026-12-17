@@ -22,6 +22,15 @@ const rigs: Rig[] = [
 ];
 
 describe.each(rigs)('$name Arena portrait', ({ duration, sample }) => {
+  test('keeps eye contact through arrival, idle and taps, then looks back after the special move', () => {
+    for (const clip of ['arrival', 'idle', 'acknowledge'] as const) {
+      const gaze = Array.from({ length: 61 }, (_, i) => sample(clip, duration(clip) * i / 60).expression.gaze);
+      expect(Math.max(...gaze.map(Math.abs))).toBe(0);
+    }
+    expect(sample('signature', duration('focus')).expression.gaze).toBeGreaterThan(0);
+    expect(sample('signature', duration('signature')).expression.gaze).toBe(0);
+  });
+
   test('idle breath and signature meet at rest and include a gradual blink', () => {
     const rest = sample('idle', 0);
     expect(duration('idle')).toBe(SHOWCASE_IDLE_MS);

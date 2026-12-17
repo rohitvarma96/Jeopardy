@@ -44,9 +44,9 @@ export function sagePose(clip: SageClip, elapsed: number, from = SAGE_DURATION.f
   if (clip === 'idle') {
     const phase = t % SAGE_DURATION.idle;
     const breath = pulse(phase, 0, 1250, 1300, SAGE_DURATION.idle);
-    head = phase >= 1710 && phase < 1800 ? 'blink' : phase >= 720 && phase < 1200 ? 'glance' : 'neutral';
+    head = phase >= 1710 && phase < 1800 ? 'blink' : 'neutral';
     expression = {
-      blink: blinkAt(phase, 1755), focus: 0, gaze: .65 * pulse(phase, 550, 780, 1140, 1510),
+      blink: blinkAt(phase, 1755), focus: 0, gaze: 0,
       nod: -.24 * breath + .34 * pulse(phase, 1450, 1850, 1880, 2460),
     };
     coat = breath * .012;
@@ -54,7 +54,7 @@ export function sagePose(clip: SageClip, elapsed: number, from = SAGE_DURATION.f
   } else if (clip === 'arrival') {
     head = t < 300 ? 'focus' : t < 540 ? 'glance' : 'neutral';
     expression = {
-      blink: blinkAt(t, 370), focus: 1 - easeIn(t, 0, 460), gaze: pulse(t, 120, 350, 440, 820),
+      blink: blinkAt(t, 370), focus: 1 - easeIn(t, 0, 460), gaze: 0,
       nod: 1 - easeIn(t, 0, 510) - .22 * pulse(t, 290, 620, 635, 1040),
     };
     headTurn = track(t, [[0, .025], [400, 0], [1100, 0]]);

@@ -142,9 +142,8 @@ export function nightbladePose(clip: NightbladeClip, time: number, from = 430): 
       far: t < 80 || start.far === REST.far ? start.far : t < 260 ? 'checkingHand-peel' : REST.far,
       tail: t < 85 ? start.tail : start.tail !== 'tail-rest' && t < 370 ? 'tail-follow' : 'tail-rest', drag: start.drag * brace };
   }
-  if (clip === 'acknowledge' && t === NIGHTBLADE_DURATIONS.acknowledge) return REST;
   if (clip === 'acknowledge') return { ...REST, head: t >= 85 && t < 440 ? 'head-glance' : REST.head,
-    expression: { blink: blinkAt(t, 120), focus: 0, gaze: -pulse(t, 30, 165, 350, 520), nod: .67 * pulse(t, 45, 210, 215, 540) },
+    expression: { blink: blinkAt(t, 120), focus: 0, gaze: 0, nod: .67 * pulse(t, 45, 210, 215, 540) },
     glance: track(t, [[0, 0], [85, 0], [200, .032], [540, 0]]),
     lean: track(t, [[0, 0], [200, -.008], [540, 0]]), squash: track(t, [[0, 0], [120, .01], [300, -.004], [540, 0]]) };
   if (clip === 'idle') {
@@ -152,7 +151,7 @@ export function nightbladePose(clip: NightbladeClip, time: number, from = 430): 
     // One breath: the scarf catches the air, the arms sway and both crescents brighten.
     const cycle = t / NIGHTBLADE_DURATIONS.idle * Math.PI * 2, s = Math.sin(cycle), breath = (1 - Math.cos(cycle)) / 2;
     return { ...REST, head: t >= 1900 && t < 2000 ? 'head-blink' : REST.head,
-      expression: { blink: blinkAt(t, 1950), focus: 0, gaze: -.6 * breath, nod: .24 * pulse(t, 1800, 2020, 2050, 2370) },
+      expression: { blink: blinkAt(t, 1950), focus: 0, gaze: 0, nod: .24 * pulse(t, 1800, 2020, 2050, 2370) },
       glance: .02 * s, bracer: .03 * s, checking: -.03 * s, checkingPalm: -.03 * s, drag: .045 * s,
       tail: s > .55 ? 'tail-drag' : s < -.55 ? 'tail-follow' : 'tail-rest',
       lean: .005 * s, squash: -.008 * breath, pulse: breath };
@@ -168,7 +167,7 @@ export function nightbladePose(clip: NightbladeClip, time: number, from = 430): 
   const p = 1 - eased(t / NIGHTBLADE_DURATIONS.arrival);
   if (!p) return REST;
   return { ...REST, head: t < 320 ? 'head-ready' : t < 690 ? 'head-glance' : REST.head, glance: -.025 * p,
-    expression: { blink: blinkAt(t, 335), gaze: p - pulse(t, 220, 440, 530, 850), focus: p, nod: -.4 * p },
+    expression: { blink: blinkAt(t, 335), gaze: 0, focus: p, nod: -.4 * p },
     bracer: .44 * p, checking: -.28 * p, checkingPalm: -.28 * p,
     near: t < 370 ? 'bracerHand-roll' : t < 700 ? 'bracerHand-soften' : REST.near,
     tail: t < 510 ? 'tail-drag' : t < 850 ? 'tail-follow' : REST.tail, drag: .038 * p };
