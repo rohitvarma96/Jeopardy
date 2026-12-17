@@ -156,8 +156,6 @@ function Actor({ side, presentation, scene, frames, clock, motionEnabled, ambien
   const body = useDerivedValue(() => bodyTransform(frames.get()[side].body));
   const flash = useDerivedValue(() => frames.get()[side].flash);
   const strike = useDerivedValue<StrikeFrame>(() => frames.get()[side]);
-  const elbowTurn = useDerivedValue(() => frames.get()[side].elbowTurn);
-  const melee = motionEnabled && commands.some(command => command.action === 'punch' || command.action === 'kick');
   // Two faded copies of the body trail a dash; they reuse the same painted vertices.
   const nearGhost = useDerivedValue(() => bodyTransform(stageBody(fighterId, commands, elapsed.get() - GHOST_LAGS[0], context)));
   const farGhost = useDerivedValue(() => bodyTransform(stageBody(fighterId, commands, elapsed.get() - GHOST_LAGS[1], context)));
@@ -171,7 +169,7 @@ function Actor({ side, presentation, scene, frames, clock, motionEnabled, ambien
     { translateX: -260 }, { translateY: -540 },
   ]}>
     <HumanCombatArt fighterId={fighterId} pose={pose} body={body} flash={flash}
-      strike={melee ? strike : undefined} elbowTurn={commands.length ? elbowTurn : undefined}
+      strike={strike}
       ghosts={motionEnabled && commands.some(command => command.action === 'signature' || command.action === 'finisher')
         ? [{ transform: farGhost, opacity: farOpacity }, { transform: nearGhost, opacity: nearOpacity }] : undefined}
       defeat={defeatedAt === undefined ? undefined : { atMs: defeatedAt, elapsed, motionEnabled, by: presentation.fighters[otherSide(side)] }} />
@@ -261,7 +259,7 @@ export const CombatStage = memo(function CombatStage({ presentation, geometry, c
     {motionEnabled && presentation.cues.some((cue) => cue.move === 'finisher')
       ? <FinisherDim cues={presentation.cues} clock={clock} geometry={geometry} /> : null}
     {effects && presentation.cues.length > 0 ? <BattleFx behind scene={scene} elapsed={clock.elapsed} geometry={geometry} /> : null}
-    <Group>
+    <Group key="fighters">
       {SIDES.map((side) => <Actor key={`${side}-${presentation.fighters[side]}`} side={side} presentation={presentation}
         scene={scene} frames={frames} clock={clock} motionEnabled={motionEnabled} ambience={ambience} />)}
     </Group>

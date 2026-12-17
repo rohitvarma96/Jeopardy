@@ -11,6 +11,7 @@ import { BattleScreen } from '../../src/components/battle/BattleScreen';
 import { combatCues, transitionFeedback } from '../../src/components/battle/combatFeedback';
 import { battlePresentation } from '../../src/components/battle/combatPresentation';
 import * as HumanArt from '../../src/components/fighters/HumanCombatArt';
+import * as MeleeRig from '../../src/components/fighters/combat/melee-rig';
 import { HealthBar } from '../../src/components/ui';
 import { BATTLE_IDLE_PERIOD_MS } from '../../src/components/fighters/combat/battle-idle';
 import { ATTACK_LEAD_MS } from '../../src/components/battle/combatQueue';
@@ -93,22 +94,32 @@ function renderPracticeBattle(initial: ReturnType<typeof manualBattle>) {
 test.each([
   { move: 'punch', answerAt: 7000 },
   { move: 'kick', answerAt: 1000 },
-])('answering in battle activates the $move rig only for the attacker', async ({ move, answerAt }) => {
+])('both fighters keep their idle meshes through the $move wind-up', async ({ move, answerAt }) => {
   jest.useFakeTimers();
   jest.setSystemTime(0);
   AppState.currentState = 'active';
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
-  const art = jest.spyOn(HumanArt, 'HumanCombatArt');
+  const build = jest.spyOn(MeleeRig, 'buildStrikeMesh');
+  const draw = jest.spyOn(MeleeRig, 'strikeVertices');
   const initial = manualBattle();
   const app = await renderPracticeBattle(initial);
   await act(() => jest.advanceTimersByTime(answerAt));
-  art.mockClear();
+  const meshes = () => new Set(draw.mock.calls.map(([, layers]) => layers));
+  const idle = meshes();
+  expect(idle.size).toBe(2);
+  const builds = build.mock.calls.length;
+  draw.mockClear();
   await fireEvent.press(screen.getByTestId(`answer-${correctOption(initial, 'player')}`));
   const { battle, arrivals } = useBattleStore.getState();
   const [cue] = combatCues(selectBattleView(battle!, Date.now()), arrivals);
   expect(cue.move).toBe(move);
-  const attackers = art.mock.calls.flatMap(([props]) => props.mode !== 'lobby' && props.strike ? [props.fighterId] : []);
-  expect(new Set(attackers)).toEqual(new Set([initial.fighters.player.fighterId]));
+  expect(cue.attacker).toBe('player');
+  const windup = meshes();
+  for (const mesh of idle) expect(windup.has(mesh)).toBe(true);
+  for (const result of draw.mock.results) {
+    if (result.type === 'return') expect(result.value.length).toBeGreaterThan(0);
+  }
+  expect(build.mock.calls).toHaveLength(builds);
   await app.unmount();
 });
 
