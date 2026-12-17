@@ -12,14 +12,12 @@ Last updated: 17 December 2026. Animations level 1 and the first batch below are
 
 Rules for questions: [GAME_SCORING_AND_LEVELLING.md](GAME_SCORING_AND_LEVELLING.md), section 5.
 
-- [ ] **Rewrite the 206 duplicate questions** listed in
+- [x] **Rewrite the 206 duplicate questions** listed in
   [Question Bank/OVERLAP_CHECKLIST.md](Question%20Bank/OVERLAP_CHECKLIST.md) (the same fact in two
-  categories). Then:
-  - run `python validate_bank.py v2/<file>.jsonl` on each changed file (it now also compares the
-    file with every other bank) and `python cross_check.py v2` (must find 0 pairs; the 3 checked
-    by hand are on its allowlist);
-  - run `node scripts/question-bank.mjs practice` and `npm run questions:import:staging` (in `server/`);
-  - publish an app update (`npm run update:testers`), since the practice questions change.
+  categories). *(17 December 2026: all 8 banks PASS with 0 warnings; `cross_check.py v2` finds 0
+  pairs; practice pack rebuilt, 14 of its questions changed.)* Still to do:
+  - [ ] `npm run questions:import:staging` (in `server/`): updates the 206 rows in place (version 2).
+  - [ ] A new app build, since the practice questions changed.
 - [ ] **Write the Space bank** (1,500 questions) to `GENERATION_PROMPT.md`. Run `cross_check.py`
   before calling it done: Science already has 150 space and astronomy questions.
 - [ ] **Write the Technology bank** (1,500 questions). Science already has 79 everyday-technology
