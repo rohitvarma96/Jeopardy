@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
     "test:platforms": "jest --config jest.platforms.config.js --runInBand",
+    "load-test": "node scripts/load-test.mjs",
     "simulate": "esbuild scripts/simulate-matches.ts --bundle --platform=node --format=cjs --log-level=warning --outfile=node_modules/.cache/simulate-matches.cjs && node node_modules/.cache/simulate-matches.cjs",
     "server:dev": "npm --prefix server run dev",
     "server:test": "npm --prefix server test",

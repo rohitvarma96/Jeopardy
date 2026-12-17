@@ -10,6 +10,8 @@ import {
 export type SeatResult = {
   userId: string | null; isBot: boolean; name: string; fighterId: FighterId; boosterIds: readonly BoosterId[];
   hp: number; stats: SavedStats; bestCombo: number; boostersUsed: BoosterId[];
+  /** Correct answers faster than the match room's FAST_ANSWER_MS (live matches only). */
+  fastAnswers?: number;
 };
 
 /** A finished match as the server records it. Seats and the winner are engine seats. */
@@ -102,9 +104,9 @@ export async function recordMatch(env: Env, match: FinishedMatch, now = Date.now
   const seat = (side: Side) => {
     const result = match.seats[side];
     const stats = { ...result.stats, bestCombo: result.bestCombo, boostersUsed: result.boostersUsed };
-    return db.prepare(`INSERT OR IGNORE INTO match_players (match_id, seat, user_id, is_bot, display_name, fighter_id, booster_ids, final_hp, score, stats)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(match.matchId, side, result.userId, result.isBot ? 1 : 0, result.name,
-      result.fighterId, JSON.stringify(result.boosterIds), result.hp, result.stats.damageDealt, JSON.stringify(stats));
+    return db.prepare(`INSERT OR IGNORE INTO match_players (match_id, seat, user_id, is_bot, display_name, fighter_id, booster_ids, final_hp, score, stats, fast_answers)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(match.matchId, side, result.userId, result.isBot ? 1 : 0, result.name,
+      result.fighterId, JSON.stringify(result.boosterIds), result.hp, result.stats.damageDealt, JSON.stringify(stats), result.fastAnswers ?? 0);
   };
   await db.batch([
     db.prepare(`INSERT OR IGNORE INTO matches (id, mode, seed, rules_version, status, created_at, started_at, ended_at, end_reason, winner_seat, starting_hp, decided_by)

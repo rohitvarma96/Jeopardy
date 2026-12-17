@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 
 import { ApiRequestError, isNetworkError } from '../services/api';
+import { updateRequired } from '../services/app-version';
 import {
   connect, deleteAccount, fetchAccount, fetchServerConfig, hasSavedSession, signInWithProvider, type AccountUser,
 } from '../services/auth';
@@ -19,7 +20,8 @@ export const WELCOMED_KEY = 'brain-brawl/welcomed';
  * never waits for any of this: offline simply means "not connected yet".
  */
 type AccountStore = {
-  status: 'idle' | 'connecting' | 'welcome' | 'online' | 'offline' | 'error';
+  /** 'update-required': this build is too old for the server (src/services/app-version.ts). */
+  status: 'idle' | 'connecting' | 'welcome' | 'online' | 'offline' | 'error' | 'update-required';
   user: AccountUser | null;
   /** Sign-in providers linked to the account ('guest', 'google', 'apple'). */
   providers: string[];
@@ -51,6 +53,7 @@ export function accountSummary(account: Pick<AccountStore, 'status' | 'providers
   }
   if (account.status === 'offline' || account.status === 'error') return { text: 'OFFLINE · PRACTICE STILL WORKS', tone: 'offline' as const };
   if (account.status === 'welcome') return { text: 'NOT SIGNED IN', tone: 'offline' as const };
+  if (account.status === 'update-required') return { text: 'UPDATE REQUIRED', tone: 'offline' as const };
   return { text: 'CONNECTING…', tone: 'connecting' as const };
 }
 
@@ -81,6 +84,11 @@ export const useAccountStore = create<AccountStore>()((set, get) => {
         set({ status: 'connecting', error: null });
         // Offline or unreachable: offer no providers, so a first launch simply starts as a guest.
         const server = await fetchServerConfig().catch(() => null);
+        // A build the server no longer supports never connects: it asks the player to update.
+        if (server && updateRequired(server)) {
+          set({ status: 'update-required', serverEnvironment: server.environment ?? null });
+          return;
+        }
         const available = await availableProviders(server?.signIn ?? {}).catch(() => [] as ProviderId[]);
         set({ available, serverEnvironment: server?.environment ?? null });
         if (!await hasSavedSession() && available.length > 0 && !await AsyncStorage.getItem(WELCOMED_KEY)) {

@@ -56,9 +56,16 @@ Rules for questions: [GAME_SCORING_AND_LEVELLING.md](GAME_SCORING_AND_LEVELLING.
   leaderboard. Decide whether Ranked uses the Grandmaster and Legend questions (levels 41–50),
   which normal matches never ask.
 - [ ] **Phase 12, launch readiness:**
-  - [ ] Rate limits on sign-in and matchmaking; flag answers faster than 0.3 s.
-  - [ ] Version check with a "please update" screen, so an old app never crashes on new content.
-  - [ ] Load test: many fake players against staging at once.
+  - [x] Rate limits on sign-in (30 a minute per network address) and on every signed-in request
+    (120 a minute per player); correct answers faster than 0.3 s counted per match for review.
+    *(builder/open-items, 18 December 2026; needs migration 0008 and a server deploy)*
+  - [x] Version check with an "Update required" screen, so an old app never meets content it
+    cannot handle. *(builder/open-items; needs a new build. Raise `MIN_APP_VERSION` or
+    `MATCH_PROTOCOL_VERSION` before shipping anything an older app cannot handle.)*
+  - [ ] Load test: many fake players against staging at once. The script is ready
+    (`npm run load-test`); a 6-player run on 18 December finished every match with no errors
+    (answer round trip: 65 ms median, 93 ms at the 95th percentile). Still to do: a large run
+    (for example 100 players) after the next deploy, and agree the target.
   - [ ] Privacy policy and Terms of Service, including that opponents may be AI.
   - [ ] Store paperwork: age rating, data-safety forms, account deletion verified.
   - [ ] Real-device checks on iPhone and Android, recorded.

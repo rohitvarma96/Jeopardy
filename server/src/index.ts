@@ -16,6 +16,7 @@ import { PROTOCOL_VERSION } from './protocol';
 import { progressionRoutes } from './progression/routes';
 import { forgetOldSeenQuestions, SEEN_KEEP_DAYS } from './questions/picker';
 import { reportRoutes } from './questions/reports';
+import { signInLimit } from './rate-limit';
 
 
 const app = new Hono<AppEnv>();
@@ -23,6 +24,8 @@ const app = new Hono<AppEnv>();
 // The API uses bearer tokens, never cookies, so any origin (the web build included) may call it.
 app.use('/v1/*', cors({ origin: '*', allowHeaders: ['Authorization', 'Content-Type'], allowMethods: ['GET', 'POST', 'PUT', 'DELETE'] }));
 
+// Sign-in and new guest accounts are limited per network address (src/rate-limit.ts).
+app.use('/v1/auth/*', signInLimit);
 app.route('/v1/auth', authRoutes);
 
 app.get('/v1/config', (c) => c.json({
@@ -66,7 +69,10 @@ app.delete('/v1/me', requireAuth, async (c) => c.json({ deleted: true, ...(await
 app.notFound((c) => c.json({ error: { code: 'not-found', message: 'No such endpoint.' } }, 404));
 
 app.onError((error, c) => {
-  if (error instanceof ApiError) return c.json({ error: { ...error.details, code: error.code, message: error.message } }, error.status);
+  if (error instanceof ApiError) {
+    if (error.status === 429) c.header('Retry-After', '60');
+    return c.json({ error: { ...error.details, code: error.code, message: error.message } }, error.status);
+  }
   console.error('Unhandled API error', error);
   return c.json({ error: { code: 'internal', message: 'Something went wrong.' } }, 500);
 });

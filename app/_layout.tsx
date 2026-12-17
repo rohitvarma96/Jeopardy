@@ -7,6 +7,7 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 
 import { BrandLogo } from '../src/components/brand/BrandLogo';
 import { InviteBanner } from '../src/components/online/InviteBanner';
+import { UpdateRequired } from '../src/components/UpdateRequired';
 import { useHubStore } from '../src/features/online-match/hub';
 import { beginCareerSession } from '../src/features/progression/celebrations';
 import { applyLaunchUpdate } from '../src/services/app-updates';
@@ -31,6 +32,7 @@ export default function RootLayout() {
     Bangers: require('../assets/fonts/Bangers-Regular.ttf'),
   });
   const hydratePlayer = usePlayerStore((state) => state.hydrate);
+  const updateRequired = useAccountStore((state) => state.status === 'update-required');
   const preference = useMotionPreference();
   const [active, setActive] = useState(AppState.currentState === 'active');
   useEffect(() => {
@@ -69,14 +71,17 @@ export default function RootLayout() {
       <ThemeProvider value={navigationTheme}>
         <StatusBar style="light" />
         <RelayMotion.Provider value={active && !preference.reduced}>
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: 'none',
-              contentStyle: { backgroundColor: colors.background },
-            }}
-          />
-          <InviteBanner />
+          {/* A build the server no longer supports shows only the update screen (src/services/app-version.ts). */}
+          {updateRequired ? <UpdateRequired /> : <>
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: 'none',
+                contentStyle: { backgroundColor: colors.background },
+              }}
+            />
+            <InviteBanner />
+          </>}
         </RelayMotion.Provider>
       </ThemeProvider>
     </SafeAreaProvider>

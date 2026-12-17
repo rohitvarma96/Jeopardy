@@ -11,6 +11,9 @@ export type Env = {
   PLAYER_HUB: DurableObjectNamespace<PlayerHub>;
   /** The open-challenge matchmaking queue (Phase 9). */
   MATCHMAKER: DurableObjectNamespace<Matchmaker>;
+  /** Request limits (src/rate-limit.ts): sign-in per network address, and each player's requests. */
+  SIGN_IN_LIMITER?: RateLimit;
+  PLAYER_LIMITER?: RateLimit;
   /** HS256 signing key for access tokens; at least 32 random bytes. */
   JWT_SECRET: string;
   ENVIRONMENT: string;

@@ -122,5 +122,44 @@ hidden row id (about half the space) and indexes `question_reports` by player. A
 (`wrangler.jsonc`, 03:17 UTC) forgets seen questions older than 180 days; players report questions
 with `POST /v1/questions/:id/report`. `0007_ratings.sql` adds the `preseason` season and
 `rating_history`: every Open challenge match updates both players' Glicko-2 rating in `ratings`
-(`src/rating/`). Times are epoch milliseconds. `reward_ledger` is unique per
-(user, match, kind), which makes reward grants idempotent.
+(`src/rating/`). `0008_fast_answers.sql` adds `match_players.fast_answers` (see Fair play below).
+Times are epoch milliseconds. `reward_ledger` is unique per (user, match, kind), which makes reward
+grants idempotent.
+
+## Fair play and old apps (Phase 12)
+
+**Request limits** (`src/rate-limit.ts`, `ratelimits` in `wrangler.jsonc`; separate counters per
+environment):
+
+| Limit | Counted per | Allowed |
+|---|---|---|
+| Sign-in and new guest accounts (`/v1/auth/*`) | network address (`CF-Connecting-IP`) | 30 a minute |
+| Every signed-in request | player | 120 a minute (the Open challenge search polls about 30) |
+
+Over the limit the API answers `429` with `code: "rate-limited"` and `Retry-After: 60`. The counts are
+Cloudflare's: per location and approximate, enough to stop floods. Requests without an address (local
+tests) are not limited by address.
+
+**Implausibly fast answers** (`src/match/room.ts`): a correct answer that reaches the server less
+than 300 ms (`FAST_ANSWER_MS`) after the question was sent to that player is counted, network time
+included, so nobody could have read the question that fast. The count is saved with the match
+(`match_players.fast_answers`) and logged; nothing happens automatically. To review:
+
+```sql
+SELECT user_id, SUM(fast_answers) AS fast, COUNT(*) AS matches FROM match_players
+WHERE fast_answers > 0 GROUP BY user_id ORDER BY fast DESC;
+```
+
+**Old apps**: `GET /v1/config` reports `minAppVersion` (the `MIN_APP_VERSION` var) and
+`protocolVersion` (the live-match protocol, `MATCH_PROTOCOL_VERSION` in the app). An app older than
+`minAppVersion`, or built for an older protocol, shows only an "Update required" screen with a link
+to its store (`src/services/app-version.ts` in the app). Before shipping anything an older app cannot
+handle (a new category, booster or message), raise one of the two, then deploy.
+
+**Load test** (`npm run load-test -- --players 40` from the repo root; `--base <url>` for another
+server): throwaway guests play live matches at once, half through friend challenges and half
+through Open challenge, answering after 1-5 s like people. It prints connect time, time from
+"ready" to the first question, answer round trips (median and 95th percentile), matches finished,
+dropped sockets, HTTP statuses and errors, then deletes every guest. Guests are made 25 a minute
+(under the sign-in limit), so 100 players take about four minutes to set up. If a run is
+interrupted: `node scripts/load-test.mjs --cleanup <guests file>` (the path is printed at the start).

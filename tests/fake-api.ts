@@ -23,6 +23,8 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   const refresh = new Map<string, { userId: string; used: boolean }>();
   const access = new Map<string, string>(); // access token -> userId
   const requests: { path: string; method: string; body: Record<string, unknown>; bearer: string | null }[] = [];
+  /** What GET /v1/config reports; tests may raise minAppVersion or protocolVersion. */
+  const config = { minAppVersion: '1.0.0', protocolVersion: 1 };
   let counter = 0;
 
   const json = (status: number, body: unknown) => ({ status, ok: status < 300, json: async () => body }) as Response;
@@ -154,7 +156,7 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
       identities.set(key, user.id);
       return session(user.id, 201, { outcome: 'created' });
     }
-    if (path === '/v1/config') return json(200, { minAppVersion: '1.0.0', protocolVersion: 1, signIn });
+    if (path === '/v1/config') return json(200, { ...config, signIn });
     if (path === '/v1/me' && method === 'GET') {
       if (!current) return fail(401, 'invalid-access-token');
       return json(200, { user: users.get(current), providers: providersOf(current), progression: progression(current) });
@@ -274,7 +276,7 @@ export function fakeApi(signIn: { apple?: boolean; google?: boolean } = { apple:
   };
 
   globalThis.fetch = jest.fn((url: string | URL | Request, init?: RequestInit) => handle(String(url), init)) as unknown as typeof fetch;
-  return { users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf, live, players, challenges, blocked, closed, queue };
+  return { config, users, identities, requests, sha256, progress, chests, outage, pause, grant, progressOf, live, players, challenges, blocked, closed, queue };
 }
 
 /**

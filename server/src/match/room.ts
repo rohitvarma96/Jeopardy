@@ -19,6 +19,8 @@ const RECORD_RETRY_MS = 5_000;
 const RECORD_ATTEMPTS = 12;
 /** A finished or cancelled room keeps its state this long (late reconnects still see the result), then clears it. */
 const KEEP_MS = 60 * 60_000;
+/** A correct answer back sooner than this after its question was sent is flagged (online plan, Phase 12). */
+export const FAST_ANSWER_MS = 300;
 /** A bot takes this long (random within the range) over each draft choice, like a person would. */
 const BOT_THINK_MS = { min: 1_500, max: 5_000 } as const;
 
@@ -65,6 +67,10 @@ export type Room = {
   botActAt?: number | null;
   /** Whether each seat has connected at least once (rooms made before Phase 9 do not track it). */
   arrived?: Record<Side, boolean>;
+  /** The question each seat was last sent, and when (wall clock), for checkAnswerSpeed. */
+  questionSentAt?: Record<Side, { key: string; at: number } | null>;
+  /** Correct answers each seat gave faster than FAST_ANSWER_MS. */
+  fastAnswers?: Record<Side, number>;
 };
 
 export type OpenRoom = {
@@ -314,6 +320,7 @@ export class MatchRoom extends DurableObject<Env> {
         const result = step(room.battle, message.type === 'answer'
           ? { type: 'answer', side: seat, questionKey: message.questionKey, optionIndex: message.optionIndex, atMs }
           : { type: 'activateBooster', side: seat, questionKey: message.questionKey, boosterId: message.boosterId, atMs });
+        if (result.ok && message.type === 'answer') this.checkAnswerSpeed(seat, message.questionKey, result.state, now);
         room.battle = result.state;
         this.advance(now);
         return result.ok ? null : result.error;
@@ -331,6 +338,21 @@ export class MatchRoom extends DurableObject<Env> {
       default:
         return { code: 'invalid-message', message: 'Unknown message.' };
     }
+  }
+
+  /**
+   * Flags a correct answer that came back sooner than FAST_ANSWER_MS after the question was sent:
+   * network time included, so nobody could have read the question that fast. Flags are recorded
+   * with the match for review (match_players.fast_answers); nothing is decided automatically.
+   */
+  private checkAnswerSpeed(seat: Side, questionKey: string, battle: BattleState, now: number) {
+    const room = this.room!;
+    const sent = room.questionSentAt?.[seat];
+    if (!sent || sent.key !== questionKey || now - sent.at >= FAST_ANSWER_MS) return;
+    const turn = battle.cursors[seat].turn;
+    if (turn.key !== questionKey || turn.outcome !== 'correct') return;
+    room.fastAnswers = { player: 0, opponent: 0, ...room.fastAnswers, [seat]: (room.fastAnswers?.[seat] ?? 0) + 1 };
+    console.warn('Implausibly fast correct answer', { matchId: room.matchId, userId: room.seats[seat]?.userId, ms: now - sent.at });
   }
 
   /** Runs every timer due by `now` (minus the allowance): expiry, draft stages, VS, the battle, forfeits. */
@@ -463,12 +485,17 @@ export class MatchRoom extends DurableObject<Env> {
       await this.clearActiveMatch().catch((error: unknown) => console.error('Could not clear the active match', room.matchId, error));
       room.released = true;
     }
+    const snapshots = SIDES.map((seat) => (room.seats[seat] ? this.snapshot(room, seat, now) : null));
+    // When each seat was first sent its current question, to spot answers faster than reading it.
+    SIDES.forEach((seat, n) => {
+      const key = snapshots[n]?.battle?.question?.key;
+      if (key && room.questionSentAt?.[seat]?.key !== key) room.questionSentAt = { player: null, opponent: null, ...room.questionSentAt, [seat]: { key, at: now } };
+    });
     await this.save();
-    for (const seat of SIDES) {
-      if (!room.seats[seat]) continue;
-      const snapshot = this.snapshot(room, seat, now);
-      for (const socket of this.sockets(seat, closing)) send(socket, { type: 'state', serverNow: now, state: snapshot });
-    }
+    SIDES.forEach((seat, n) => {
+      const snapshot = snapshots[n];
+      if (snapshot) for (const socket of this.sockets(seat, closing)) send(socket, { type: 'state', serverNow: now, state: snapshot });
+    });
     const wake = this.nextWake(room);
     if (wake === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(Math.max(wake, now + 1));
@@ -485,7 +512,7 @@ export class MatchRoom extends DurableObject<Env> {
       return {
         userId: side === room.bot ? null : room.seats[side]!.userId, isBot: side === room.bot, name: fighter.name, fighterId: fighter.fighterId,
         boosterIds: fighter.boosterIds, hp: fighter.hp, stats: { ...fighter.stats }, bestCombo: fighter.bestCombo,
-        boostersUsed: fighter.boostersUsed.map((use) => use.boosterId),
+        boostersUsed: fighter.boostersUsed.map((use) => use.boosterId), fastAnswers: room.fastAnswers?.[side] ?? 0,
       };
     };
     const match: FinishedMatch = {
