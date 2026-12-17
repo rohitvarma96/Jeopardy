@@ -58,9 +58,11 @@ Rules for questions: [GAME_SCORING_AND_LEVELLING.md](GAME_SCORING_AND_LEVELLING.
 - [ ] **Phase 12, launch readiness:**
   - [x] Rate limits on sign-in (30 a minute per network address) and on every signed-in request
     (120 a minute per player); correct answers faster than 0.3 s counted per match for review.
-    *(builder/open-items, 18 December 2026; needs migration 0008 and a server deploy)*
+    *(638fdd7, live on staging 18 December 2026, worker 5beaaf9d. Cloudflare's counting is
+    approximate: on staging the limits cut in at roughly twice the number, the 63rd sign-in call
+    and the 243rd request in a minute.)*
   - [x] Version check with an "Update required" screen, so an old app never meets content it
-    cannot handle. *(builder/open-items; needs a new build. Raise `MIN_APP_VERSION` or
+    cannot handle. *(638fdd7; needs a new build. Raise `MIN_APP_VERSION` or
     `MATCH_PROTOCOL_VERSION` before shipping anything an older app cannot handle.)*
   - [ ] Load test: many fake players against staging at once. The script is ready
     (`npm run load-test`); a 6-player run on 18 December finished every match with no errors

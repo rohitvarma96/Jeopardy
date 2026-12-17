@@ -137,7 +137,8 @@ environment):
 | Every signed-in request | player | 120 a minute (the Open challenge search polls about 30) |
 
 Over the limit the API answers `429` with `code: "rate-limited"` and `Retry-After: 60`. The counts are
-Cloudflare's: per location and approximate, enough to stop floods. Requests without an address (local
+Cloudflare's: per location and approximate, enough to stop floods. On staging (18 December 2026)
+they cut in at roughly twice the number: the 63rd sign-in call and the 243rd request in a minute. Requests without an address (local
 tests) are not limited by address.
 
 **Implausibly fast answers** (`src/match/room.ts`): a correct answer that reaches the server less
