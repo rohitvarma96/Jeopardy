@@ -1,9 +1,11 @@
+import { createScheduledController } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 
 import type { Env } from '../src/env';
+import worker from '../src/index';
 import { answerKey, matchSlots, QUESTIONS, type CategoryId } from '../src/match/shared';
-import { pickMatchQuestions, recordSeenQuestions } from '../src/questions/picker';
+import { forgetOldSeenQuestions, pickMatchQuestions, recordSeenQuestions, SEEN_KEEP_DAYS } from '../src/questions/picker';
 import { call, Client, guest, peek, playOut, toBattle } from './live';
 
 /** Writes `perLevel` questions per level 1-40 for each category, ids `<prefix>-<category>-<level>-<n>`. */
@@ -76,6 +78,19 @@ describe('question picking (docs/GAME_SCORING_AND_LEVELLING.md)', () => {
     expect(new Set(questions.map((question) => question.id)).size).toBe(15);
   });
 
+  it('no picked question names the answer of another in the same match', async () => {
+    const down = { DB: { prepare() { throw new Error('D1 is down'); } } } as unknown as Env;
+    const words = (text: string) => ` ${text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+    for (let seed = 1; seed <= 25; seed++) {
+      const questions = await pickMatchQuestions(down, seed, ['geography', 'art', 'history', 'literature', 'science'], ['someone']);
+      for (const asked of questions) {
+        for (const other of questions) {
+          if (other !== asked && words(other.answer).replace(/ /g, '').length > 3) expect(words(asked.prompt)).not.toContain(words(other.answer));
+        }
+      }
+    }
+  });
+
   it('remembers seen questions and refreshes the time when one is seen again', async () => {
     const me = await guest();
     await recordSeenQuestions(env, [{ userId: me.id, questionIds: ['X-1', 'X-2'] }], 100);
@@ -110,6 +125,35 @@ describe('question picking (docs/GAME_SCORING_AND_LEVELLING.md)', () => {
       const seen = await env.DB.prepare('SELECT question_id FROM question_seen WHERE user_id = ?').bind(account.id).all<{ question_id: string }>();
       expect(seen.results.map((row) => row.question_id).sort()).toEqual(ids.slice(0, reached).sort());
     }
+  });
+
+  it('the daily job forgets seen questions older than 180 days and keeps the rest', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const now = 1_000 * day;
+    const me = await guest();
+    await recordSeenQuestions(env, [{ userId: me.id, questionIds: ['AGE-old', 'AGE-again'] }], now - 181 * day);
+    await recordSeenQuestions(env, [{ userId: me.id, questionIds: ['AGE-recent'] }], now - 179 * day);
+    await recordSeenQuestions(env, [{ userId: me.id, questionIds: ['AGE-again'] }], now - day); // seen again lately: kept
+    await worker.scheduled(createScheduledController({ scheduledTime: now, cron: '17 3 * * *' }), env);
+    const left = await env.DB.prepare('SELECT question_id FROM question_seen WHERE user_id = ? ORDER BY question_id').bind(me.id).all<{ question_id: string }>();
+    expect(left.results.map((row) => row.question_id)).toEqual(['AGE-again', 'AGE-recent']);
+    expect(SEEN_KEEP_DAYS).toBe(180);
+  });
+
+  it('a large backlog is forgotten in chunks', async () => {
+    const me = await guest();
+    const ids = Array.from({ length: 5_200 }, (_, n) => `BULK-${n}`);
+    for (let from = 0; from < ids.length; from += 1_000) await recordSeenQuestions(env, [{ userId: me.id, questionIds: ids.slice(from, from + 1_000) }], 3);
+    expect(await forgetOldSeenQuestions(env, 200 * 24 * 60 * 60 * 1000)).toBeGreaterThanOrEqual(5_200);
+    const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM question_seen WHERE user_id = ?').bind(me.id).first<{ n: number }>();
+    expect(left!.n).toBe(0);
+  });
+
+  it('question_seen is stored once: keyed by player and question, without a hidden row id', async () => {
+    const table = await env.DB.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'question_seen'").first<{ sql: string }>();
+    expect(table!.sql).toMatch(/WITHOUT ROWID/i);
+    const indexes = await env.DB.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = 'question_seen'").first<{ n: number }>();
+    expect(indexes!.n).toBe(0);
   });
 
   it('deleting an account deletes its seen-question history', async () => {

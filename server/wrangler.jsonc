@@ -8,6 +8,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-11-15",
   "observability": { "enabled": true },
+  // Daily at 03:17 UTC: forget seen questions older than 180 days (src/questions/picker.ts).
+  "triggers": { "crons": ["17 3 * * *"] },
   "vars": {
     "PRIVACY_DEVELOPER": "Ideaverse",
     "PRIVACY_CONTACT": "ideaverse@gmail.com",
@@ -26,6 +28,7 @@
   "env": {
     "staging": {
       "name": "brain-brawlers-api-staging",
+      "triggers": { "crons": ["17 3 * * *"] },
       "durable_objects": { "bindings": [{ "name": "MATCH_ROOM", "class_name": "MatchRoom" }, { "name": "PLAYER_HUB", "class_name": "PlayerHub" }, { "name": "MATCHMAKER", "class_name": "Matchmaker" }] },
       "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MatchRoom"] }, { "tag": "v2", "new_sqlite_classes": ["PlayerHub"] }, { "tag": "v3", "new_sqlite_classes": ["Matchmaker"] }],
       "vars": { "PRIVACY_DEVELOPER": "Ideaverse", "PRIVACY_CONTACT": "ideaverse@gmail.com", "ENVIRONMENT": "staging", "MIN_APP_VERSION": "1.0.0", "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com", "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers" },
@@ -35,6 +38,7 @@
     },
     "production": {
       "name": "brain-brawlers-api",
+      "triggers": { "crons": ["17 3 * * *"] },
       "vars": { "PRIVACY_DEVELOPER": "Ideaverse", "PRIVACY_CONTACT": "ideaverse@gmail.com", "ENVIRONMENT": "production", "MIN_APP_VERSION": "1.0.0", "GOOGLE_CLIENT_IDS": "829304311135-ja6jt6uucgb71sku0vfd0d3h8uqdg1r9.apps.googleusercontent.com,829304311135-d0pcnbvr80ccje6u22v7e6ejffvgd2lc.apps.googleusercontent.com,829304311135-lb3c81hhhoci95kk4uc6v177igrkrohc.apps.googleusercontent.com", "APPLE_AUDIENCES": "com.ideaverse.brainbrawlers" },
       // Created at launch (Phase 12): `wrangler d1 create brain-brawlers-production`.
       "d1_databases": [

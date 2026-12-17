@@ -1,2 +1,3 @@
 # Generation working files (plans and per-tier drafts) stay local; the finished banks are v2/*.jsonl.
 v2/*_work/
+__pycache__/

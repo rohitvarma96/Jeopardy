@@ -27,6 +27,11 @@ export type OptionView = {
 
 export type QuestionView = {
   key: string;
+  /**
+   * The bank question's id, for "Report question". Optional: a server from before it was added
+   * leaves it out.
+   */
+  questionId?: string;
   /** 1-based position in the shared question order. */
   number: number;
   categoryId: CategoryId;
@@ -184,6 +189,7 @@ export function selectBattleView(state: BattleState, nowMs: number, me: Side = '
     const number = own.index + 1;
     question = {
       key: turn.key,
+      questionId: turn.question.id,
       number,
       categoryId: turn.question.categoryId,
       difficulty: turn.question.difficulty,

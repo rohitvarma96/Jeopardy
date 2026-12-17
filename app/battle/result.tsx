@@ -2,6 +2,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { QuestionReport } from '../../src/components/battle/QuestionReport';
 import { ResultTableau } from '../../src/components/battle/ResultTableau';
 import { PagedItems } from '../../src/components/ui/PagedItems';
 import { SceneAction, SceneText, SigilButton } from '../../src/components/world/SceneControls';
@@ -10,10 +11,13 @@ import { WorldScene } from '../../src/components/world/WorldScene';
 import { leaveBattle, playAgain } from '../../src/features/battle/session';
 import { useBattleStore } from '../../src/features/battle/store';
 import { useOnlineMatchStore } from '../../src/features/online-match/store';
+import { askedInBattle, type AskedQuestion } from '../../src/features/questions/asked';
 import { routes } from '../../src/navigation/routes';
 import { ApiRequestError } from '../../src/services/api';
 import { createChallenge } from '../../src/services/challenges';
 import { practiceRecord, usePlayerStore } from '../../src/store/player-store';
+
+const NONE_ASKED: readonly AskedQuestion[] = [];
 
 /**
  * A finished match: the Practice duel just played (it earns nothing and is not saved), or, with a
@@ -37,6 +41,10 @@ export default function Result() {
   // A friendly match's Rematch challenges the same friend again (Phase 8); an open challenge searches
   // for a new rival (Phase 9); Practice starts a new duel.
   const rival = useOnlineMatchStore((state) => (record && state.snapshot?.matchId === record.matchId ? state.snapshot.rival : null));
+  // "Report a question": the questions of the match just played (not one opened from the archive).
+  const onlineAsked = useOnlineMatchStore((state) => (record && state.snapshot?.matchId === record.matchId ? state.asked : NONE_ASKED));
+  const asked = archive ? NONE_ASKED : practice ? askedInBattle(battle) : onlineAsked;
+  const [reporting, setReporting] = useState(false);
   const open = record?.mode === 'open';
   const searchAgain = () => {
     useOnlineMatchStore.getState().reset();
@@ -61,6 +69,7 @@ export default function Result() {
           ? router.push({ pathname: routes.rewards, params: { matchId: record.matchId } }) : leaveBattle()} />
       {rematch ? <SigilButton icon="deploy" label={open ? 'Find a new rival' : 'Rematch'} onPress={() => void rematch()} /> : null}
       <SigilButton icon="career" label="Inspect match record" onPress={() => setDetails(true)} />
+      {asked.length ? <SigilButton icon="info" label="Report a question" onPress={() => setReporting(true)} /> : null}
     </View> : undefined}>
     {!record ? <View style={styles.recovery}>
       <SceneText>{matchId ? 'The requested match was not found.' : 'No results yet. Finish a duel first.'}</SceneText>
@@ -82,6 +91,7 @@ export default function Result() {
       ]} keyExtractor={(item) => item.label} label="Match details" itemHeight={52}
         renderItem={(item) => <SceneText>{item.label}: {item.value}</SceneText>} />
     </WorldOverlay> : null}
+    {reporting ? <QuestionReport asked={asked} onClose={() => setReporting(false)} /> : null}
   </WorldScene>;
 }
 const styles = StyleSheet.create({

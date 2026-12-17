@@ -117,5 +117,10 @@ shows (`matches.starting_hp`, `matches.decided_by`), the level before and after 
 chest's `open_token`. `0005_question_bank.sql` recreates `questions` with bank levels 1-50 and adds
 `question_seen` (which questions each player has been shown, so online matches avoid repeats); fill
 it with `npm run questions:import:local` or `npm run questions:import:staging`
-(docs/GAME_SCORING_AND_LEVELLING.md). Times are epoch milliseconds. `reward_ledger` is unique per
+(docs/GAME_SCORING_AND_LEVELLING.md). `0006_question_tables.sql` stores `question_seen` without a
+hidden row id (about half the space) and indexes `question_reports` by player. A daily cron trigger
+(`wrangler.jsonc`, 03:17 UTC) forgets seen questions older than 180 days; players report questions
+with `POST /v1/questions/:id/report`. `0007_ratings.sql` adds the `preseason` season and
+`rating_history`: every Open challenge match updates both players' Glicko-2 rating in `ratings`
+(`src/rating/`). Times are epoch milliseconds. `reward_ledger` is unique per
 (user, match, kind), which makes reward grants idempotent.

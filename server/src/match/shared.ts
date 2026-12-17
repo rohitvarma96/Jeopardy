@@ -4,7 +4,7 @@
  */
 export { createBattle, nextEventAt, step } from '../../../src/game/battle/engine';
 export {
-  answerKey, buildMatchQuestions, levelDistance, matchSlots, MATCH_QUESTION_COUNT, QUESTION_RAMP, type QuestionSlot,
+  answerKey, buildMatchQuestions, levelDistance, MatchFacts, matchSlots, MATCH_QUESTION_COUNT, QUESTION_RAMP, type QuestionSlot,
 } from '../../../src/game/battle/questions';
 export { QUESTIONS } from '../../../src/data/questions';
 export type { Question } from '../../../src/game/types/question';

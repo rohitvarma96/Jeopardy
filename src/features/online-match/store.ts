@@ -5,6 +5,7 @@ import { eventId, type BattleView } from '../../game/battle';
 import type { BoosterId } from '../../game/types/booster';
 import type { CategoryId } from '../../game/types/match';
 import { matchTicket } from '../../services/live';
+import { noteAsked, type AskedQuestion } from '../questions/asked';
 import { usePlayerStore } from '../../store/player-store';
 import type { ClientMessage, SeatSnapshot, ServerMessage } from './protocol';
 import { openLiveSocket, type LiveSocket, type SocketStatus } from './socket';
@@ -23,6 +24,8 @@ type OnlineMatchState = {
   error: { code: string; message: string } | null;
   /** The finished match is saved and the player's history has been reloaded: the result can open. */
   historyReady: boolean;
+  /** The questions this player was asked, for "Report a question" on the result screen. */
+  asked: readonly AskedQuestion[];
 };
 
 type OnlineMatchActions = {
@@ -40,7 +43,7 @@ type OnlineMatchActions = {
 };
 
 const initial: OnlineMatchState = {
-  matchId: null, snapshot: null, receivedAt: 0, offset: 0, connection: 'idle', arrivals: {}, error: null, historyReady: false,
+  matchId: null, snapshot: null, receivedAt: 0, offset: 0, connection: 'idle', arrivals: {}, error: null, historyReady: false, asked: [],
 };
 
 let socket: LiveSocket<ClientMessage> | null = null;
@@ -78,6 +81,7 @@ export const useOnlineMatchStore = create<OnlineMatchState & OnlineMatchActions>
       offset: clockMeasured ? get().offset : message.serverNow - now,
       arrivals: fresh.length ? { ...arrivals, ...Object.fromEntries(fresh.map((event) => [eventId(event), now])) } : arrivals,
       error: moved ? null : error,
+      asked: noteAsked(get().asked, message.state.battle?.question),
     });
     if (message.state.result?.recorded && !historyReady) {
       void usePlayerStore.getState().refresh().finally(() => {

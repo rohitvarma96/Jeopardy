@@ -7,6 +7,7 @@ import {
   BATTLE_RULES,
   buildMatchQuestions,
   createBattle,
+  MatchFacts,
   matchQuestion,
   matchSlots,
   prepareQuestion,
@@ -112,6 +113,35 @@ describe('match question order', () => {
     expect(new Set(questions.map((question) => question.id)).size).toBe(15);
     expect(new Set(questions.map((question) => answerKey(question.options[question.correctIndex]))).size).toBe(15);
     expect(questions.every((question) => CATEGORIES.includes(question.categoryId))).toBe(true);
+  });
+
+  test('MatchFacts: a question clashes with one already in the match by id, by answer, or by naming its answer', () => {
+    const facts = new MatchFacts();
+    facts.add({ id: 'colosseum-city', prompt: 'Which city is home to the Colosseum?', answer: 'Rome' });
+    facts.add({ id: 'io', prompt: 'Which moon of Jupiter has the most volcanoes?', answer: 'Io' });
+    expect(facts.clash({ id: 'colosseum-city', prompt: 'Which city is home to the Colosseum?', answer: 'Rome' })).toBe(3);
+    expect(facts.clash({ id: 'italy', prompt: 'What is the capital of Italy?', answer: 'ROME' })).toBe(2);
+    // An earlier question names its answer, or it names an earlier answer: one would give the other away.
+    expect(facts.clash({ id: 'amphitheatre', prompt: 'Which amphitheatre in Rome held gladiator fights?', answer: 'Colosseum' })).toBe(1);
+    expect(facts.clash({ id: 'tiber', prompt: 'Which river flows through Rome?', answer: 'Tiber' })).toBe(1);
+    expect(facts.clash({ id: 'largest', prompt: 'Which is the largest planet?', answer: 'JUPITER' })).toBe(1);
+    // Whole words only, and answers of 3 letters or fewer are too short to tell.
+    expect(facts.clash({ id: 'romeo', prompt: 'Who wrote Romeo and Juliet?', answer: 'William Shakespeare' })).toBe(0);
+    expect(facts.clash({ id: 'io-opera', prompt: 'Which Io opera did Handel never finish?', answer: 'Semele' })).toBe(0);
+  });
+
+  test('over many matches, no question names the answer of another question in the same match', () => {
+    const words = (text: string) => ` ${text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+    for (let seed = 1; seed <= 60; seed++) {
+      const questions = buildMatchQuestions(seed, BANKED);
+      for (const asked of questions) {
+        for (const other of questions) {
+          const answer = words(other.answer);
+          if (other === asked || answer.replace(/ /g, '').length <= 3) continue;
+          expect(words(asked.prompt).includes(answer) ? `${asked.id} names ${other.id}'s answer` : null).toBeNull();
+        }
+      }
+    }
   });
 
   test('questions already seen are skipped while unseen ones fit', () => {

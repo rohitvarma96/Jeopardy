@@ -7,6 +7,15 @@ Usage (from the repo root; quote paths, globs are expanded by this script):
   python "docs/Question Bank/validate_bank.py" --plan [--partial] FILE ...   plan lines: level<TAB>subtopic<TAB>answer<TAB>fact
 
 Several files are checked together as one bank, so duplicates across files are found.
+
+The bank is also compared with every other category's bank (*.jsonl) in the same folder: the same
+fact in two categories is an error (cross_check.py's rules). Facts asked the other way round in
+another category ("Which amphitheatre is in Rome?" / "Where is the Colosseum?") are only counted
+(listed with --reversed): matches never put such a pair together, so they need no rewrite. For work
+files outside v2/, name the folder of finished banks:
+  python "docs/Question Bank/validate_bank.py" --partial --against "docs/Question Bank/v2" FILE ...
+  --no-cross skips the comparison.
+
 Exit code 0 = no errors (warnings may remain), 1 = errors.
 """
 import argparse
@@ -16,6 +25,8 @@ import json
 import os
 import re
 import sys
+
+import cross_check  # beside this script
 
 TIERS = ['Novice', 'Beginner', 'Apprentice', 'Intermediate', 'Skilled',
          'Advanced', 'Expert', 'Master', 'Grandmaster', 'Legend']
@@ -303,6 +314,43 @@ def check_bank(paths, partial, rep):
     ]
 
 
+# ------------------------------------------------------------------------------------ other categories
+def check_other_banks(paths, against, rep, list_reversed=False):
+    """The same fact in another category's bank. Pairs checked by hand (cross_check.NOT_DUPLICATES) pass."""
+    mine = {os.path.realpath(p) for p in paths}
+    folders = against or sorted({os.path.dirname(os.path.abspath(p)) for p in paths})
+    others = sorted({p for f in folders for p in cross_check.banks(f) if os.path.realpath(p) not in mine})
+    own = cross_check.load_files(paths)
+    theirs = cross_check.load_files(others)
+    own_ids = {r['id'] for r in own}
+    for _, a, b in cross_check.pairs(own + theirs, cross_check.DEFAULT_MIN, only=own_ids):
+        x, y = (a, b) if a['id'] in own_ids else (b, a)
+        if y['id'] in own_ids:
+            continue  # two of this bank's own files: the checks above cover it
+        rep.errors.append(f'same fact in {y["cat"]}: {x["id"]} / {y["id"]} -> "{x["a"]}" | {x["q"][:60]} | {y["q"][:60]}')
+
+    # asked the other way round: each question's answer appears in the other's question
+    by_answer = collections.defaultdict(list)
+    for r in theirs:
+        by_answer[norm(r['a'])].append(r)
+    reported = set()
+    for r in own:
+        words = norm(r['q']).split()
+        grams = {' '.join(words[i:i + n]) for n in range(1, 9) for i in range(len(words) - n + 1)}
+        for g in grams:
+            for o in by_answer.get(g, ()):
+                pair = frozenset((r['id'], o['id']))
+                if o['cat'] == r['cat'] or pair in reported or pair in cross_check.NOT_DUPLICATES:
+                    continue
+                if len(norm(r['a'])) > 3 and has_phrase(norm(o['q']), norm(r['a'])):
+                    reported.add(pair)
+                    if list_reversed:
+                        print(f'reversed in {o["cat"]}: {r["id"]} / {o["id"]} | {r["q"][:60]} -> {r["a"]} | {o["q"][:60]} -> {o["a"]}')
+    rep.info.append(f'other banks compared: {len(others)} files, {len(theirs)} questions'
+                    + ('' if others else ' (none found: use --against FOLDER)'))
+    rep.info.append(f'facts asked the other way round in another category: {len(reported)} (kept apart in a match; --reversed lists them)')
+
+
 # ----------------------------------------------------------------------------------------------- plan
 def check_plan(paths, partial, rep):
     items = []
@@ -364,11 +412,17 @@ def main():
     ap.add_argument('files', nargs='+')
     ap.add_argument('--partial', action='store_true', help='only check the levels present')
     ap.add_argument('--plan', action='store_true', help='check plan TSV files instead of question JSONL')
+    ap.add_argument('--against', action='append', metavar='FOLDER',
+                    help='folder of other categories\' banks to compare with (default: the files\' own folder)')
+    ap.add_argument('--no-cross', action='store_true', help='skip the comparison with other categories')
+    ap.add_argument('--reversed', action='store_true', help='list facts asked the other way round in another category')
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     rep = Report()
     paths = expand(a.files)
     (check_plan if a.plan else check_bank)(paths, a.partial, rep)
+    if not a.plan and not a.no_cross:
+        check_other_banks(paths, a.against, rep, a.reversed)
     rep.show()
     print('RESULT:', 'FAIL' if rep.errors else 'PASS')
     sys.exit(1 if rep.errors else 0)

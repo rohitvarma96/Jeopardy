@@ -48,6 +48,41 @@ export function answerKey(answer: string): string {
   return key || answer.toLowerCase();
 }
 
+/** A text as plain words (accents dropped, lower case), padded with spaces for whole-word search. */
+const plainWords = (text: string) =>
+  ` ${text.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+
+/**
+ * The facts a match already asks, so every question adds a new one: no question twice, no answer
+ * twice, and no two questions where one names the other's answer ("Which city is home to the
+ * Colosseum?" with "Which amphitheatre in Rome...?"), since one would give the other away.
+ */
+export class MatchFacts {
+  private readonly ids = new Set<string>();
+  private readonly answers = new Set<string>();
+  private readonly answerWords: string[] = [];
+  private readonly prompts: string[] = [];
+
+  add(question: Pick<Question, 'id' | 'prompt' | 'answer'>) {
+    this.ids.add(question.id);
+    this.answers.add(answerKey(question.answer));
+    const answer = plainWords(question.answer);
+    if (answer.replace(/ /g, '').length > 3) this.answerWords.push(answer); // "Io", "Two": too short to tell
+    this.prompts.push(plainWords(question.prompt));
+  }
+
+  /** 0: a new fact. 1: it and a question already in the match name each other's answer. 2: same answer. 3: same question. */
+  clash(question: Pick<Question, 'id' | 'prompt' | 'answer'>): number {
+    if (this.ids.has(question.id)) return 3;
+    if (this.answers.has(answerKey(question.answer))) return 2;
+    const answer = plainWords(question.answer);
+    const prompt = plainWords(question.prompt);
+    const named = (answer.replace(/ /g, '').length > 3 && this.prompts.some((earlier) => earlier.includes(answer)))
+      || this.answerWords.some((earlier) => prompt.includes(earlier));
+    return named ? 1 : 0;
+  }
+}
+
 /** How far a level sits outside a slot's band (0 inside it). */
 export const levelDistance = (level: number, slot: Pick<QuestionSlot, 'minLevel' | 'maxLevel'>) =>
   level < slot.minLevel ? slot.minLevel - level : level > slot.maxLevel ? level - slot.maxLevel : 0;
@@ -55,15 +90,18 @@ export const levelDistance = (level: number, slot: Pick<QuestionSlot, 'minLevel'
 export type BuildQuestionsOptions = {
   count?: number;
   ramp?: QuestionRamp;
-  /** Question ids to avoid (already seen). Used only when something unseen fits. */
-  seen?: ReadonlySet<string>;
+  /**
+   * Question ids to avoid (already seen), used only when something unseen fits. With the time each
+   * was seen (a map), a repeat is the one seen longest ago, as online.
+   */
+  seen?: ReadonlySet<string> | ReadonlyMap<string, number>;
 };
 
 /**
  * The match's questions in order, one per slot, from a local bank (practice, or the server's
- * fallback). For each slot, in order of preference: not already in this match; an answer not
- * already in this match; not seen; inside the slot's level band, else the nearest level; then a
- * seeded tiebreak.
+ * fallback). For each slot, in order of preference: a new fact for this match (MatchFacts); not
+ * seen; inside the slot's level band, else the nearest level; seen longest ago; then a seeded
+ * tiebreak. The same order as the server's picker (server/src/questions/picker.ts).
  */
 export function buildMatchQuestions(
   seed: number,
@@ -80,14 +118,14 @@ export function buildMatchQuestions(
     if (!byCategory.has(categoryId)) throw new Error(`No questions available for ${categoryId}.`);
   }
   const seen = options.seen ?? new Set<string>();
-  const usedIds = new Set<string>();
-  const usedAnswers = new Set<string>();
+  const seenAt = (id: string) => (seen instanceof Map ? seen.get(id) ?? 0 : 0);
+  const facts = new MatchFacts();
   return slots.map((slot) => {
     const rank = (question: Question) => [
-      usedIds.has(question.id) ? 1 : 0,
-      usedAnswers.has(answerKey(question.answer)) ? 1 : 0,
+      facts.clash(question),
       seen.has(question.id) ? 1 : 0,
       levelDistance(question.level, slot),
+      seenAt(question.id),
       hashSeed(seed, 'pick', slot.index, question.id),
     ];
     let best: Question | null = null;
@@ -99,8 +137,7 @@ export function buildMatchQuestions(
         bestRank = candidate;
       }
     }
-    usedIds.add(best!.id);
-    usedAnswers.add(answerKey(best!.answer));
+    facts.add(best!);
     return best!;
   });
 }

@@ -34,6 +34,7 @@ export async function deleteAccount(env: Env, userId: string, now = Date.now()) 
     db.prepare('DELETE FROM capsules WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM reward_ledger WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM ratings WHERE user_id = ?').bind(userId),
+    db.prepare('DELETE FROM rating_history WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM blocks WHERE user_id = ? OR blocked_user_id = ?').bind(userId, userId),
     db.prepare('DELETE FROM question_seen WHERE user_id = ?').bind(userId),
     db.prepare('UPDATE question_reports SET user_id = NULL WHERE user_id = ?').bind(userId),

@@ -137,6 +137,23 @@ rival plays. **It does not change which questions you get** (section 5).
   0.5 s) and in 5–15 s when guessing, so it sometimes times out.
 - It uses 50:50 on questions from level 21 (Skilled) up that it does not know.
 
+### Skill rating
+
+**Code:** `server/src/rating/glicko2.ts`, `server/src/rating/ratings.ts`; tables `ratings` and
+`rating_history` (`server/migrations/0007_ratings.sql`).
+
+- Every Open challenge match changes each player's **Glicko-2 rating**: a rating (start 1500),
+  how sure the system is of it (RD, start 350) and how erratic the player is (volatility, start
+  0.06; τ = 0.5). Each match is its own rating period.
+- A win scores 1, a draw 0.5, a loss 0; **a forfeit is a loss**.
+- Against a person, each player is rated against the other's rating from before the match.
+  Against a **bot**, the player is rated as if against an equal (their own rating): a win gains as
+  much as a loss costs.
+- **Friend matches and Practice never change it.**
+- Not shown in the app yet, and **pairing still goes by level** (above). The rating is collected
+  now so Ranked (tiers, seasons, leaderboard) can start from real numbers. Until Ranked brings
+  seasons, every rating belongs to a "Pre-season".
+
 ---
 
 ## 5. Questions
@@ -213,15 +230,19 @@ results will show the real numbers, and the ramp's end is a single setting
 - **Categories along the ramp:** the match runs in three rounds (questions 1–5, 6–10, 11–15). Each
   round asks one question from every category, in a shuffled order, so each category gets an easy,
   a middle and a hard question.
-- **No fact twice in one match:** no question and no answer appears twice in the same match (this
-  also catches the same fact filed in two categories; see `docs/Question Bank/OVERLAP_CHECKLIST.md`).
+- **No fact twice in one match** (`MatchFacts` in `src/game/battle/questions.ts`): no question
+  and no answer appears twice in the same match (this also catches the same fact filed in two
+  categories; see `docs/Question Bank/OVERLAP_CHECKLIST.md`). Nor do two questions where one names
+  the other's answer, such as "Which city is home to the Colosseum?" and "Which amphitheatre in Rome
+  held gladiator fights?", since one would give the other away. Answers of 3 letters or fewer are
+  too short to tell and are not checked.
 - **Space and Technology** have fewer levels than the ramp needs, so they use the nearest level
   they have.
 
 ### No repeats (online)
 
 **Code:** `server/src/questions/picker.ts`, table `question_seen`
-(`server/migrations/0005_question_bank.sql`).
+(`server/migrations/0005_question_bank.sql`, made compact in `0006_question_tables.sql`).
 
 - When a match's draft ends, during the VS screen, the server picks the 15 questions. For each
   question it takes, in this order:
@@ -240,6 +261,25 @@ results will show the real numbers, and the ramp's end is a single setting
 - If the database cannot be reached, the match uses the questions built into the app instead,
   by the same rules, so a match never stalls.
 - Deleting an account deletes its question history.
+- **History is kept for 180 days** (`SEEN_KEEP_DAYS`). A daily job (03:17 UTC, the Worker's cron
+  trigger) forgets older entries, so such a question counts as unseen again. This keeps the table
+  to recent play: one row per question a player saw, at about 75 bytes each, so a player who has
+  seen every question (about 760 matches) uses under 1 MB.
+
+### Reporting a question
+
+**Code:** `server/src/questions/reports.ts`, table `question_reports`; in the app
+`src/components/battle/QuestionReport.tsx`.
+
+- After a match, **Report a question** on the result screen lists the questions that match asked
+  (online: the ones the player reached; Practice: the same). The player picks one, chooses what is
+  wrong (the answer is wrong, more than one answer is right, out of date, unclear or a typo,
+  something else) and can add a note of up to 280 characters.
+- One report per player per question: sending again replaces it. At most **30 new reports per
+  player per day**.
+- Reports are read and fixed by hand; nothing changes automatically. A fix goes into the bank file
+  and the next import.
+- Deleting an account keeps its reports, without the player's id.
 
 ### Offline practice
 
@@ -248,7 +288,10 @@ results will show the real numbers, and the ramp's end is a single setting
 - Practice uses **640 questions built into the app**: 2 per level for levels 1–40, in each of the
   8 banked categories, plus the Space and Technology samples. The same ramp applies.
 - These 640 are **never used online**, so the app itself holds no answers to online questions.
-- Practice keeps no question history, so practice questions can repeat.
+- **Practice remembers what it asked**, on the phone only (`src/features/battle/practice-seen.ts`):
+  the questions reached in each finished Practice match. The next Practice match skips them while
+  unseen ones fit, then repeats the ones seen longest ago, the same order as online. It keeps the
+  latest 800, more than the whole pack.
 
 ### Getting the banks into the app and server
 
@@ -283,6 +326,9 @@ needs an app update.
 | Bot arrives after | 15–25 s | `src/features/online-match/protocol.ts` (`BOT_AFTER_MS`) |
 | Bot knowledge | tier share + 3% per level above 3, up to level 10 | `src/game/battle/opponent.ts` |
 | Practice questions | 2 per level, levels 1–40 | `scripts/question-bank.mjs` (`PRACTICE_PER_LEVEL`) |
+| Online question history kept | 180 days | `server/src/questions/picker.ts` (`SEEN_KEEP_DAYS`) |
+| Question reports per player | 30 a day | `server/src/questions/reports.ts` (`REPORTS_PER_DAY`) |
+| Skill rating start | 1500, RD 350, volatility 0.06, τ 0.5 | `server/src/rating/glicko2.ts` |
 
 **Balance check:** `npm run simulate` plays 10,000 bot-against-bot matches through the real engine.
 With the ramp (17 December 2026): 97.2% end in a knockout (target: at least 75%), 0% draws (target:
@@ -300,6 +346,9 @@ under 1%), and about 36% of matches between average bots reach overdrive (questi
 | 16 Dec 2026 | 10 categories: Literature and Art & Architecture added; Space and Technology kept on samples | Every banked category is playable; adding all ten now means a new bank later needs no app update | Replacing Space and Technology |
 | 16 Dec 2026 | A fact in two categories is fixed by rewriting one copy | Keeps every question unique for the no-repeat rule | Linking the copies on import |
 | 17 Dec 2026 | Bot knowledge from the bank's tier shares; level bonus stops at level 10 | Uncapped, a level-15 bot knew nearly everything | The old easy/medium/hard table with 5% per level |
+| 17 Dec 2026 | Online question history: stored compactly, forgotten after 180 days | The table grows with every match; this keeps it to recent play and well inside the database's 10 GB limit. A repeat after six months is fine | Keeping history forever; a per-player bitmap (smaller still, but a bigger change: kept in reserve) |
+| 17 Dec 2026 | Glicko-2 rating recorded for Open challenge, pairing left by level | Ranked needs real ratings to start from; pairing by level was decided on 16 December and stays until Ranked | Pairing by rating now (the plan's original search window) |
+| 17 Dec 2026 | Facts asked the other way round in two categories are kept apart in a match, not rewritten | Across matches they are normal trivia; only inside one match does one give the other away. The rule also catches pairs the scan misses | Rewriting about 137 more questions |
 
 ---
 

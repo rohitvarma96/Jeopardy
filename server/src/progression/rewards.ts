@@ -1,4 +1,5 @@
 import type { Env } from '../env';
+import { rateMatch } from '../rating/ratings';
 import { ensureProfile, type ProfileRow } from './profile';
 import {
   grantMatch, xpForLevel, type BattleOutcome, type Payout, type BoosterId, type FighterId, type MatchSummary, type PlayerProfile,
@@ -116,4 +117,6 @@ export async function recordMatch(env: Env, match: FinishedMatch, now = Date.now
     // Friendly matches between players pay XP only (no coins or chests to farm with a second account).
     if (userId && !match.seats[side].isBot) await grantRewards(env, userId, summaryFor(match, side), now, match.mode === 'friendly' ? 'xp-only' : 'full');
   }
+  // Open challenge moves each player's skill rating (Phase 9); friend matches do not.
+  await rateMatch(env, match, now);
 }

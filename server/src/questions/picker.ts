@@ -1,15 +1,20 @@
 import type { Env } from '../env';
 import {
-  answerKey, buildMatchQuestions, levelDistance, matchSlots, QUESTIONS, type CategoryId, type Question, type QuestionSlot,
+  buildMatchQuestions, levelDistance, MatchFacts, matchSlots, QUESTIONS, type CategoryId, type Question, type QuestionSlot,
 } from '../match/shared';
 
 type Row = { id: string; category_id: string; level: number; prompt: string; answer: string; incorrect: string };
 
-/** Unseen candidates fetched per slot; spares cover a clash with a question or answer already in the match. */
-const BAND_CANDIDATES = 6;
+/** Unseen candidates fetched per slot; spares cover a clash with a fact already in the match (MatchFacts). */
+const BAND_CANDIDATES = 8;
 const WIDE_CANDIDATES = 40;
 /** D1 binds at most 100 values per statement: 3 per seen row. */
 const SEEN_ROWS_PER_INSERT = 33;
+/** Seen questions are forgotten after this long, so the table holds recent play only (docs/GAME_SCORING_AND_LEVELLING.md, 5.4). */
+export const SEEN_KEEP_DAYS = 180;
+/** Rows per delete, and deletes per daily run: a large backlog clears over several days. */
+const FORGET_ROWS_PER_DELETE = 5_000;
+const FORGET_MAX_DELETES = 20;
 
 function toQuestion(row: Row): Question | null {
   try {
@@ -31,7 +36,8 @@ function toQuestion(row: Row): Question | null {
  *   2. else an unseen one at the nearest level; else (the category is used up) a seen one at the
  *      nearest level, the longest-ago seen first, so a repeat still fits the ramp;
  *   3. else (empty or unreachable database) the app's built-in questions, by the same rules.
- * No question, and no answer, appears twice in one match. Only humans' history counts: a bot has none.
+ * Every question is a new fact for the match (MatchFacts): no question or answer twice, and none
+ * naming another's answer. Only humans' history counts: a bot has none.
  */
 export async function pickMatchQuestions(
   env: Env, seed: number, categoryIds: readonly CategoryId[], userIds: readonly string[],
@@ -39,13 +45,11 @@ export async function pickMatchQuestions(
   const slots = matchSlots(seed, categoryIds);
   const [first, second] = [userIds[0] ?? '', userIds[1] ?? userIds[0] ?? ''];
   const picked: (Question | null)[] = slots.map(() => null);
-  const usedIds = new Set<string>();
-  const usedAnswers = new Set<string>();
+  const facts = new MatchFacts();
   const take = (slot: QuestionSlot, candidates: readonly (Question | null)[]) => {
     for (const question of candidates) {
-      if (!question || question.categoryId !== slot.categoryId || usedIds.has(question.id) || usedAnswers.has(answerKey(question.answer))) continue;
-      usedIds.add(question.id);
-      usedAnswers.add(answerKey(question.answer));
+      if (!question || question.categoryId !== slot.categoryId || facts.clash(question) > 0) continue;
+      facts.add(question);
       picked[slot.index] = question;
       return;
     }
@@ -110,4 +114,22 @@ export async function recordSeenQuestions(env: Env, seen: readonly { userId: str
   } catch (error) {
     console.error('Could not record seen questions', error);
   }
+}
+
+/**
+ * Forgets seen questions older than SEEN_KEEP_DAYS (run daily by the Worker's cron trigger). Such a
+ * question counts as unseen again, which suits the picker: after six months a repeat is fine. Each
+ * player's history is then bounded by recent play, not by everything they ever played.
+ */
+export async function forgetOldSeenQuestions(env: Env, now: number): Promise<number> {
+  const before = now - SEEN_KEEP_DAYS * 24 * 60 * 60 * 1000;
+  const forget = env.DB.prepare(`DELETE FROM question_seen WHERE (user_id, question_id) IN
+    (SELECT user_id, question_id FROM question_seen WHERE seen_at < ? LIMIT ${FORGET_ROWS_PER_DELETE})`);
+  let forgotten = 0;
+  for (let run = 0; run < FORGET_MAX_DELETES; run++) {
+    const { meta } = await forget.bind(before).run();
+    forgotten += meta.changes;
+    if (meta.changes < FORGET_ROWS_PER_DELETE) break;
+  }
+  return forgotten;
 }

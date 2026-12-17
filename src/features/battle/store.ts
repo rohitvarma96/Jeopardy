@@ -4,6 +4,7 @@ import { usePlayerStore } from '../../store/player-store';
 import { createBattle, eventId, step, type BattleAction, type BattleError, type BattleSetup, type BattleState } from '../../game/battle';
 import type { BoosterId } from '../../game/types/booster';
 import type { MatchSetup } from '../../game/types/match';
+import { loadPracticeSeen, practiceSeen, rememberPracticeQuestions } from './practice-seen';
 
 type BattleStoreState = {
   battle: BattleState | null;
@@ -43,6 +44,9 @@ export function toBattleSetup(setup: MatchSetup): BattleSetup {
 
 const initialState: BattleStoreState = { battle: null, nowMs: 0, arrivals: {}, error: null };
 
+// Ready before the first Practice match starts (it only reads the phone's storage).
+void loadPracticeSeen();
+
 /**
  * Live Practice battle session on own-pace rules. Transient: never persisted, so an app restart
  * abandons the match. There is no reveal or advance step: each side's events publish as they happen.
@@ -62,13 +66,14 @@ export const useBattleStore = create<BattleStoreState & BattleStoreActions>()((s
       ? { ...arrivals, ...Object.fromEntries(next.log.slice(battle.log.length).map((event) => [eventId(event), Date.now()])) }
       : arrivals;
     set({ battle: next, nowMs: atMs, error: nextError, arrivals: published });
+    if (next.outcome && !battle.outcome) void rememberPracticeQuestions(next, Date.now());
   };
 
   return {
     ...initialState,
     start: (setup) => {
       const atMs = Date.now();
-      set({ ...initialState, battle: createBattle(toBattleSetup(setup), atMs), nowMs: atMs });
+      set({ ...initialState, battle: createBattle(toBattleSetup(setup), atMs, { seen: practiceSeen() }), nowMs: atMs });
     },
     answer: (optionIndex) => dispatch((atMs, battle) => ({
       type: 'answer', side: 'player', questionKey: battle.cursors.player.turn.key, optionIndex, atMs,

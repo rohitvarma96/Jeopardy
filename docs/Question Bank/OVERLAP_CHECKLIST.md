@@ -38,9 +38,9 @@ For each pair, one copy stays and the other is replaced by a new question. That 
 ## Steps
 
 - [ ] Replace the 206 questions listed below
-- [ ] Rebuild each changed category's `.jsonl` and run `python validate_bank.py v2/<file>.jsonl`: PASS, 0 warnings
-- [ ] Run `python cross_check.py v2`: only the 3 pairs under "Checked, not duplicates" may remain
-- [ ] Add the cross-category check to `validate_bank.py`, so every future bank is tested against the others
+- [ ] Rebuild each changed category's `.jsonl` and run `python validate_bank.py v2/<file>.jsonl`: PASS, 0 warnings (it now compares the file with every other bank, so it fails until that file's replacements are all in)
+- [ ] Run `python cross_check.py v2`: 0 pairs (the 3 under "Checked, not duplicates" are on its allowlist, `NOT_DUPLICATES`)
+- [x] Add the cross-category check to `validate_bank.py`, so every future bank is tested against the others (17 December 2026)
 - [ ] Space and Technology banks (still to come): run `cross_check.py` before calling them done. The Science bank already holds 150 space and astronomy questions and 79 on everyday science and technology, so overlap there would be much larger than anything listed here
 
 ## Questions to replace

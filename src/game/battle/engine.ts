@@ -8,7 +8,7 @@ import { applyBooster, boosterActivationError, unusedBoosters } from './boosters
 import { applyComboResult } from './combo';
 import { calculateAttack } from './damage';
 import { planOpponentTurn } from './opponent';
-import { buildMatchQuestions, matchQuestion } from './questions';
+import { buildMatchQuestions, matchQuestion, type BuildQuestionsOptions } from './questions';
 import { BATTLE_RULES, baseDamageFor, type BattleRules } from './rules';
 import {
   otherSide,
@@ -37,6 +37,8 @@ export type CreateBattleOptions = {
   bank?: readonly Question[];
   /** The match's questions, already picked and in order (online: the server picks from its database). */
   questions?: readonly Question[];
+  /** Questions the player saw before, to avoid when picking from `bank` (Practice remembers these). */
+  seen?: BuildQuestionsOptions['seen'];
 };
 
 const error = (code: BattleErrorCode, message: string): BattleError => ({ code, message });
@@ -149,7 +151,7 @@ export function createBattle(setup: BattleSetup, atMs: number, options: CreateBa
     rules,
     setup,
     control: options.control ?? 'ai',
-    questions: options.questions ?? buildMatchQuestions(setup.seed, setup.categoryIds, options.bank, { count: rules.questionCount }),
+    questions: options.questions ?? buildMatchQuestions(setup.seed, setup.categoryIds, options.bank, { count: rules.questionCount, seen: options.seen }),
     startedAtMs: atMs,
     nowMs: atMs,
     phase: 'live',

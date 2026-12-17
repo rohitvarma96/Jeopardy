@@ -7,13 +7,15 @@ import { challengeRoutes, hubSocketRoutes } from './challenges/routes';
 import { requireAuth } from './auth/middleware';
 import { configList } from './auth/providers';
 import { authRoutes } from './auth/routes';
-import type { AppEnv } from './env';
+import type { AppEnv, Env } from './env';
 import { ApiError } from './http';
 import { matchRoutes, socketRoutes } from './match/routes';
 import { queueRoutes } from './matchmaking/routes';
 import { accountDeletionPage, privacyPolicy } from './privacy';
 import { PROTOCOL_VERSION } from './protocol';
 import { progressionRoutes } from './progression/routes';
+import { forgetOldSeenQuestions, SEEN_KEEP_DAYS } from './questions/picker';
+import { reportRoutes } from './questions/reports';
 
 
 const app = new Hono<AppEnv>();
@@ -50,6 +52,9 @@ app.route('/ws', hubSocketRoutes);
 
 // Open challenge: the matchmaking queue, with a bot rival when nobody suits (Phase 9).
 app.route('/v1', queueRoutes);
+
+// "Report question" (Phase 11).
+app.route('/v1', reportRoutes);
 app.get('/c/:code', (c) => {
   const page = inviteLinkPage(c.req.param('code'));
   return page ? c.html(page) : c.html('<!doctype html><title>Brain Brawlers</title><p>That invite link is not valid.</p>', 404);
@@ -66,7 +71,14 @@ app.onError((error, c) => {
   return c.json({ error: { code: 'internal', message: 'Something went wrong.' } }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  /** Daily (wrangler.jsonc "triggers"): forget questions players saw more than SEEN_KEEP_DAYS ago. */
+  async scheduled(controller, env) {
+    const forgotten = await forgetOldSeenQuestions(env, controller.scheduledTime);
+    console.log(`Forgot ${forgotten} seen questions older than ${SEEN_KEEP_DAYS} days`);
+  },
+} satisfies ExportedHandler<Env>;
 export { MatchRoom } from './match/room';
 export { PlayerHub } from './hub/hub';
 export { Matchmaker } from './matchmaking/matchmaker';
