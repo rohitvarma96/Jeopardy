@@ -81,6 +81,37 @@ test('major presentation fixtures schedule motion and retain readable static red
   expect(repeat).toHaveBeenCalled();
 });
 
+function renderPracticeBattle(initial: ReturnType<typeof manualBattle>) {
+  useBattleStore.setState({ battle: initial, nowMs: 0, arrivals: {} });
+  return render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } }}>
+      <BattleScreen />
+    </SafeAreaProvider>,
+  );
+}
+
+test.each([
+  { move: 'punch', answerAt: 7000 },
+  { move: 'kick', answerAt: 1000 },
+])('answering in battle activates the $move rig only for the attacker', async ({ move, answerAt }) => {
+  jest.useFakeTimers();
+  jest.setSystemTime(0);
+  AppState.currentState = 'active';
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
+  const art = jest.spyOn(HumanArt, 'HumanCombatArt');
+  const initial = manualBattle();
+  const app = await renderPracticeBattle(initial);
+  await act(() => jest.advanceTimersByTime(answerAt));
+  art.mockClear();
+  await fireEvent.press(screen.getByTestId(`answer-${correctOption(initial, 'player')}`));
+  const { battle, arrivals } = useBattleStore.getState();
+  const [cue] = combatCues(selectBattleView(battle!, Date.now()), arrivals);
+  expect(cue.move).toBe(move);
+  const attackers = art.mock.calls.flatMap(([props]) => props.mode !== 'lobby' && props.strike ? [props.fighterId] : []);
+  expect(new Set(attackers)).toEqual(new Set([initial.fighters.player.fighterId]));
+  await app.unmount();
+});
+
 test('own-pace play: answers lock, strikes land after their wind-up, the next question opens on time', async () => {
   jest.useFakeTimers();
   jest.setSystemTime(0);
@@ -89,12 +120,7 @@ test('own-pace play: answers lock, strikes land after their wind-up, the next qu
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false);
   const repeat = jest.spyOn(Reanimated, 'withRepeat');
   const initial = manualBattle();
-  useBattleStore.setState({ battle: initial, nowMs: 0, arrivals: {} });
-  const app = await render(
-    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 47, bottom: 34, left: 0, right: 0 } }}>
-      <BattleScreen />
-    </SafeAreaProvider>,
-  );
+  const app = await renderPracticeBattle(initial);
   expect(repeat).toHaveBeenCalled();
   const frame = screen.getByTestId('battle-arena-region').props.style;
 
