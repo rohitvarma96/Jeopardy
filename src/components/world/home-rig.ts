@@ -3,6 +3,7 @@ import frost from '../../../assets/images/fighters/home/frost/atlas.json';
 import sylva from '../../../assets/images/fighters/home/sylva/atlas.json';
 import titan from '../../../assets/images/fighters/home/titan/atlas.json';
 import type { FighterId } from '../../game/types/fighter';
+import { RELAXED, relax, rigExpression, type Expression } from './arena-expression';
 import { SHOWCASE_IDLE_MS } from './showcase';
 
 /**
@@ -29,14 +30,14 @@ export const HOME_RIG_ART = { sylva, titan, ember, frost } as unknown as Record<
 export type Face = 'neutral' | 'blink' | 'narrow';
 export type HomeRigClip = 'idle' | 'arrival' | 'acknowledge' | 'focus' | 'signature' | 'recover' | 'ready';
 export type HomeRigPose = {
-  face: Face; headTurn: number; arm: number; armLift: number;
+  face: Face; expression: Expression; headTurn: number; arm: number; armLift: number;
   propX: number; propY: number; propScale: number; propSpin: number; cloth: number; glow: number; burst: number;
   /** Whole body about the feet: shear lean (head moves right when positive), hop (px, up is negative), squash. */
   lean: number; lift: number; squash: number;
   /** Milliseconds into the attack while it plays (its effects are drawn from this clock); -1 otherwise. */
   attack: number;
 };
-type Track = Exclude<keyof HomeRigPose, 'face' | 'attack'>;
+type Track = Exclude<keyof HomeRigPose, 'face' | 'expression' | 'attack'>;
 type Keys = readonly (readonly [number, number])[];
 type ClipKeys = { ms: number; face?: readonly (readonly [number, Face])[] } & Partial<Record<Track, Keys>>;
 type Burst = { kind: 'ring' | 'ground' | 'spark'; x: number; y: number; from: number; to: number; squash: number; attach: 'prop' | 'stage' };
@@ -66,7 +67,7 @@ function standard({ lean, sway, bob, glow, blinkAt, cloth = 0, readyArm, readyLi
     idle: {
       ms: end,
       face: [[0, 'neutral'], [blinkAt, 'blink'], [blinkAt + 90, 'neutral']],
-      headTurn: [[0, 0], [mid, .012 * lean], [end, 0]],
+      headTurn: [[0, 0], [mid - 200, -.009 * lean], [mid + 560, .016 * lean], [end, 0]],
       arm: [[0, 0], [mid, -sway], [end, 0]],
       propY: [[0, 0], [mid, -bob], [end, 0]],
       propScale: [[0, 1], [mid, 1 + pulse], [end, 1]],
@@ -114,7 +115,7 @@ function standard({ lean, sway, bob, glow, blinkAt, cloth = 0, readyArm, readyLi
 }
 
 const rest = (glow: number): HomeRigPose => ({
-  face: 'neutral', headTurn: 0, arm: 0, armLift: 0, propX: 0, propY: 0, propScale: 1, propSpin: 0, cloth: 0, glow, burst: 0,
+  face: 'neutral', expression: RELAXED, headTurn: 0, arm: 0, armLift: 0, propX: 0, propY: 0, propScale: 1, propSpin: 0, cloth: 0, glow, burst: 0,
   lean: 0, lift: 0, squash: 0, attack: -1,
 });
 
@@ -270,7 +271,8 @@ function sample(keys: ClipKeys, time: number, base: HomeRigPose, attack = false)
   };
   const spin = v('propSpin');
   return {
-    face, headTurn: v('headTurn'), arm: v('arm'), armLift: v('armLift'), propX: v('propX'), propY: v('propY'),
+    face, expression: keys.face ? rigExpression(t, keys.face) : RELAXED,
+    headTurn: v('headTurn'), arm: v('arm'), armLift: v('armLift'), propX: v('propX'), propY: v('propY'),
     // A whole turn is the same drawing: wrap so every clip ends on the exact rest numbers.
     propScale: v('propScale'), propSpin: spin - Math.round(spin / TAU) * TAU,
     cloth: v('cloth'), glow: v('glow'), burst: v('burst'), lean: v('lean'), lift: v('lift'), squash: v('squash'),
@@ -291,7 +293,8 @@ export function homeRigPose(fighter: HomeRigFighter, clip: HomeRigClip, time: nu
     const mix = (a: number, b: number) => a + (b - a) * e;
     const r = spec.rest;
     return {
-      face: p < .5 ? start.face : r.face, headTurn: mix(start.headTurn, r.headTurn), arm: mix(start.arm, r.arm),
+      face: p < .5 ? start.face : r.face, expression: relax(start.expression, e),
+      headTurn: mix(start.headTurn, r.headTurn), arm: mix(start.arm, r.arm),
       armLift: mix(start.armLift, r.armLift), propX: mix(start.propX, r.propX), propY: mix(start.propY, r.propY),
       propScale: mix(start.propScale, r.propScale), propSpin: mix(start.propSpin, r.propSpin), cloth: mix(start.cloth, r.cloth),
       glow: mix(start.glow, r.glow), burst: 0, lean: mix(start.lean, r.lean), lift: mix(start.lift, r.lift),

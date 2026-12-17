@@ -28,6 +28,7 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
   const visible = motion.enabled && !error;
   const clock = useAmbientClock(enabled);
   const clip = useSharedValue<SageClip>('idle'), elapsed = useSharedValue(0);
+  const recoverFrom = useSharedValue(SAGE_DURATION.focus);
   const current = useRef<SageClip>('idle');
   const end = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quiet = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,11 +52,18 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
     if (released.current) clearTimeout(released.current);
     released.current = setTimeout(() => setFeedback({ caption: '', enabled }), 1600);
   }, [enabled]);
-  const play = useCallback((next: SageClip, priority = false, offset = 0) => {
+  const play = useCallback((next: SageClip, priority = false) => {
+    let offset = 0;
     if (!priority && current.current !== 'idle' && current.current !== 'arrival' && current.current !== 'focus') return false;
     if (!enabled) return true;
     if (end.current) clearTimeout(end.current);
     if (quiet.current) clearTimeout(quiet.current);
+    // A short hold can end mid-nod. Resume or unwind from the pose actually on screen.
+    if (current.current === 'focus') {
+      const held = elapsed.get();
+      if (next === 'recover') recoverFrom.set(held);
+      if (next === 'signature') offset = held;
+    }
     current.current = next;
     clip.set(next);
     cancelAnimation(elapsed);
@@ -69,10 +77,10 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
       setIdleEpoch(epoch => epoch + 1);
     }, SAGE_DURATION[next] - offset);
     return true;
-  }, [clip, elapsed, enabled]);
+  }, [clip, elapsed, enabled, recoverFrom]);
   // Input and timer entry point: also mounts the constellation only for the clip that shows it.
-  const perform = useCallback((next: SageClip, priority = false, offset = 0) => {
-    const started = play(next, priority, offset);
+  const perform = useCallback((next: SageClip, priority = false) => {
+    const started = play(next, priority);
     if (started) setConstellation(next === 'signature');
     return started;
   }, [play]);
@@ -90,11 +98,12 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
   useEffect(() => {
     if (!enabled || current.current !== 'idle') return;
     // Showcase: one breath, then the constellation, for as long as Sage is on screen.
+    elapsed.set(withTiming(SHOWCASE_IDLE_MS, { duration: SHOWCASE_IDLE_MS, easing: Easing.linear }));
     const timer = setTimeout(() => perform('signature'), SHOWCASE_IDLE_MS);
     quiet.current = timer;
     return () => clearTimeout(timer);
-  }, [enabled, idleEpoch, perform]);
-  const pose = useDerivedValue(() => sagePose(clip.get(), clip.get() === 'idle' ? clock.get() : elapsed.get()));
+  }, [elapsed, enabled, idleEpoch, perform]);
+  const pose = useDerivedValue(() => sagePose(clip.get(), elapsed.get(), recoverFrom.get()));
   const strike = useDerivedValue(() => clip.get() === 'signature' ? elapsed.get() : -1);
   const view = { left: -layout.left / layout.scale, right: (width - layout.left) / layout.scale, top: -layout.top / layout.scale };
   // A transform, not left/top: moving layout props forces a layout pass on every frame.
@@ -143,7 +152,7 @@ export function SagePerformance({ width, height, artHeight, allowed, ref }: {
             holding.current = false;
             const { locationX: x, locationY: y } = event.nativeEvent;
             const inside = x >= -12 && x <= 60 && y >= -12 && y <= 60;
-            perform(inside ? 'signature' : 'recover', true, inside ? 650 : 0);
+            perform(inside ? 'signature' : 'recover', true);
             if (inside) announce('Pinch the constellation.');
           }
         }}

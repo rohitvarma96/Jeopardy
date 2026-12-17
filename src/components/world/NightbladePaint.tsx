@@ -1,10 +1,11 @@
 import {
-  Atlas, BlurMask, Circle, FilterMode, Group, Oval, Picture, Skia, createPicture, type SkData, type SkImage,
+  BlurMask, Circle, Group, Oval, Picture, Skia, createPicture, type SkData, type SkImage,
 } from '@shopify/react-native-skia';
 import { Platform } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
 
+import { PortraitAtlas } from './PortraitAtlas';
 import { drawNightbladeAttack } from './attack-fx';
 import {
   NIGHTBLADE_ART, NIGHTBLADE_LAYERS, nightbladeContact, nightbladeLayout, nightbladePose, nightbladeSprite,
@@ -13,7 +14,6 @@ import {
 
 export const nightbladeAtlasSource = require('../../../assets/images/fighters/home/nightblade/atlas.png');
 export const nightbladeRestSource = require('../../../assets/images/fighters/home/nightblade/rest.png');
-const sampling = { filter: FilterMode.Linear };
 
 export function decodeNightbladeAtlas(data: SkData) {
   try {
@@ -44,10 +44,14 @@ export function NightbladePaint({ width, height, image, pose, effects = true, la
   effects?: boolean; layers?: readonly NightbladeLayer[];
 }) {
   const layout = nightbladeLayout(width, height);
-  const frame = useDerivedValue(() => layers.map(layer => nightbladeSprite(layer, pose.get(), layout)));
-  const sprites = useDerivedValue(() => frame.get().map(sprite => sprite.rect));
-  const transforms = useDerivedValue(() => frame.get().map(({ scale, angle, x, y }) =>
-    Skia.RSXform(scale * Math.cos(angle), scale * Math.sin(angle), x, y)));
+  const frame = useDerivedValue(() => {
+    const p = pose.get();
+    const painted = { ...p, head: 'head-neutral' as const, glance: p.glance + .032 * p.expression.nod };
+    return layers.map(layer => {
+      const { rect, scale, angle, x, y } = nightbladeSprite(layer, painted, layout);
+      return { rect, a: scale * Math.cos(angle), b: scale * Math.sin(angle), x, y };
+    });
+  });
   const glint = useDerivedValue(() => pose.get().glint);
   const glintX = useDerivedValue(() => layout.left + nightbladeContact(pose.get()).housing.x * layout.scale);
   const glintY = useDerivedValue(() => layout.top + nightbladeContact(pose.get()).housing.y * layout.scale);
@@ -73,7 +77,9 @@ export function NightbladePaint({ width, height, image, pose, effects = true, la
       <BlurMask blur={3} style="normal" />
     </Oval>
     <Group origin={{ x: layout.left + stage.width / 2 * layout.scale, y: layout.top + stage.height * layout.scale }} transform={body}>
-      {layers.length ? <Atlas image={image} sprites={sprites} transforms={transforms} sampling={sampling} /> : null}
+      {layers.length ? <PortraitAtlas fighter="shadow" image={image} frame={frame} pose={pose}
+        index={layers.indexOf('head')} count={layers.length} neutral={NIGHTBLADE_ART.parts['head-neutral'].rect}
+        blink={NIGHTBLADE_ART.parts['head-blink'].rect} /> : null}
       {effects && layers.includes('shell') ? <Circle cx={glintX} cy={glintY} r={3.4 * layout.scale} color="#FFD2CB" opacity={glint}>
         <BlurMask blur={2} style="normal" />
       </Circle> : null}

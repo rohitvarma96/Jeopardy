@@ -1,25 +1,28 @@
 import {
-  Atlas, BlurMask, Circle, FilterMode, Group, Line, MipmapMode, Picture, Skia, createPicture, type SkImage, vec,
+  BlurMask, Circle, Group, Line, Picture, Skia, createPicture, type SkImage, vec,
 } from '@shopify/react-native-skia';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 
+import { PortraitAtlas } from './PortraitAtlas';
 import { drawSageStrike, type View } from './attack-fx';
-import { SAGE_PAINT_ORDER, sagePose, sageSprite } from './sage-performance';
+import { SAGE_PAINT_ORDER, SAGE_PARTS, sagePose, sageSprite } from './sage-performance';
 
 export const sageAtlasSource = require('../../../assets/images/fighters/home/sage-atlas.png');
 export const sageRestSource = require('../../../assets/images/fighters/home/sage-rest.png');
 export type SageLayer = (typeof SAGE_PAINT_ORDER)[number];
 type SagePoseValue = SharedValue<ReturnType<typeof sagePose>>;
-const sampling = { filter: FilterMode.Linear, mipmap: MipmapMode.None };
 
-/** The selected painted parts in paint order, as one atlas draw: no per-layer clip or save layer. */
 function PaintedRig({ image, pose, order }: { image: SkImage; pose: SagePoseValue; order: readonly SageLayer[] }) {
-  const sprites = useDerivedValue(() => order.map(layer => sageSprite(layer, pose.get()).rect));
-  const transforms = useDerivedValue(() => order.map(layer => {
-    const sprite = sageSprite(layer, pose.get());
-    return Skia.RSXform(sprite.scos, sprite.ssin, sprite.tx, sprite.ty);
-  }));
-  return <Atlas image={image} sprites={sprites} transforms={transforms} sampling={sampling} />;
+  const frame = useDerivedValue(() => {
+    const p = pose.get();
+    const painted = { ...p, head: 'neutral' as const, headTurn: p.headTurn + .092 * p.expression.nod };
+    return order.map(layer => {
+      const { rect, scos, ssin, tx, ty } = sageSprite(layer, painted);
+      return { rect, a: scos, b: ssin, x: tx, y: ty };
+    });
+  });
+  return <PortraitAtlas fighter="arcane" image={image} frame={frame} pose={pose} index={order.indexOf('head')}
+    count={order.length} neutral={SAGE_PARTS.neutral.rect} blink={SAGE_PARTS.blink.rect} />;
 }
 
 function Constellation({ pose }: { pose: SagePoseValue }) {

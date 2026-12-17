@@ -1,4 +1,5 @@
 import art from '../../../assets/images/fighters/home/nightblade/atlas.json';
+import { RELAXED, blinkAt, easeIn, pulse, relax, type Expression } from './arena-expression';
 import { SHOWCASE_IDLE_MS } from './showcase';
 
 export const NIGHTBLADE_ART = art;
@@ -9,7 +10,7 @@ type CheckingHand = Extract<NightbladePart, `checkingHand-${string}`>;
 type Tail = Extract<NightbladePart, `tail-${string}`>;
 type Point = { x: number; y: number };
 export type NightbladePose = {
-  head: Head; glance: number; tail: Tail; drag: number;
+  head: Head; expression: Expression; glance: number; tail: Tail; drag: number;
   bracer: number; checking: number; checkingPalm: number;
   near: BracerHand; far: CheckingHand; glint: number;
   /** Whole body about the feet (shear lean, hop, squash), the crescent glow, and the attack clock (-1 when idle). */
@@ -42,7 +43,7 @@ export const NIGHTBLADE_SLASH = { start: 1150, end: 1290 } as const;
 export const NIGHTBLADE_CRESCENTS = { bracer: { x: 172, y: 180 }, checking: { x: 25, y: 182 } } as const;
 
 const REST: Pose = {
-  head: 'head-neutral', glance: 0, tail: 'tail-rest', drag: 0, bracer: 0, checking: 0, checkingPalm: 0,
+  head: 'head-neutral', expression: RELAXED, glance: 0, tail: 'tail-rest', drag: 0, bracer: 0, checking: 0, checkingPalm: 0,
   near: 'bracerHand-rest', far: 'checkingHand-rest', glint: 0, lean: 0, lift: 0, squash: 0, pulse: 0, attack: -1,
 };
 const { joints } = art;
@@ -99,6 +100,11 @@ function signature(t: number): Pose {
   if (t <= 0 || t >= NIGHTBLADE_DURATIONS.signature) return REST;
   const progress = track(t, [[0, 0], [180, 0], [430, .56], [770, 1], [1065, 1], [1150, .76], [1320, .18], [1520, 0]]);
   return {
+    expression: {
+      blink: blinkAt(t, 1820), focus: pulse(t, 70, 300, 1090, 1380),
+      gaze: pulse(t, 80, 240, 1050, 1300) - pulse(t, 1050, 1320, 1540, 1850),
+      nod: pulse(t, 150, 500, 960, 1300) - .36 * pulse(t, 1130, 1350, 1520, 1980),
+    },
     head: t < 150 ? 'head-neutral' : t < 1120 ? 'head-down' : t < 1550 ? 'head-track' : t < 1850 ? 'head-glance' : 'head-neutral',
     glance: track(t, [[0, 0], [150, .012], [440, .071], [960, .071], [1150, .05], [1300, -.02], [1600, -.018], [1950, 0]]),
     tail: t < 360 ? 'tail-rest' : t < 1250 ? 'tail-drag' : t < 1900 ? 'tail-follow' : 'tail-rest',
@@ -129,13 +135,16 @@ export function nightbladePose(clip: NightbladeClip, time: number, from = 430): 
     if (t === NIGHTBLADE_DURATIONS.recover) return REST;
     const start = signature(Math.min(430, from));
     const brace = 1 - eased(t / 440), check = 1 - eased(t / 310);
-    return { ...REST, head: t < 270 ? start.head : 'head-neutral', glance: start.glance * brace,
+    return { ...REST, expression: relax(start.expression, 1 - brace),
+      head: t < 270 ? start.head : 'head-neutral', glance: start.glance * brace,
       bracer: start.bracer * brace, checking: start.checking * check, checkingPalm: start.checkingPalm * check,
       near: t < 125 || start.near === REST.near ? start.near : t < 317 ? 'bracerHand-soften' : REST.near,
       far: t < 80 || start.far === REST.far ? start.far : t < 260 ? 'checkingHand-peel' : REST.far,
       tail: t < 85 ? start.tail : start.tail !== 'tail-rest' && t < 370 ? 'tail-follow' : 'tail-rest', drag: start.drag * brace };
   }
+  if (clip === 'acknowledge' && t === NIGHTBLADE_DURATIONS.acknowledge) return REST;
   if (clip === 'acknowledge') return { ...REST, head: t >= 85 && t < 440 ? 'head-glance' : REST.head,
+    expression: { blink: blinkAt(t, 120), focus: 0, gaze: -pulse(t, 30, 165, 350, 520), nod: .67 * pulse(t, 45, 210, 215, 540) },
     glance: track(t, [[0, 0], [85, 0], [200, .032], [540, 0]]),
     lean: track(t, [[0, 0], [200, -.008], [540, 0]]), squash: track(t, [[0, 0], [120, .01], [300, -.004], [540, 0]]) };
   if (clip === 'idle') {
@@ -143,13 +152,15 @@ export function nightbladePose(clip: NightbladeClip, time: number, from = 430): 
     // One breath: the scarf catches the air, the arms sway and both crescents brighten.
     const cycle = t / NIGHTBLADE_DURATIONS.idle * Math.PI * 2, s = Math.sin(cycle), breath = (1 - Math.cos(cycle)) / 2;
     return { ...REST, head: t >= 1900 && t < 2000 ? 'head-blink' : REST.head,
-      glance: .01 * s, bracer: .03 * s, checking: -.03 * s, checkingPalm: -.03 * s, drag: .045 * s,
+      expression: { blink: blinkAt(t, 1950), focus: 0, gaze: -.6 * breath, nod: .24 * pulse(t, 1800, 2020, 2050, 2370) },
+      glance: .02 * s, bracer: .03 * s, checking: -.03 * s, checkingPalm: -.03 * s, drag: .045 * s,
       tail: s > .55 ? 'tail-drag' : s < -.55 ? 'tail-follow' : 'tail-rest',
       lean: .005 * s, squash: -.008 * breath, pulse: breath };
   }
   if (clip === 'ready') {
     const p = eased(t / NIGHTBLADE_DURATIONS.ready);
     return { ...REST, head: t >= 135 ? 'head-ready' : REST.head, glance: -.035 * p,
+      expression: { ...RELAXED, gaze: easeIn(t, 40, 270), focus: p, nod: -.4 * p },
       bracer: .57 * p, checking: -.36 * p, checkingPalm: -.34 * p,
       near: t >= 220 ? 'bracerHand-ready' : REST.near, far: t >= 220 ? 'checkingHand-ready' : REST.far,
       tail: t < 180 ? 'tail-rest' : t < 510 ? 'tail-drag' : 'tail-follow', drag: track(t, [[0, 0], [390, .038], [630, .019]]) };
@@ -157,6 +168,7 @@ export function nightbladePose(clip: NightbladeClip, time: number, from = 430): 
   const p = 1 - eased(t / NIGHTBLADE_DURATIONS.arrival);
   if (!p) return REST;
   return { ...REST, head: t < 320 ? 'head-ready' : t < 690 ? 'head-glance' : REST.head, glance: -.025 * p,
+    expression: { blink: blinkAt(t, 335), gaze: p - pulse(t, 220, 440, 530, 850), focus: p, nod: -.4 * p },
     bracer: .44 * p, checking: -.28 * p, checkingPalm: -.28 * p,
     near: t < 370 ? 'bracerHand-roll' : t < 700 ? 'bracerHand-soften' : REST.near,
     tail: t < 510 ? 'tail-drag' : t < 850 ? 'tail-follow' : REST.tail, drag: .038 * p };

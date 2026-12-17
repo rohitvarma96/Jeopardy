@@ -1,10 +1,11 @@
 import {
-  Atlas, BlurMask, Circle, FilterMode, Group, MipmapMode, Oval, Picture, RoundedRect, Skia, createPicture, type SkData, type SkImage,
+  BlurMask, Circle, Group, Oval, Picture, RoundedRect, Skia, createPicture, type SkData, type SkImage,
 } from '@shopify/react-native-skia';
 import { Platform } from 'react-native';
 import { useDerivedValue, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
 
+import { PortraitAtlas } from './PortraitAtlas';
 import { drawHomeRigAttack, type View } from './attack-fx';
 import {
   HOME_RIG_ART, HOME_RIG_SPECS, apply, homeRigBody, homeRigLayout, homeRigSprites, homeRigTransforms,
@@ -17,7 +18,6 @@ export const HOME_RIG_SOURCES: Record<HomeRigFighter, { atlas: number; rest: num
   ember: { atlas: require('../../../assets/images/fighters/home/ember/atlas.png'), rest: require('../../../assets/images/fighters/home/ember/rest.png') },
   frost: { atlas: require('../../../assets/images/fighters/home/frost/atlas.png'), rest: require('../../../assets/images/fighters/home/frost/rest.png') },
 };
-const sampling = { filter: FilterMode.Linear, mipmap: MipmapMode.None };
 
 export function decodeHomeRigAtlas(fighter: HomeRigFighter) {
   return (data: SkData) => {
@@ -114,16 +114,17 @@ function Attack({ fighter, pose, view }: { fighter: HomeRigFighter; pose: PoseVa
   return <Picture picture={picture} />;
 }
 
-/** Shared by the game and Motion Workbench: one atlas draw for every painted part, then light. */
+/** Shared by the game and Motion Workbench. */
 export function HomeRigPaint({ fighter, width, height, image, pose, effects = true }: {
   fighter: HomeRigFighter; width: number; height: number; image: SkImage; pose: PoseValue; effects?: boolean;
 }) {
-  const { stage } = HOME_RIG_ART[fighter];
+  const { stage, order, parts } = HOME_RIG_ART[fighter];
   const layout = homeRigLayout(fighter, width, height);
   const grounded = HOME_RIG_SPECS[fighter].fx.burst.attach === 'stage';
-  const frame = useDerivedValue(() => homeRigSprites(fighter, pose.get()));
-  const sprites = useDerivedValue(() => frame.get().map(sprite => sprite.rect));
-  const transforms = useDerivedValue(() => frame.get().map(({ a, b, x, y }) => Skia.RSXform(a, b, x, y)));
+  const frame = useDerivedValue(() => {
+    const p = pose.get();
+    return homeRigSprites(fighter, { ...p, face: 'neutral', headTurn: p.headTurn + .065 * p.expression.nod });
+  });
   // Lean, hop and squash move the whole painting about the feet, so no joint ever opens.
   const body = useDerivedValue(() => homeRigBody(fighter, pose.get()).transform);
   // The contact shadow tightens and fades while the feet leave the floor.
@@ -134,7 +135,8 @@ export function HomeRigPaint({ fighter, width, height, image, pose, effects = tr
     </Oval>
     {effects && grounded ? <Burst fighter={fighter} pose={pose} /> : null}
     <Group origin={{ x: stage.width / 2, y: stage.height }} transform={body}>
-      <Atlas image={image} sprites={sprites} transforms={transforms} sampling={sampling} />
+      <PortraitAtlas fighter={fighter} image={image} frame={frame} pose={pose} index={order.indexOf('head')}
+        count={order.length} neutral={parts['head-neutral'].rect} blink={parts['head-blink'].rect} />
       {effects ? <>
         <PropLight fighter={fighter} pose={pose} />
         {grounded ? null : <Burst fighter={fighter} pose={pose} />}
